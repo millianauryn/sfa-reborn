@@ -1,0 +1,422 @@
+import React, { useMemo } from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  TouchableOpacity,
+  RefreshControl,
+  StyleSheet,
+} from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../../utils/api';
+import { useAuth } from '../../context/AuthContext';
+import { Button } from '../../components/Button';
+import { Card } from '../../components/Card';
+import { StatusBadge } from '../../components/Badge';
+import { Typography, HeadlineMd, Title, Body, BodySm, Label, LabelSm, Mono } from '../../components/Typography';
+import {
+  ForwardIcon, ChevronRightIcon, PlayIcon, CalendarIcon,
+  TargetIcon, PackageIcon, DollarIcon, ClockIcon, MapPinIcon, MapWatermark,
+  MapIcon, SyncIcon,
+} from '../../components/Icons';
+import { useOfflineStore, useDocumentsStore, useMasterDataStore } from '../../stores';
+import { formatCurrency } from '../../utils/formatters';
+
+interface DocumentsResponse { documents: any[]; total: number }
+interface MasterDataResponse { divisions: any[]; principals: any[]; brands: any[]; regions: any[]; branches: any[] }
+
+export function DashboardScreen() {
+  const navigation = useNavigation<any>();
+  const { user, loading: authLoading } = useAuth();
+  const { queueCount } = useOfflineStore();
+  const { setDocuments } = useDocumentsStore();
+  const { setMasterData } = useMasterDataStore();
+  const [refreshing, setRefreshing] = React.useState(false);
+
+  const { data: docsData, refetch } = useQuery({
+    queryKey: ['documents'],
+    queryFn: () => api.get<DocumentsResponse>('/documents?limit=500'),
+    staleTime: 60_000,
+  });
+  const { data: masterData } = useQuery({
+    queryKey: ['master-data'],
+    queryFn: () => api.get<MasterDataResponse>('/master-data'),
+    staleTime: 600_000,
+  });
+
+  const documents = docsData?.documents ?? [];
+  React.useEffect(() => { setDocuments(documents); }, [documents]);
+  React.useEffect(() => { if (masterData) setMasterData(masterData); }, [masterData]);
+
+  const stats = useMemo(() => {
+    const salesDocs = documents.filter((d: any) => d.docKind === 'sales');
+    const finalDocs = salesDocs.filter((d: any) => d.status === 'Final');
+    const totalRevenue = finalDocs.reduce(
+      (sum: number, d: any) => sum + (d.insentifTotal ?? 0), 0
+    );
+    const visitPlan = 18;
+    const visitActual = salesDocs.length;
+    const visitPct = visitPlan > 0 ? (visitActual / visitPlan) * 100 : 0;
+    return { totalRevenue, visitPlan, visitActual, visitPct };
+  }, [documents]);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await refetch();
+    setRefreshing(false);
+  };
+
+  if (authLoading) {
+    return (
+      <View style={styles.loading}>
+        <Text style={styles.loadingText}>Memuat…</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.container}>
+      <ScrollView
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#111827']} />
+        }
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+      >
+        {/* Header */}
+        <View style={styles.header}>
+          <View style={styles.mapWatermarkAbsolute} pointerEvents="none">
+            <MapWatermark width={390} height={192} />
+          </View>
+
+          <View style={styles.profileRow}>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>
+                {(user?.username ?? 'S').charAt(0).toUpperCase()}
+              </Text>
+            </View>
+            <View style={styles.profileInfo}>
+              <View style={styles.profileNameRow}>
+                <HeadlineMd>{user?.username ?? 'Sales'}</HeadlineMd>
+              </View>
+              <BodySm>Territory: Banjarmasin Utara • Principal FMCG</BodySm>
+            </View>
+          </View>
+
+          <View style={styles.pillsRow}>
+            <View style={styles.gpsPill}>
+              <View style={styles.dotGreen} />
+              <Mono>GPS Locked • 8m</Mono>
+            </View>
+            <TouchableOpacity
+              style={styles.syncPill}
+              onPress={() => navigation.navigate('Sync')}
+            >
+              <View style={styles.dotAmber} />
+              <Mono style={{ color: '#92400E' }}>Sync: {queueCount} Pending</Mono>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Active Date Strip */}
+        <Card variant="action" style={styles.dateCard}>
+          <View style={styles.dateRowTop}>
+            <View style={styles.dateInfo}>
+              <View style={styles.dateRow}>
+                <View style={styles.dotGreenSmall} />
+                <Title>03 Des 2026</Title>
+                <StatusBadge status="success" label="Hari Aktif" />
+              </View>
+              <BodySm>Input hanya untuk hari ini • Ganti hari via Absen Go</BodySm>
+            </View>
+            <TouchableOpacity
+              style={styles.absenBtn}
+              onPress={() => navigation.navigate('ActivityProgress')}
+            >
+              <Label style={{ color: '#FFFFFF' }}>Absen Go</Label>
+              <ForwardIcon size={18} color="#FFFFFF" />
+            </TouchableOpacity>
+          </View>
+        </Card>
+
+        {/* Hero: Revenue Target */}
+        <Card variant="outlined" style={styles.heroCard}>
+          <View style={styles.targetRow}>
+            <View>
+              <Label style={{ color: '#475569' }}>Target Omzet</Label>
+              <HeadlineMd style={{ color: '#1E40AF' }}>
+                {formatCurrency(175_000_000)}
+              </HeadlineMd>
+            </View>
+            <View style={styles.achievementCol}>
+              <Mono style={{ color: '#475569' }}>
+                Tercapai ({stats.visitPct.toFixed(1)}%)
+              </Mono>
+              <Title>{formatCurrency(stats.totalRevenue)}</Title>
+            </View>
+          </View>
+          <View style={styles.progressTrack}>
+            <View
+              style={[
+                styles.progressFill,
+                { width: `${Math.min(stats.visitPct, 100)}%` },
+              ]}
+            />
+          </View>
+          <View style={styles.visitStrip}>
+            <Body>
+              Kunjungan Harian: {stats.visitActual} / {stats.visitPlan} Outlet
+            </Body>
+            <TouchableOpacity
+              style={styles.detailBtn}
+              onPress={() => navigation.navigate('CallPlan')}
+            >
+              <ChevronRightIcon size={18} color="#111827" />
+            </TouchableOpacity>
+          </View>
+        </Card>
+
+        {/* Primary CTA */}
+        <Button
+          variant="with-icon"
+          size="lg"
+          fullWidth
+          style={styles.cta}
+          onPress={() => navigation.navigate('OrderEntry')}
+          icon={<PlayIcon size={20} color="#111827" />}
+          iconPosition="right"
+        >
+          Mulai Kunjungan Outlet
+        </Button>
+
+        {/* KPI Grid */}
+        <Title style={styles.sectionTitle}>Ringkasan KPI Harian</Title>
+        <View style={styles.kpiGrid}>
+          <TouchableOpacity
+            style={styles.kpiCard}
+            onPress={() => navigation.navigate('CallPlan')}
+          >
+            <View style={styles.kpiHeader}>
+              <Label style={{ color: '#475569' }}>Call Plan</Label>
+              <CalendarIcon size={20} color="#111827" />
+            </View>
+            <HeadlineMd>{stats.visitPlan} Outlet</HeadlineMd>
+            <BodySm>Jadwal Hari Ini</BodySm>
+          </TouchableOpacity>
+
+          <View style={styles.kpiCard}>
+            <Label style={{ color: '#475569' }}>PJP (Sesuai Rute)</Label>
+            <HeadlineMd>
+              {Math.round(stats.visitActual * 0.78)} Outlet
+            </HeadlineMd>
+            <StatusBadge
+              status="success"
+              label={`PJP • ${stats.visitPct.toFixed(1)}%`}
+            />
+          </View>
+
+          <View style={styles.kpiCard}>
+            <Label style={{ color: '#475569' }}>Non-PJP (Luar Rute)</Label>
+            <HeadlineMd>
+              {Math.round(stats.visitActual * 0.22)} Outlet
+            </HeadlineMd>
+            <StatusBadge status="error" label="Non-PJP" />
+          </View>
+
+          <View style={styles.kpiCard}>
+            <Label style={{ color: '#475569' }}>Effective Call (EC)</Label>
+            <HeadlineMd>{stats.visitPct.toFixed(1)}%</HeadlineMd>
+            <View style={styles.miniProgress}>
+              <View
+                style={[
+                  styles.miniProgressFill,
+                  { width: `${Math.min(stats.visitPct, 100)}%` },
+                ]}
+              />
+            </View>
+          </View>
+        </View>
+
+        {/* Quick Menu */}
+        <View style={styles.menuSection}>
+          <View style={styles.menuHeader}>
+            <Title>Menu Cepat</Title>
+            <Mono>12 Modul</Mono>
+          </View>
+          <View style={styles.menuGrid}>
+            {[
+              { label: 'Route Map', screen: 'Map', icon: <MapIcon size={24} color="#84CC16" />, bg: '#293040', primary: true },
+              { label: 'Input Order', screen: 'OrderEntry', icon: <PackageIcon size={24} color="#1E40AF" />, bg: '#EFF6FF' },
+              { label: 'Riwayat', screen: 'Orders', icon: <PackageIcon size={24} color="#111827" />, bg: '#F1F5F9' },
+              { label: 'Penagihan AR', screen: 'Orders', icon: <DollarIcon size={24} color="#16A34A" />, bg: '#F6FFF1' },
+              { label: 'Activity', screen: 'ActivityProgress', icon: <TargetIcon size={24} color="#111827" />, bg: '#F1F5F9' },
+              { label: 'Batch Sync', screen: 'Sync', icon: <SyncIcon size={24} color="#D97706" />, bg: '#FFFBEB' },
+              { label: 'Absensi', screen: 'Profile', icon: <ClockIcon size={24} color="#16A34A" />, bg: '#F6FFF1' },
+              { label: 'Outlet Baru', screen: 'Orders', icon: <MapPinIcon size={24} color="#DC2626" />, bg: '#FEF2F2' },
+            ].map((item) => (
+              <TouchableOpacity
+                key={item.label}
+                style={[
+                  styles.menuBtn,
+                  item.primary ? styles.menuBtnPrimary : styles.menuBtnSecondary,
+                ]}
+                onPress={() => navigation.navigate(item.screen)}
+              >
+                <View style={[styles.menuIcon, { backgroundColor: item.bg }]}>
+                  {item.icon}
+                </View>
+                <LabelSm
+                  style={{
+                    color: item.primary ? '#FFFFFF' : '#111827',
+                    textAlign: 'center',
+                  }}
+                >
+                  {item.label}
+                </LabelSm>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#F8FAFC' },
+  scrollContent: { paddingBottom: 32 },
+  loading: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F8FAFC' },
+  loadingText: { color: '#475569', fontSize: 14 },
+  header: {
+    position: 'relative',
+    paddingHorizontal: 24,
+    paddingTop: 24,
+    paddingBottom: 16,
+  },
+  mapWatermarkAbsolute: {
+    position: 'absolute',
+    top: 0, left: 0, right: 0,
+    height: 120,
+    overflow: 'hidden',
+  },
+  profileRow: {
+    position: 'relative',
+    zIndex: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    marginTop: 24,
+  },
+  avatar: {
+    width: 56, height: 56, borderRadius: 28,
+    backgroundColor: '#111827',
+    justifyContent: 'center', alignItems: 'center',
+    borderWidth: 2, borderColor: '#FFFFFF',
+    shadowColor: '#111827', shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1, shadowRadius: 12, elevation: 4,
+  },
+  avatarText: { fontSize: 24, fontWeight: '700', color: '#FFFFFF' },
+  profileInfo: { flex: 1, minWidth: 0, gap: 2 },
+  profileNameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  pillsRow: {
+    position: 'relative', zIndex: 10,
+    marginTop: 16,
+    flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'space-between', gap: 8, flexWrap: 'wrap',
+  },
+  gpsPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    borderRadius: 9999, backgroundColor: '#F6FFF1',
+    borderWidth: 1, borderColor: 'rgba(22,163,74,0.3)',
+    paddingHorizontal: 12, paddingVertical: 4,
+  },
+  syncPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    borderRadius: 9999, backgroundColor: '#FFFBEB',
+    borderWidth: 1, borderColor: 'rgba(217,119,6,0.3)',
+    paddingHorizontal: 12, paddingVertical: 4,
+  },
+  dotGreen: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#16A34A' },
+  dotAmber: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#D97706' },
+  dotGreenSmall: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#16A34A' },
+  dateCard: { marginHorizontal: 24, marginTop: 16 },
+  dateRowTop: {
+    flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'space-between', gap: 12,
+  },
+  dateInfo: { flex: 1, minWidth: 0, gap: 2 },
+  dateRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  absenBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    borderRadius: 9999, backgroundColor: '#111827',
+    paddingHorizontal: 16, paddingVertical: 8,
+  },
+  heroCard: { marginHorizontal: 24, marginTop: 16, gap: 12 },
+  targetRow: {
+    flexDirection: 'row', alignItems: 'flex-end',
+    justifyContent: 'space-between', gap: 12,
+  },
+  achievementCol: { alignItems: 'flex-end', gap: 2 },
+  progressTrack: {
+    width: '100%', height: 4, borderRadius: 2,
+    backgroundColor: '#F1F5F9', overflow: 'hidden',
+  },
+  progressFill: { height: '100%', borderRadius: 2, backgroundColor: '#84CC16' },
+  visitStrip: {
+    marginTop: 12, paddingTop: 12,
+    borderTopWidth: 1, borderTopColor: '#E2E8F0',
+    flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'space-between', gap: 12,
+  },
+  detailBtn: {
+    width: 32, height: 32, borderRadius: 16,
+    backgroundColor: '#111827',
+    justifyContent: 'center', alignItems: 'center',
+  },
+  cta: { marginHorizontal: 24, marginTop: 16 },
+  sectionTitle: { marginHorizontal: 24, marginTop: 24, marginBottom: 12 },
+  kpiGrid: {
+    marginHorizontal: 24,
+    flexDirection: 'row', flexWrap: 'wrap', gap: 12,
+  },
+  kpiCard: {
+    flex: 1, minWidth: '47%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20, borderWidth: 1, borderColor: '#E2E8F0',
+    padding: 16, gap: 8,
+    shadowColor: '#111827', shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04, shadowRadius: 10, elevation: 2,
+  },
+  kpiHeader: {
+    flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'space-between', gap: 8,
+  },
+  miniProgress: {
+    width: '100%', height: 3, borderRadius: 2,
+    backgroundColor: '#F1F5F9', overflow: 'hidden',
+  },
+  miniProgressFill: { height: '100%', borderRadius: 2, backgroundColor: '#84CC16' },
+  menuSection: { marginTop: 24, marginHorizontal: 24 },
+  menuHeader: {
+    flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'space-between', gap: 8, marginBottom: 8,
+  },
+  menuGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  menuBtn: {
+    flex: 1, minWidth: '23%', maxWidth: '24%',
+    alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: 16, paddingHorizontal: 8,
+    borderRadius: 12,
+  },
+  menuBtnPrimary: { backgroundColor: '#111827' },
+  menuBtnSecondary: {
+    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
+  },
+  menuIcon: {
+    width: 36, height: 36, borderRadius: 8,
+    justifyContent: 'center', alignItems: 'center',
+  },
+});
+
+export default DashboardScreen;

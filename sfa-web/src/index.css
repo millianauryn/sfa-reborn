@@ -1,0 +1,118 @@
+@import "tailwindcss";
+@import url('https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&display=swap');
+
+/* SFA Return — Stitch "Architectural Map System" design tokens */
+@theme {
+  /* Core brand */
+  --color-obsidian-charcoal: #111827;
+  --color-on-obsidian-charcoal: #FFFFFF;
+  --color-pure-white: #FFFFFF;
+  --color-electric-lime: #84CC16;
+  --color-on-electric-lime: #102000;
+  --color-electric-lime-soft: #F9FFE8;
+  --color-crimson-red: #DC2626;
+  --color-on-crimson-red: #FFFFFF;
+  --color-crimson-red-soft: #FFEDEA;
+  --color-gps-verified: #16A34A;
+  --color-on-gps-verified: #272727;
+  --color-gps-verified-soft: #F6FFF1;
+
+  /* Map + structure */
+  --color-map-ground: #F1F5F9;
+  --color-cool-alabaster: #F8FAFC;
+  --color-map-block-light: #E2E8F0;
+  --color-map-block-mid: #CBD5E1;
+  --color-sidebar-muted: #A4ABBF;
+  --color-sidebar-hover: #1F2937;
+
+  /* Accent */
+  --color-enterprise-blue: #1E40AF;
+  --color-royal-cobalt: #2563EB;
+  --color-warm-amber: #D97706;
+  --color-warm-amber-soft: #FEF3C7;
+  --color-on-warm-amber: #461F09;
+
+  /* Semantic (light only) */
+  --color-light-primary: #111827;
+  --color-light-on-primary: #FFFFFF;
+  --color-light-surface: #FFFFFF;
+  --color-light-on-surface: #111827;
+  --color-light-surface-container-low: #F1F5F9;
+  --color-light-surface-container: #E2E8F0;
+  --color-light-surface-container-high: #CBD5E1;
+  --color-light-on-surface-variant: #3E4852;
+  --color-light-outline: #CBD5E1;
+  --color-light-outline-variant: #E2E8F0;
+  --color-light-error: #DC2626;
+
+  /* Typography — Source Sans 3 */
+  --font-display: "Source Sans 3", sans-serif;
+  --font-headline: "Source Sans 3", sans-serif;
+  --font-title: "Source Sans 3", sans-serif;
+  --font-body: "Source Sans 3", sans-serif;
+  --font-label: "Source Sans 3", sans-serif;
+  --font-mono: "Source Sans 3", monospace;
+
+  --text-display-lg: 36px;
+  --text-display-lg--line-height: 42px;
+  --text-display-lg--letter-spacing: -0.01em;
+  --text-display-lg--font-weight: 700;
+  --text-headline-lg: 22px;
+  --text-headline-lg--line-height: 28px;
+  --text-headline-lg--letter-spacing: -0.01em;
+  --text-headline-lg--font-weight: 700;
+  --text-headline-md: 18px;
+  --text-headline-md--line-height: 24px;
+  --text-headline-md--letter-spacing: -0.01em;
+  --text-headline-md--font-weight: 700;
+  --text-title-md: 15px;
+  --text-title-md--line-height: 20px;
+  --text-title-md--font-weight: 600;
+  --text-body-md: 14px;
+  --text-body-md--line-height: 20px;
+  --text-body-sm: 13px;
+  --text-body-sm--line-height: 18px;
+  --text-label-lg: 13px;
+  --text-label-lg--line-height: 18px;
+  --text-label-lg--font-weight: 600;
+  --text-label-md: 12px;
+  --text-label-md--line-height: 16px;
+  --text-label-md--font-weight: 500;
+  --text-label-sm: 11px;
+  --text-label-sm--line-height: 14px;
+  --text-label-sm--letter-spacing: 0.4px;
+  --text-label-sm--font-weight: 600;
+  --text-mono-sm: 12px;
+  --text-mono-sm--line-height: 16px;
+  --text-mono-sm--font-weight: 500;
+
+  /* Layout */
+  --spacing-sidebar-width: 250px;
+  --spacing-header-height: 60px;
+
+  /* Radius */
+  --radius-sm: 6px;
+  --radius-dock: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+}
+
+/* Base */
+html, body {
+  font-family: "Source Sans 3", sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Lime glow for active indicators */
+.lime-glow {
+  box-shadow: 0 0 10px rgba(132, 204, 22, 0.85);
+}
+
+/* Floating HUD shadow */
+.hud-shadow {
+  box-shadow: 0 12px 32px -8px rgba(17, 24, 39, 0.14), 0 2px 6px -1px rgba(17, 24, 39, 0.06);
+}

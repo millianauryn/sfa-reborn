@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Builds
+dist/
+build/
+.expo/
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+
+# SQLite transient files (the committed dev seed data/*.db is kept)
+*.db-wal
+*.db-shm
+
+# Runtime uploads
+uploads/
+
+# Logs & OS noise
+*.log
+.DS_Store
+Thumbs.db

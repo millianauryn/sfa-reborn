@@ -1,0 +1,79 @@
+version: '3.8'
+
+services:
+  # MariaDB Database
+  db:
+    image: mariadb:11
+    container_name: sfa-db
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: sfa_db
+      MYSQL_USER: sfa_user
+      MYSQL_PASSWORD: sfapassword
+    ports:
+      - "3306:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Backend API (Bun + Hono)
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: sfa-backend
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_USER: sfa_user
+      DB_PASSWORD: sfapassword
+      DB_NAME: sfa_db
+      JWT_SECRET: your-super-secret-jwt-key-change-in-production-min-32-chars
+      SALES_JWT_SECRET: your-super-secret-sales-jwt-key-change-in-production-min-32-chars
+      PORT: 3000
+      NODE_ENV: production
+      BASE_URL: http://localhost:3000
+      UPLOAD_DIR: ./uploads/photos
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./backend/uploads:/app/uploads
+      - ./backend/src:/app/src
+    depends_on:
+      db:
+        condition: service_healthy
+    command: bun run dev
+
+  # Admin Frontend (React + Vite)
+  admin:
+    build:
+      context: ./admin
+      dockerfile: Dockerfile
+    container_name: sfa-admin
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./admin/src:/app/src
+      - ./admin/public:/app/public
+    environment:
+      VITE_API_URL: http://localhost:3000/api
+    depends_on:
+      - backend
+    command: npm run dev -- --host
+
+  # Mobile development (not containerized - run locally)
+  # mobile:
+  #   build:
+  #     context: ./mobile
+  #     dockerfile: Dockerfile
+  #   container_name: sfa-mobile
+  #   volumes:
+  #     - ./mobile:/app
+  #     - /app/node_modules
+
+volumes:
+  db_data:
