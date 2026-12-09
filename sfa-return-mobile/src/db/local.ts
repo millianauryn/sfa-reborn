@@ -35,8 +35,11 @@ export function getLocalDb(): SQLite.SQLiteDatabase {
       outlet_name TEXT,
       started_at INTEGER NOT NULL,
       ended_at INTEGER,
-      duration_ms INTEGER NOT NULL DEFAULT 0
+      duration_ms INTEGER NOT NULL DEFAULT 0,
+      synced INTEGER NOT NULL DEFAULT 0
     );
   `);
+  // Existing installs: add the synced flag (idempotent)
+  try { db.execSync('ALTER TABLE time_sessions ADD COLUMN synced INTEGER NOT NULL DEFAULT 0'); } catch { /* exists */ }
   return db;
 }

@@ -253,6 +253,19 @@ if (dbDialect === 'mariadb') {
       created_by_id INT,
       created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+    CREATE TABLE IF NOT EXISTS time_sessions (
+      id VARCHAR(64) PRIMARY KEY,
+      user_id INT NOT NULL,
+      salesman VARCHAR(255),
+      type VARCHAR(16) NOT NULL,
+      outlet_id INT,
+      outlet_name VARCHAR(255),
+      session_date VARCHAR(10) NOT NULL,
+      started_at BIGINT NOT NULL,
+      ended_at BIGINT,
+      duration_ms INT NOT NULL,
+      created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
   `);
 
   // MariaDB has no CREATE INDEX IF NOT EXISTS — create, tolerate "exists" errors.
@@ -264,6 +277,8 @@ if (dbDialect === 'mariadb') {
     'CREATE INDEX idx_criteria_doc ON document_criteria_rows (document_id)',
     'CREATE INDEX idx_tracking_branch ON location_points (branch_id)',
     'CREATE INDEX idx_tracking_salesman ON location_points (salesman)',
+    'CREATE INDEX idx_timesessions_date ON time_sessions (session_date)',
+    'CREATE INDEX idx_timesessions_salesman ON time_sessions (salesman)',
   ];
   for (const ddl of indexes) {
     try { await mariadbPool.query(ddl); } catch { /* already exists */ }
@@ -538,6 +553,20 @@ if (dbDialect === 'mariadb') {
       synced_at TEXT
     );
 
+    CREATE TABLE IF NOT EXISTS time_sessions (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id INTEGER NOT NULL,
+      salesman TEXT,
+      type TEXT NOT NULL CHECK (type IN ('visit', 'travel', 'break')),
+      outlet_id INTEGER,
+      outlet_name TEXT,
+      session_date TEXT NOT NULL,
+      started_at INTEGER NOT NULL,
+      ended_at INTEGER,
+      duration_ms INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
     CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token_hash);
     CREATE INDEX IF NOT EXISTS idx_docs_owner ON incentive_documents(owner_id);
     CREATE INDEX IF NOT EXISTS idx_docs_period ON incentive_documents(period);
@@ -545,6 +574,8 @@ if (dbDialect === 'mariadb') {
     CREATE INDEX IF NOT EXISTS idx_criteria_doc ON document_criteria_rows(document_id);
     CREATE INDEX IF NOT EXISTS idx_tracking_branch ON location_points(branch_id);
     CREATE INDEX IF NOT EXISTS idx_tracking_salesman ON location_points(salesman);
+    CREATE INDEX IF NOT EXISTS idx_timesessions_date ON time_sessions(session_date);
+    CREATE INDEX IF NOT EXISTS idx_timesessions_salesman ON time_sessions(salesman);
   `);
 
   // Existing DBs: add late-arriving columns (idempotent)

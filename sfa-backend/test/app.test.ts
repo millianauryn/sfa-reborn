@@ -294,6 +294,52 @@ test('sync/batch requires operations', async () => {
   expect(res.status).toBe(422);
 });
 
+// ============ Time Sessions (geofence stopwatch) ============
+
+test('sync/batch upserts time_session rows and time-sessions reporting aggregates them', async () => {
+  const startedAt = Date.parse('2026-12-09T08:00:00+08:00');
+  const payload = {
+    id: 'ts-test-1', type: 'visit', outletId: 1, outletName: 'Toko Uji',
+    startedAt, endedAt: startedAt + 120_000, durationMs: 120_000, date: '2026-12-09',
+  };
+  const res = await call('POST', '/api/sync/batch', {
+    token: superToken,
+    body: {
+      deviceId: 'test-device',
+      operations: [
+        { id: 'op-ts-1', entity: 'time_session', operation: 'create', payload },
+        // replay with a longer duration → upsert by id, no duplicate row
+        { id: 'op-ts-2', entity: 'time_session', operation: 'create', payload: { ...payload, endedAt: startedAt + 300_000, durationMs: 300_000 } },
+      ],
+    },
+  });
+  expect(res.status).toBe(200);
+  expect(res.json.synced).toBe(2);
+
+  const rows = db.select().from(schema.timeSessions).all();
+  expect(rows.length).toBe(1);
+  expect(rows[0].durationMs).toBe(300_000);
+  expect(rows[0].salesman).toBe('super');
+
+  const get = await call('GET', '/api/tracking/time-sessions?date=2026-12-09', { token: superToken });
+  expect(get.status).toBe(200);
+  expect(get.json.totals.sessions).toBe(1);
+  expect(get.json.totals.bySalesman[0].salesman).toBe('super');
+  expect(get.json.totals.bySalesman[0].visit).toBe(300_000);
+  expect(get.json.totals.byOutlet[0].outlet).toBe('Toko Uji');
+  expect(get.json.totals.byOutlet[0].visitMs).toBe(300_000);
+
+  // invalid payload → per-op failure, batch still succeeds
+  const bad = await call('POST', '/api/sync/batch', {
+    token: superToken,
+    body: {
+      deviceId: 'test-device',
+      operations: [{ id: 'op-ts-3', entity: 'time_session', operation: 'create', payload: { type: 'visit' } }],
+    },
+  });
+  expect(bad.json.results[0].status).toBe('failed');
+});
+
 // ============ Tracking (live map) ============
 
 test('document GPS and check-ins feed /api/tracking with region/cabang filters', async () => {

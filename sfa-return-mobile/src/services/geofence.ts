@@ -9,6 +9,7 @@ import * as Location from 'expo-location';
 import { create } from 'zustand';
 import { getLocalDb } from '../db/local';
 import { api } from '../utils/api';
+import { enqueue, loadQueue } from './offlineQueue';
 
 export type GeofenceMode = 'travel' | 'visit' | 'break';
 
@@ -60,26 +61,63 @@ let watchSub: Location.LocationSubscription | null = null;
 let outlets: OutletRef[] = [];
 let outletsLoaded = false;
 
-async function persistSession(
+function localDate(ms: number): string {
+  const d = new Date(ms);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function persistSession(
   type: GeofenceMode,
   outletId: number | null,
   outletName: string | null,
   startedAt: number,
   endedAt: number,
-): Promise<void> {
+): void {
+  const id = `ts-${startedAt}-${Math.random().toString(36).slice(2, 8)}`;
   try {
     getLocalDb().runSync(
-      'INSERT INTO time_sessions (id, type, outlet_id, outlet_name, started_at, ended_at, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [
-        `ts-${startedAt}-${Math.random().toString(36).slice(2, 8)}`,
-        type,
-        outletId,
-        outletName,
-        startedAt,
-        endedAt,
-        endedAt - startedAt,
-      ],
+      'INSERT INTO time_sessions (id, type, outlet_id, outlet_name, started_at, ended_at, duration_ms, synced) VALUES (?, ?, ?, ?, ?, ?, ?, 0)',
+      [id, type, outletId, outletName, startedAt, endedAt, endedAt - startedAt],
     );
+    // Push to the sync queue: server upserts by this id, so replays are harmless.
+    enqueue({
+      entity: 'time_session',
+      operation: 'create',
+      payload: {
+        id, type, outletId, outletName, startedAt, endedAt,
+        durationMs: endedAt - startedAt,
+        date: localDate(startedAt),
+      },
+      label: `Waktu ${type === 'visit' ? 'kunjungan' : type === 'travel' ? 'perjalanan' : 'istirahat'}${outletName ? ` • ${outletName}` : ''}`,
+    }).catch(() => { /* offline: stays queued */ });
+  } catch { /* non-critical */ }
+}
+
+/** Re-queue local sessions the server has not acknowledged yet (app restarts). */
+async function flushUnsyncedSessions(): Promise<void> {
+  try {
+    const queued = new Set(
+      (await loadQueue())
+        .filter((o) => o.entity === 'time_session')
+        .map((o) => String(o.payload?.id ?? '')),
+    );
+    const rows = getLocalDb().getAllSync<TimeSessionRow & { synced: number }>(
+      'SELECT * FROM time_sessions WHERE synced = 0',
+    );
+    for (const r of rows) {
+      if (queued.has(r.id)) continue;
+      await enqueue({
+        entity: 'time_session',
+        operation: 'create',
+        payload: {
+          id: r.id, type: r.type, outletId: r.outlet_id, outletName: r.outlet_name,
+          startedAt: r.started_at, endedAt: r.ended_at, durationMs: r.duration_ms,
+          date: localDate(r.started_at),
+        },
+        label: `Waktu ${r.type} (belum terkirim)`,
+      });
+    }
   } catch { /* non-critical */ }
 }
 
@@ -120,6 +158,7 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
     if (!granted.granted) return;
 
     if (!outletsLoaded) await loadOutlets();
+    await flushUnsyncedSessions();
 
     set({ watching: true, sessionStart: Date.now() });
 
@@ -210,6 +249,11 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
   },
 
   stopWatching: () => {
+    const s = useGeofenceStore.getState();
+    // Close the running session so no time is lost when the app logs out.
+    if (s.watching) {
+      persistSession(s.mode, s.currentOutlet?.id ?? null, s.currentOutlet?.name ?? null, s.sessionStart, Date.now());
+    }
     if (watchSub) {
       watchSub.remove();
       watchSub = null;

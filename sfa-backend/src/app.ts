@@ -704,6 +704,63 @@ export const app = new Elysia()
     };
   })
 
+  // ============ Time Sessions (geofence stopwatch reporting) ============
+  .get('/api/tracking/time-sessions', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+
+    const url = new URL(request.url);
+    const date = url.searchParams.get('date');       // YYYY-MM-DD, optional
+    const salesman = url.searchParams.get('salesman');
+
+    const conditions = [];
+    if (date) conditions.push(eq(schema.timeSessions.sessionDate, date));
+    if (salesman) conditions.push(eq(schema.timeSessions.salesman, salesman));
+
+    const base = db.select().from(schema.timeSessions);
+    const filtered = conditions.length > 0 ? base.where(and(...conditions)) : base;
+    const sessions = await filtered.orderBy(desc(schema.timeSessions.startedAt)).limit(1000);
+
+    // Aggregate per salesman and per outlet for the requested window
+    const bySalesman = new Map<string, { salesman: string; visit: number; travel: number; break: number; sessions: number }>();
+    const byOutlet = new Map<string, { outlet: string; visitMs: number; visits: number }>();
+    for (const s of sessions as any[]) {
+      const key = s.salesman || 'unknown';
+      const acc = bySalesman.get(key) ?? { salesman: key, visit: 0, travel: 0, break: 0, sessions: 0 };
+      const dur = Number(s.durationMs ?? 0);
+      if (s.type === 'visit') acc.visit += dur;
+      else if (s.type === 'travel') acc.travel += dur;
+      else acc.break += dur;
+      acc.sessions += 1;
+      bySalesman.set(key, acc);
+      if (s.type === 'visit' && s.outletName) {
+        const o = byOutlet.get(s.outletName) ?? { outlet: s.outletName, visitMs: 0, visits: 0 };
+        o.visitMs += Number(s.durationMs ?? 0);
+        o.visits += 1;
+        byOutlet.set(s.outletName, o);
+      }
+    }
+
+    return {
+      sessions: sessions.map((s: any) => ({
+        id: s.id,
+        salesman: s.salesman,
+        type: s.type,
+        outletId: s.outletId,
+        outletName: s.outletName,
+        date: s.sessionDate,
+        startedAt: s.startedAt,
+        endedAt: s.endedAt,
+        durationMs: s.durationMs,
+      })),
+      totals: {
+        bySalesman: [...bySalesman.values()].sort((a, b) => b.visit - a.visit),
+        byOutlet: [...byOutlet.values()].sort((a, b) => b.visitMs - a.visitMs),
+        sessions: sessions.length,
+      },
+    };
+  })
+
   // ============ Sync Queue (mobile offline) ============
   .post('/api/sync/batch', async ({ body, set, request }) => {
     const user = await getSessionUser(request);
@@ -840,6 +897,35 @@ export const app = new Elysia()
             },
           );
           await recordSyncOp(deviceId, user.id, 'create', 'checkin', op.payload, 'synced');
+          results.push({ ...base, status: 'synced' });
+        } else if (op.entity === 'time_session' && op.operation === 'create') {
+          const p = op.payload ?? {};
+          if (!p.id || !p.type || typeof p.startedAt !== 'number' || typeof p.durationMs !== 'number') {
+            throw new Error('payload.id, payload.type, payload.startedAt, payload.durationMs wajib');
+          }
+          const sessionDate = String(p.date || new Date(Number(p.startedAt)).toISOString().slice(0, 10));
+          const row = {
+            userId: user.id,
+            salesman: user.username,
+            type: String(p.type),
+            outletId: p.outletId != null ? Number(p.outletId) : null,
+            outletName: p.outletName ?? null,
+            sessionDate,
+            startedAt: Number(p.startedAt),
+            endedAt: p.endedAt != null ? Number(p.endedAt) : null,
+            durationMs: Math.max(0, Math.round(Number(p.durationMs))),
+          };
+          // Upsert by client id: replays (app restarts re-queue unsynced rows) are harmless.
+          const existing = await db.select().from(schema.timeSessions)
+            .where(eq(schema.timeSessions.id, String(p.id))).limit(1);
+          if (existing.length > 0) {
+            await db.update(schema.timeSessions)
+              .set({ endedAt: row.endedAt, durationMs: row.durationMs })
+              .where(eq(schema.timeSessions.id, String(p.id))).run();
+          } else {
+            await db.insert(schema.timeSessions).values({ id: String(p.id), ...row });
+          }
+          await recordSyncOp(deviceId, user.id, 'create', 'time_session', op.payload, 'synced');
           results.push({ ...base, status: 'synced' });
         } else {
           throw new Error(`Unsupported entity/operation: ${String(op.entity)}/${String(op.operation)}`);

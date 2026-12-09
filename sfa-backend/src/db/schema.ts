@@ -227,6 +227,21 @@ export const locationPoints = sqliteTable('location_points', {
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
+// ============ Time Sessions (geofence stopwatch, mobile sync) ============
+export const timeSessions = sqliteTable('time_sessions', {
+  id: text('id').primaryKey(), // client-generated, upsert key
+  userId: integer('user_id').notNull(),
+  salesman: text('salesman'),
+  type: text('type', { enum: ['visit', 'travel', 'break'] }).notNull(),
+  outletId: integer('outlet_id'),
+  outletName: text('outlet_name'),
+  sessionDate: text('session_date').notNull(), // YYYY-MM-DD (device local)
+  startedAt: integer('started_at').notNull(),   // epoch ms
+  endedAt: integer('ended_at'),                 // epoch ms
+  durationMs: integer('duration_ms').notNull(),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
 // ============ Audit ============
 export const auditLogs = sqliteTable('audit_logs', {
   id: integer('id').primaryKey({ autoIncrement: true }),

@@ -1,6 +1,6 @@
 // SFA Return — Drizzle schema for MariaDB/MySQL (mirrors src/schema.ts).
 // Column names match the SQLite schema exactly so the app layer is driver-agnostic.
-import { mysqlTable, varchar, text, int, double, boolean, primaryKey } from 'drizzle-orm/mysql-core';
+import { mysqlTable, varchar, text, int, double, boolean, bigint, primaryKey } from 'drizzle-orm/mysql-core';
 import { sql } from 'drizzle-orm';
 
 // ============ Users ============
@@ -223,6 +223,21 @@ export const locationPoints = mysqlTable('location_points', {
   accuracy: double('accuracy'),
   source: varchar('source', { length: 16 }).notNull(),
   label: varchar('label', { length: 255 }),
+  createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
+});
+
+// ============ Time Sessions (geofence stopwatch, mobile sync) ============
+export const timeSessions = mysqlTable('time_sessions', {
+  id: varchar('id', { length: 64 }).primaryKey(), // client-generated, upsert key
+  userId: int('user_id').notNull(),
+  salesman: varchar('salesman', { length: 255 }),
+  type: varchar('type', { length: 16 }).notNull(),
+  outletId: int('outlet_id'),
+  outletName: varchar('outlet_name', { length: 255 }),
+  sessionDate: varchar('session_date', { length: 10 }).notNull(), // YYYY-MM-DD (device local)
+  startedAt: bigint('started_at', { mode: 'number' }).notNull(),  // epoch ms
+  endedAt: bigint('ended_at', { mode: 'number' }),                // epoch ms
+  durationMs: int('duration_ms').notNull(),
   createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
 });
 

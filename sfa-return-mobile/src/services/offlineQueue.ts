@@ -9,7 +9,7 @@ const LAST_SYNC_KEY = 'sfa_last_sync';
 
 export interface QueueOperation {
   id: string; // client-generated op id, echoed back by the server
-  entity: 'document' | 'checkin' | 'outlet' | 'payment';
+  entity: 'document' | 'checkin' | 'outlet' | 'payment' | 'time_session';
   operation: 'create' | 'update';
   payload: Record<string, unknown>;
   createdAt: number;
@@ -153,6 +153,16 @@ export async function drainQueue(): Promise<SyncOutcome | null> {
   }
 
   await removeOps(syncedIds);
+
+  // Time sessions are upserted server-side by id — mark local rows synced so
+  // app restarts don't re-queue them.
+  for (const op of batch) {
+    if (op.entity === 'time_session' && syncedIds.includes(op.id)) {
+      try {
+        getLocalDb().runSync('UPDATE time_sessions SET synced = 1 WHERE id = ?', [String(op.payload?.id ?? '')]);
+      } catch { /* non-critical */ }
+    }
+  }
 
   const outcome: SyncOutcome = {
     attempted: batch.length,
