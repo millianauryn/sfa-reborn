@@ -1,0 +1,28 @@
+# SFA Return Backend — full stack (MariaDB + backend)
+# Dev default is bun:sqlite (no Docker needed). This compose runs the
+# production-shaped MariaDB path:
+#
+#   docker compose up -d db
+#   DB_DRIVER=mariadb DB_HOST=127.0.0.1 DB_PORT=3306 DB_USER=sfa \
+#   DB_PASSWORD=sfapassword DB_NAME=sfa_db bun run dev
+#   curl -X POST http://localhost:3001/api/seed
+services:
+  db:
+    image: mariadb:11
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: sfa_db
+      MYSQL_USER: sfa
+      MYSQL_PASSWORD: sfapassword
+    ports:
+      - "3306:3306"
+    volumes:
+      - sfa_db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  sfa_db_data:

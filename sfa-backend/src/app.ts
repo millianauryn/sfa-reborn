@@ -1,0 +1,941 @@
+// SFA Return — Elysia app (routes only, no listen — see src/server.ts)
+// All data access is awaited: identical code runs on the sqlite (dev) and
+// mariadb (prod) drivers — see src/db/index.ts.
+import Elysia from 'elysia';
+import { cors } from '@elysiajs/cors';
+import { eq, and, desc, asc, sql } from 'drizzle-orm';
+import { db, schema, insertReturningId } from './db';
+import { hashPassword, verifyPassword, createToken, hashToken } from './auth';
+import { extractToken, getSessionUser, audit, hasRole, type Role } from './session';
+
+const IS_PROD = process.env.NODE_ENV === 'production';
+
+// Role policy:
+//   observer  → read-only
+//   officer   → create/update/finalize/delete documents
+//   superadmin → everything (users list, production seed)
+const DOC_MUTATION_ROLES: Role[] = ['superadmin', 'officer'];
+const ADMIN_ROLES: Role[] = ['superadmin'];
+
+async function publicUser(user: typeof schema.users.$inferSelect) {
+  const branches = await db.select().from(schema.userBranches)
+    .where(eq(schema.userBranches.userId, user.id)).all();
+  return {
+    id: user.id,
+    username: user.username,
+    role: user.role,
+    salesCode: user.salesCode,
+    positionId: user.positionId,
+    branchIds: branches.map((b: any) => b.branchId),
+  };
+}
+
+async function insertGolonganRows(docId: number, rows: unknown[] | undefined): Promise<void> {
+  if (!Array.isArray(rows)) return;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i] as Record<string, unknown>;
+    await db.insert(schema.golonganRows).values({
+      documentId: docId,
+      label: (row.label as string) ?? null,
+      principalId: (row.principalId as number) ?? null,
+      brandId: (row.brandId as number) ?? null,
+      target: (row.target as number) ?? null,
+      achievement: (row.achievement as number) ?? null,
+      sortOrder: i,
+      isGroup: row.isGroup ? 1 : 0,
+    });
+  }
+}
+
+async function insertCriteriaRows(docId: number, rows: unknown[] | undefined): Promise<void> {
+  if (!Array.isArray(rows)) return;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i] as Record<string, unknown>;
+    await db.insert(schema.documentCriteriaRows).values({
+      documentId: docId,
+      criteriaId: (row.criteriaId as number) ?? 0,
+      label: (row.label as string) ?? '',
+      targetUnit: (row.targetUnit as string) ?? null,
+      formula: (row.formula as string) ?? null,
+      targetValue: (row.targetValue as number) ?? null,
+      achievementValue: (row.achievementValue as number) ?? null,
+      percentage: (row.percentage as number) ?? null,
+      percentageValue: (row.percentageValue as number) ?? null,
+      status: (row.status as string) ?? null,
+      incentiveAmount: (row.incentiveAmount as number) ?? null,
+      sortOrder: (row.sortOrder as number) ?? i,
+    });
+  }
+}
+
+async function replaceGolonganRows(docId: number, rows: unknown[] | undefined): Promise<void> {
+  if (!Array.isArray(rows)) return;
+  await db.delete(schema.golonganRows).where(eq(schema.golonganRows.documentId, docId)).run();
+  await insertGolonganRows(docId, rows);
+}
+
+async function replaceCriteriaRows(docId: number, rows: unknown[] | undefined): Promise<void> {
+  if (!Array.isArray(rows)) return;
+  await db.delete(schema.documentCriteriaRows).where(eq(schema.documentCriteriaRows.documentId, docId)).run();
+  await insertCriteriaRows(docId, rows);
+}
+
+async function getDocument(id: number) {
+  const rows = await db.select().from(schema.incentiveDocuments)
+    .where(eq(schema.incentiveDocuments.id, id)).limit(1);
+  return rows[0];
+}
+
+/**
+ * Haversine distance in meters between two lat/lng points.
+ */
+function distanceMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371000;
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(lat2 - lat1);
+  const dLon = rad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2
+    + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+/** Visit-map radius: an input is "in radius" within 50 m of its outlet. */
+const OUTLET_RADIUS_M = 50;
+
+/**
+ * Persist a GPS point for the live map, resolving position → branch → region.
+ * source: 'order' (captured with a synced document) | 'checkin' (explicit).
+ */
+async function recordLocationPoint(gps: { latitude: number; longitude: number; accuracy?: number | null }, meta: {
+  salesman?: string | null;
+  positionId?: number | null;
+  outletId?: number | null;
+  source: 'order' | 'checkin';
+  label?: string | null;
+}): Promise<void> {
+  let branchId: number | null = null;
+  let regionId: number | null = null;
+  const positionIdNum = meta.positionId != null ? Number(meta.positionId) : null;
+  if (positionIdNum && Number.isFinite(positionIdNum)) {
+    const positions = await db.select().from(schema.positions)
+      .where(eq(schema.positions.id, positionIdNum)).limit(1);
+    const position = positions[0];
+    if (position?.branchId) {
+      branchId = position.branchId;
+      const branches = await db.select().from(schema.branches)
+        .where(eq(schema.branches.id, position.branchId)).limit(1);
+      regionId = branches[0]?.regionId ?? null;
+    }
+  }
+  await db.insert(schema.locationPoints).values({
+    salesman: meta.salesman ?? null,
+    positionId: positionIdNum,
+    branchId,
+    regionId,
+    outletId: meta.outletId != null ? Number(meta.outletId) : null,
+    latitude: gps.latitude,
+    longitude: gps.longitude,
+    accuracy: gps.accuracy ?? null,
+    source: meta.source,
+    label: meta.label ?? null,
+  });
+}
+
+async function recordSyncOp(
+  deviceId: string, userId: number, operation: 'create' | 'update' | 'delete', entity: string,
+  payload: unknown, status: 'synced' | 'failed',
+): Promise<void> {
+  await db.insert(schema.syncQueue).values({
+    deviceId,
+    userId,
+    operation,
+    entity,
+    payload: JSON.stringify(payload ?? {}),
+    status,
+    syncedAt: new Date().toISOString(),
+  });
+}
+
+function unauthorized(set: { status?: number | string | undefined }) {
+  set.status = 401;
+  return { error: { code: 'AUTH_INVALID', message: 'Authentication required' } };
+}
+
+function forbidden(set: { status?: number | string | undefined }) {
+  set.status = 403;
+  return { error: { code: 'FORBIDDEN', message: 'Insufficient role' } };
+}
+
+export const app = new Elysia()
+  .use(cors({ origin: true, credentials: true }))
+  .onBeforeHandle(async ({ request, set }) => {
+    const path = new URL(request.url).pathname;
+
+    // Public endpoints only — everything else requires a valid, unexpired session.
+    if (path === '/api/health') return;
+    if (path === '/api/auth/login') return;
+    // me/logout validate the token themselves (logout needs it to delete the session row)
+    if (path === '/api/auth/me' || path === '/api/auth/logout') return;
+    // Seed: anonymous in dev only; in production the handler requires a superadmin session.
+    if (path === '/api/seed' && !IS_PROD) return;
+
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+  })
+
+  // ============ Health ============
+  .get('/api/health', () => ({
+    status: 'ok',
+    service: 'sfa-return-backend',
+    timestamp: new Date().toISOString(),
+  }))
+
+  // ============ Auth ============
+  .post('/api/auth/login', async ({ body, set }) => {
+    const { username, password } = body as { username: string; password: string };
+    if (!username || !password) {
+      set.status = 400;
+      return { error: { code: 'VALIDATION_ERROR', message: 'Username dan password wajib diisi' } };
+    }
+
+    const users = await db.select().from(schema.users)
+      .where(eq(schema.users.username, username.toLowerCase())).limit(1);
+    const user = users[0];
+
+    if (!user || !user.active || !verifyPassword(password, user.passwordHash)) {
+      await audit(0, 'auth.login.failed', 'user', username.toLowerCase());
+      set.status = 401;
+      return { error: { code: 'AUTH_INVALID', message: 'Invalid credentials' } };
+    }
+
+    const { token, tokenHash, expiresAt } = createToken();
+    await db.insert(schema.sessions).values({ tokenHash, userId: user.id, expiresAt }).run();
+
+    set.headers['Set-Cookie'] = `session_token=${token}; HttpOnly; Path=/; Max-Age=86400; SameSite=Lax`;
+    await audit(user.id, 'auth.login', 'user', user.id);
+    // Token is also returned in the body so non-browser clients (mobile) can use Bearer auth.
+    return { user: await publicUser(user), token };
+  })
+
+  .post('/api/auth/logout', async ({ set, request }) => {
+    const token = extractToken(request);
+    if (token) {
+      const tokenHash = hashToken(token);
+      const sessions = await db.select().from(schema.sessions)
+        .where(eq(schema.sessions.tokenHash, tokenHash)).limit(1);
+      const session = sessions[0];
+      if (session) {
+        await db.delete(schema.sessions).where(eq(schema.sessions.id, session.id)).run();
+        await audit(session.userId, 'auth.logout', 'user', session.userId);
+      }
+    }
+    set.headers['Set-Cookie'] = 'session_token=; HttpOnly; Path=/; Max-Age=0';
+    return { success: true };
+  })
+
+  .get('/api/auth/me', async ({ set, request }) => {
+    const sessionUser = await getSessionUser(request);
+    if (!sessionUser) return unauthorized(set);
+
+    const users = await db.select().from(schema.users)
+      .where(eq(schema.users.id, sessionUser.id)).limit(1);
+    const user = users[0];
+    if (!user) return unauthorized(set);
+
+    return { user: await publicUser(user) };
+  })
+
+  // ============ Documents ============
+  .get('/api/documents', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+
+    const url = new URL(request.url);
+    const limit = Math.min(Number(url.searchParams.get('limit') || 500), 500);
+    const offset = Math.max(Number(url.searchParams.get('offset') || 0), 0);
+
+    const docs = await db.select().from(schema.incentiveDocuments)
+      .orderBy(desc(schema.incentiveDocuments.updatedAt))
+      .limit(limit).offset(offset).all();
+
+    const total = await db.select({ count: sql<number>`count(*)` })
+      .from(schema.incentiveDocuments).all();
+
+    return { documents: docs, total: total[0]?.count || 0 };
+  })
+
+  .get('/api/documents/:id', async ({ params, set }) => {
+    const doc = await getDocument(Number(params.id));
+    if (!doc) {
+      set.status = 404;
+      return { error: { code: 'NOT_FOUND', message: 'Document not found' } };
+    }
+
+    const golongan = await db.select().from(schema.golonganRows)
+      .where(eq(schema.golonganRows.documentId, doc.id))
+      .orderBy(asc(schema.golonganRows.sortOrder)).all();
+
+    const criteria = await db.select().from(schema.documentCriteriaRows)
+      .where(eq(schema.documentCriteriaRows.documentId, doc.id))
+      .orderBy(asc(schema.documentCriteriaRows.sortOrder)).all();
+
+    return {
+      document: {
+        ...doc,
+        kwitansi: doc.kwitansi ? JSON.parse(doc.kwitansi) : null,
+        golonganRows: golongan,
+        criteriaRows: criteria,
+      },
+    };
+  })
+
+  .post('/api/documents', async ({ body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, DOC_MUTATION_ROLES)) return forbidden(set);
+
+    const input = body as Record<string, any>;
+    if (!input.period || !input.formatId) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'period dan format_id wajib' } };
+    }
+
+    const docId = await insertReturningId(schema.incentiveDocuments, {
+      ownerId: input.ownerId || user.id,
+      formatId: input.formatId,
+      divisionId: input.divisionId ?? null,
+      salesman: input.salesman ?? null,
+      product: input.product ?? null,
+      period: input.period,
+      periodEnd: input.periodEnd ?? null,
+      docKind: input.docKind || 'sales',
+      positionId: input.positionId ?? null,
+      outletId: input.outletId != null ? Number(input.outletId) : null,
+      status: 'Draft',
+      wilayah: input.wilayah ?? null,
+      insentifTotal: input.insentifTotal ?? null,
+      kwitansi: input.kwitansi ? JSON.stringify(input.kwitansi) : null,
+      divisi: input.divisi ?? null,
+    });
+
+    await insertGolonganRows(docId, input.golonganRows);
+    await insertCriteriaRows(docId, input.criteriaRows);
+
+    await audit(user.id, 'document.create', 'document', docId, null, { period: input.period, status: 'Draft' });
+
+    const doc = await getDocument(docId);
+    set.status = 201;
+    return { document: doc };
+  })
+
+  .patch('/api/documents/:id', async ({ params, body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, DOC_MUTATION_ROLES)) return forbidden(set);
+
+    const id = Number(params.id);
+    const input = body as Record<string, any>;
+
+    const existing = await getDocument(id);
+    if (!existing) {
+      set.status = 404;
+      return { error: { code: 'NOT_FOUND', message: 'Document not found' } };
+    }
+    if (existing.status === 'Final' && input.status !== 'Draft') {
+      set.status = 409;
+      return { error: { code: 'DOCUMENT_LOCKED', message: 'Final documents cannot be edited' } };
+    }
+
+    const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+    for (const field of ['salesman', 'product', 'period', 'periodEnd', 'wilayah', 'divisi', 'status']) {
+      if (input[field] !== undefined) updates[field] = input[field];
+    }
+    if (input.insentifTotal !== undefined) updates.insentifTotal = input.insentifTotal;
+    if (input.kwitansi !== undefined) updates.kwitansi = JSON.stringify(input.kwitansi);
+
+    await db.update(schema.incentiveDocuments).set(updates)
+      .where(eq(schema.incentiveDocuments.id, id)).run();
+
+    // Replace child rows wholesale when provided
+    await replaceGolonganRows(id, input.golonganRows);
+    await replaceCriteriaRows(id, input.criteriaRows);
+
+    await audit(user.id, 'document.update', 'document', id,
+      { status: existing.status, salesman: existing.salesman },
+      { status: updates.status ?? existing.status, salesman: updates.salesman ?? existing.salesman });
+
+    return { document: await getDocument(id) };
+  })
+
+  .post('/api/documents/:id/finalize', async ({ params, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, DOC_MUTATION_ROLES)) return forbidden(set);
+
+    const id = Number(params.id);
+    const doc = await getDocument(id);
+    if (!doc) {
+      set.status = 404;
+      return { error: { code: 'NOT_FOUND', message: 'Document not found' } };
+    }
+    if (doc.status === 'Final') {
+      set.status = 409;
+      return { error: { code: 'DOCUMENT_LOCKED', message: 'Already Final' } };
+    }
+
+    await db.update(schema.incentiveDocuments)
+      .set({ status: 'Final', updatedAt: new Date().toISOString() })
+      .where(eq(schema.incentiveDocuments.id, id)).run();
+
+    await audit(user.id, 'document.finalize', 'document', id, { status: 'Draft' }, { status: 'Final' });
+
+    return { document: await getDocument(id) };
+  })
+
+  .delete('/api/documents/:id', async ({ params, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, DOC_MUTATION_ROLES)) return forbidden(set);
+
+    const id = Number(params.id);
+    const doc = await getDocument(id);
+    if (!doc) {
+      set.status = 404;
+      return { error: { code: 'NOT_FOUND', message: 'Document not found' } };
+    }
+    if (doc.status !== 'Draft') {
+      set.status = 409;
+      return { error: { code: 'DOCUMENT_LOCKED', message: 'Only Draft can be deleted' } };
+    }
+
+    await db.delete(schema.golonganRows).where(eq(schema.golonganRows.documentId, id)).run();
+    await db.delete(schema.documentCriteriaRows).where(eq(schema.documentCriteriaRows.documentId, id)).run();
+    await db.delete(schema.incentiveDocuments).where(eq(schema.incentiveDocuments.id, id)).run();
+
+    await audit(user.id, 'document.delete', 'document', id, { period: doc.period, status: doc.status });
+
+    return { success: true };
+  })
+
+  // ============ Master Data ============
+  .get('/api/master-data', async () => {
+    const divisions = await db.select().from(schema.divisions).orderBy(asc(schema.divisions.name)).all();
+    const principals = await db.select().from(schema.principals).orderBy(asc(schema.principals.name)).all();
+    const brands = await db.select().from(schema.brands).orderBy(asc(schema.brands.name)).all();
+    const regions = await db.select().from(schema.regions).orderBy(asc(schema.regions.name)).all();
+    const branches = await db.select().from(schema.branches).orderBy(asc(schema.branches.name)).all();
+    return { divisions, principals, brands, regions, branches };
+  })
+
+  .get('/api/positions', async () => {
+    const positions = await db.select().from(schema.positions).orderBy(asc(schema.positions.name)).all();
+    return { positions };
+  })
+
+  .get('/api/criteria-definitions', async () => {
+    const criteria = await db.select().from(schema.criteriaDefinitions)
+      .where(eq(schema.criteriaDefinitions.active, 1))
+      .orderBy(asc(schema.criteriaDefinitions.sortOrder)).all();
+    return { criteria };
+  })
+
+  .get('/api/users', async ({ set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, ADMIN_ROLES)) return forbidden(set);
+
+    const users = await db.select().from(schema.users).all();
+    return { users: users.map((u: any) => ({ ...u, passwordHash: undefined })) };
+  })
+
+  .get('/api/audit-logs', async ({ set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, ADMIN_ROLES)) return forbidden(set);
+
+    const url = new URL(request.url);
+    const limit = Math.min(Number(url.searchParams.get('limit') || 100), 500);
+    const offset = Math.max(Number(url.searchParams.get('offset') || 0), 0);
+
+    const logs = await db.select().from(schema.auditLogs)
+      .orderBy(desc(schema.auditLogs.id))
+      .limit(limit).offset(offset).all();
+
+    const total = await db.select({ count: sql<number>`count(*)` })
+      .from(schema.auditLogs).all();
+
+    return { logs, total: total[0]?.count || 0 };
+  })
+
+  .get('/api/sync/queue', async ({ set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, ADMIN_ROLES)) return forbidden(set);
+
+    const url = new URL(request.url);
+    const limit = Math.min(Number(url.searchParams.get('limit') || 100), 500);
+
+    const pending = await db.select({ count: sql<number>`count(*)` })
+      .from(schema.syncQueue)
+      .where(eq(schema.syncQueue.status, 'pending')).all();
+
+    const rows = await db.select().from(schema.syncQueue)
+      .orderBy(desc(schema.syncQueue.id))
+      .limit(limit).all();
+
+    return {
+      pending: pending[0]?.count || 0,
+      queue: rows.map((row: any) => ({
+        ...row,
+        payload: JSON.parse(row.payload),
+      })),
+    };
+  })
+
+  // ============ Outlets (fixed locations for the visit map) ============
+  .get('/api/outlets', async ({ request }) => {
+    await getSessionUser(request); // auth-only
+    const url = new URL(request.url);
+    const branchId = url.searchParams.get('branch_id');
+    const base = db.select().from(schema.outlets);
+    const rows = branchId
+      ? await base.where(eq(schema.outlets.branchId, Number(branchId))).orderBy(asc(schema.outlets.name))
+      : await base.orderBy(asc(schema.outlets.name));
+    return { outlets: rows.filter((o: any) => o.isActive === 1) };
+  })
+
+  .post('/api/outlets', async ({ body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, DOC_MUTATION_ROLES)) return forbidden(set);
+
+    const input = body as Record<string, any>;
+    if (!input.name || typeof input.latitude !== 'number' || typeof input.longitude !== 'number') {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'name, latitude, longitude wajib' } };
+    }
+
+    const outletId = await insertReturningId(schema.outlets, {
+      name: String(input.name).trim(),
+      ownerName: input.ownerName ?? null,
+      phone: input.phone ?? null,
+      address: input.address ?? null,
+      city: input.city ?? null,
+      branchId: input.branchId ?? null,
+      creditLimit: input.creditLimit ?? null,
+      latitude: input.latitude,
+      longitude: input.longitude,
+      isActive: 1,
+    });
+
+    await audit(user.id, 'outlet.create', 'outlet', outletId, null, { name: input.name });
+    const rows = await db.select().from(schema.outlets)
+      .where(eq(schema.outlets.id, outletId)).limit(1);
+    set.status = 201;
+    return { outlet: rows[0] };
+  })
+
+  // ============ AR Collection ============
+  .get('/api/ar', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+
+    const url = new URL(request.url);
+    const outletId = url.searchParams.get('outlet_id');
+    if (!outletId) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'outlet_id wajib' } };
+    }
+
+    const outlets = await db.select().from(schema.outlets)
+      .where(eq(schema.outlets.id, Number(outletId))).limit(1);
+    const outlet = outlets[0];
+    if (!outlet) {
+      set.status = 404;
+      return { error: { code: 'NOT_FOUND', message: 'Outlet not found' } };
+    }
+
+    // Open invoices: Final documents linked to this outlet
+    const docs = await db.select().from(schema.incentiveDocuments)
+      .where(and(
+        eq(schema.incentiveDocuments.outletId, Number(outletId)),
+        eq(schema.incentiveDocuments.status, 'Final'),
+      ))
+      .orderBy(desc(schema.incentiveDocuments.id)).all();
+
+    // Payments recorded against this outlet
+    const pays = await db.select().from(schema.payments)
+      .where(eq(schema.payments.outletId, Number(outletId))).all();
+    const paidTotal = pays.reduce((sum: number, p: any) => sum + p.amount, 0);
+
+    const invoicedTotal = docs.reduce((sum: number, d: any) => sum + (d.insentifTotal ?? 0), 0);
+    const outstanding = Math.max(0, invoicedTotal - paidTotal);
+    const creditLimit = outlet.creditLimit ?? 0;
+
+    return {
+      outlet: {
+        id: outlet.id,
+        name: outlet.name,
+        ownerName: outlet.ownerName,
+        phone: outlet.phone,
+        city: outlet.city,
+        creditLimit,
+      },
+      invoicedTotal,
+      paidTotal,
+      outstanding,
+      utilization: creditLimit > 0 ? Math.min(100, (outstanding / creditLimit) * 100) : 0,
+      invoices: docs.map((d: any) => {
+        const docPays = pays.filter((p: any) => p.documentId === d.id);
+        const docPaid = docPays.reduce((sum: number, p: any) => sum + p.amount, 0);
+        return {
+          id: d.id,
+          faktur: `DOC-${String(d.id).padStart(4, '0')}`,
+          salesman: d.salesman,
+          period: d.period,
+          amount: d.insentifTotal ?? 0,
+          paid: docPaid,
+          open: Math.max(0, (d.insentifTotal ?? 0) - docPaid),
+          createdAt: d.createdAt,
+        };
+      }),
+    };
+  })
+
+  .post('/api/payments', async ({ body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, DOC_MUTATION_ROLES)) return forbidden(set);
+
+    const input = body as Record<string, any>;
+    const amount = Number(input.amount);
+    if (!input.outletId || !Number.isFinite(amount) || amount <= 0) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'outletId dan amount (> 0) wajib' } };
+    }
+
+    const paymentId = await insertReturningId(schema.payments, {
+      outletId: Number(input.outletId),
+      documentId: input.documentId != null ? Number(input.documentId) : null,
+      amount,
+      method: input.method ?? null,
+      note: input.note ?? null,
+      createdById: user.id,
+    });
+
+    await audit(user.id, 'payment.create', 'payment', paymentId, null, {
+      outletId: input.outletId, documentId: input.documentId ?? null, amount,
+    });
+
+    const rows = await db.select().from(schema.payments)
+      .where(eq(schema.payments.id, paymentId)).limit(1);
+    set.status = 201;
+    return { payment: rows[0] };
+  })
+
+  // ============ Live Tracking (2D map) ============
+  .get('/api/tracking', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+
+    const url = new URL(request.url);
+    const regionId = url.searchParams.get('region_id');
+    const branchId = url.searchParams.get('branch_id');
+    const salesman = url.searchParams.get('salesman');
+    const limit = Math.min(Number(url.searchParams.get('limit') || 500), 1000);
+
+    const conditions = [];
+    if (regionId) conditions.push(eq(schema.locationPoints.regionId, Number(regionId)));
+    if (branchId) conditions.push(eq(schema.locationPoints.branchId, Number(branchId)));
+    if (salesman) conditions.push(eq(schema.locationPoints.salesman, salesman));
+
+    const base = db.select().from(schema.locationPoints);
+    const filtered = conditions.length > 0 ? base.where(and(...conditions)) : base;
+    const points = await filtered.orderBy(desc(schema.locationPoints.id)).limit(limit);
+
+    const branchNames = new Map((await db.select().from(schema.branches)).map((b: any) => [b.id, b.name]));
+    const regionNames = new Map((await db.select().from(schema.regions)).map((r: any) => [r.id, r.name]));
+    const allOutlets = (await db.select().from(schema.outlets)).filter((o: any) => o.isActive === 1);
+
+    const resolveOutlet = (p: any) => {
+      if (allOutlets.length === 0) return null;
+      // Explicit link first; otherwise the nearest active outlet
+      let outlet = p.outletId != null ? allOutlets.find((o: any) => o.id === Number(p.outletId)) : undefined;
+      if (!outlet) {
+        outlet = allOutlets.reduce((best: any, o: any) => {
+          const d = distanceMeters(p.latitude, p.longitude, o.latitude, o.longitude);
+          return !best || d < best.d ? { ...o, d } : best;
+        }, null);
+        if (outlet && outlet.d > 100_000) return null; // nothing plausibly nearby
+      }
+      const distance = distanceMeters(p.latitude, p.longitude, outlet.latitude, outlet.longitude);
+      return {
+        id: outlet.id,
+        name: outlet.name,
+        latitude: outlet.latitude,
+        longitude: outlet.longitude,
+        distanceM: Math.round(distance),
+        inRadius: distance <= OUTLET_RADIUS_M,
+      };
+    };
+
+    return {
+      points: points.map((p: any) => {
+        const outlet = resolveOutlet(p);
+        return {
+          id: p.id,
+          salesman: p.salesman,
+          positionId: p.positionId,
+          branchId: p.branchId,
+          branchName: branchNames.get(p.branchId) ?? null,
+          regionId: p.regionId,
+          regionName: regionNames.get(p.regionId) ?? null,
+          latitude: p.latitude,
+          longitude: p.longitude,
+          accuracy: p.accuracy,
+          source: p.source,
+          label: p.label,
+          createdAt: p.createdAt,
+          outlet,
+          outletRadiusM: OUTLET_RADIUS_M,
+        };
+      }),
+      total: points.length,
+    };
+  })
+
+  // ============ Sync Queue (mobile offline) ============
+  .post('/api/sync/batch', async ({ body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, DOC_MUTATION_ROLES)) return forbidden(set);
+
+    const input = body as { deviceId?: string; operations?: Array<Record<string, any>> };
+    const operations = input.operations;
+    if (!Array.isArray(operations) || operations.length === 0) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'operations array required' } };
+    }
+
+    const deviceId = String(input.deviceId || 'unknown-device');
+
+    const results: Array<Record<string, unknown>> = [];
+    for (const op of operations) {
+      const base = { id: op.id, entity: op.entity, operation: op.operation };
+      try {
+        if (op.entity === 'document' && op.operation === 'create') {
+          const p = op.payload ?? {};
+          if (!p.period || !p.formatId) throw new Error('payload.period dan payload.formatId wajib');
+
+          const docId = await insertReturningId(schema.incentiveDocuments, {
+            ownerId: user.id,
+            formatId: p.formatId,
+            divisionId: p.divisionId ?? null,
+            salesman: p.salesman ?? null,
+            product: p.product ?? null,
+            period: p.period,
+            periodEnd: p.periodEnd ?? null,
+            docKind: p.docKind || 'sales',
+            positionId: p.positionId ?? null,
+            outletId: p.outletId != null ? Number(p.outletId) : null,
+            status: 'Draft',
+            wilayah: p.wilayah ?? null,
+            insentifTotal: p.insentifTotal ?? null,
+            kwitansi: p.kwitansi ? JSON.stringify(p.kwitansi) : null,
+            divisi: p.divisi ?? null,
+          });
+
+          await insertGolonganRows(docId, p.golonganRows);
+          await insertCriteriaRows(docId, p.criteriaRows);
+
+          // GPS captured with the document feeds the live map
+          if (p.gps && typeof p.gps.latitude === 'number' && typeof p.gps.longitude === 'number') {
+            await recordLocationPoint(p.gps, {
+              salesman: p.salesman ?? null,
+              positionId: p.positionId ?? null,
+              outletId: p.outletId ?? null,
+              source: 'order',
+              label: `DOC-${docId}`,
+            });
+          }
+
+          await recordSyncOp(deviceId, user.id, 'create', 'document', op.payload, 'synced');
+          results.push({ ...base, status: 'synced', serverId: docId });
+        } else if (op.entity === 'document' && op.operation === 'update') {
+          const p = op.payload ?? {};
+          const docId = Number(p.id);
+          const doc = await getDocument(docId);
+          if (!doc) throw new Error(`Document ${docId} not found`);
+          if (doc.status === 'Final') {
+            await recordSyncOp(deviceId, user.id, 'update', 'document', op.payload, 'failed');
+            results.push({ ...base, status: 'conflict', serverId: docId, error: 'Document is Final' });
+            continue;
+          }
+
+          const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+          for (const field of ['salesman', 'product', 'period', 'periodEnd', 'wilayah', 'divisi', 'status']) {
+            if (p[field] !== undefined) updates[field] = p[field];
+          }
+          if (p.insentifTotal !== undefined) updates.insentifTotal = p.insentifTotal;
+          if (p.kwitansi !== undefined) updates.kwitansi = JSON.stringify(p.kwitansi);
+          await db.update(schema.incentiveDocuments).set(updates)
+            .where(eq(schema.incentiveDocuments.id, docId)).run();
+          await replaceGolonganRows(docId, p.golonganRows);
+          await replaceCriteriaRows(docId, p.criteriaRows);
+
+          await recordSyncOp(deviceId, user.id, 'update', 'document', op.payload, 'synced');
+          results.push({ ...base, status: 'synced', serverId: docId });
+        } else if (op.entity === 'outlet' && op.operation === 'create') {
+          const p = op.payload ?? {};
+          if (!p.name || typeof p.latitude !== 'number' || typeof p.longitude !== 'number') {
+            throw new Error('payload.name, payload.latitude, payload.longitude wajib');
+          }
+          const outletId = await insertReturningId(schema.outlets, {
+            name: String(p.name).trim(),
+            ownerName: p.ownerName ?? null,
+            phone: p.phone ?? null,
+            address: p.address ?? null,
+            city: p.city ?? null,
+            branchId: p.branchId != null ? Number(p.branchId) : null,
+            creditLimit: p.creditLimit ?? null,
+            latitude: p.latitude,
+            longitude: p.longitude,
+            isActive: 1,
+          });
+          await audit(user.id, 'outlet.create', 'outlet', outletId, null, { name: p.name });
+          await recordSyncOp(deviceId, user.id, 'create', 'outlet', op.payload, 'synced');
+          results.push({ ...base, status: 'synced', serverId: outletId });
+        } else if (op.entity === 'payment' && op.operation === 'create') {
+          const p = op.payload ?? {};
+          const amount = Number(p.amount);
+          if (p.outletId == null || !Number.isFinite(amount) || amount <= 0) {
+            throw new Error('payload.outletId dan payload.amount (> 0) wajib');
+          }
+          const paymentId = await insertReturningId(schema.payments, {
+            outletId: Number(p.outletId),
+            documentId: p.documentId != null ? Number(p.documentId) : null,
+            amount,
+            method: p.method ?? null,
+            note: p.note ?? null,
+            createdById: user.id,
+          });
+          await audit(user.id, 'payment.create', 'payment', paymentId, null, {
+            outletId: p.outletId, amount,
+          });
+          await recordSyncOp(deviceId, user.id, 'create', 'payment', op.payload, 'synced');
+          results.push({ ...base, status: 'synced', serverId: paymentId });
+        } else if (op.entity === 'checkin' && op.operation === 'create') {
+          const p = op.payload ?? {};
+          if (typeof p.latitude !== 'number' || typeof p.longitude !== 'number') {
+            throw new Error('payload.latitude dan payload.longitude wajib (angka)');
+          }
+          await recordLocationPoint(
+            { latitude: p.latitude, longitude: p.longitude, accuracy: p.accuracy ?? null },
+            {
+              salesman: p.salesman ?? null,
+              positionId: p.positionId ?? null,
+              outletId: p.outletId ?? null,
+              source: 'checkin',
+              label: p.label ?? 'Check-in GPS',
+            },
+          );
+          await recordSyncOp(deviceId, user.id, 'create', 'checkin', op.payload, 'synced');
+          results.push({ ...base, status: 'synced' });
+        } else {
+          throw new Error(`Unsupported entity/operation: ${String(op.entity)}/${String(op.operation)}`);
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        const operation: 'create' | 'update' | 'delete'
+          = op.operation === 'update' ? 'update' : op.operation === 'delete' ? 'delete' : 'create';
+        await recordSyncOp(deviceId, user.id, operation, String(op.entity ?? 'unknown'), op.payload, 'failed');
+        results.push({ ...base, status: 'failed', error: message });
+      }
+    }
+
+    const synced = results.filter((r) => r.status === 'synced').length;
+    await audit(user.id, 'sync.batch', 'sync', deviceId, null, { total: results.length, synced });
+
+    return { results, synced };
+  })
+
+  // ============ Seed ============
+  .post('/api/seed', async ({ set, request }) => {
+    // In production, seed requires a superadmin session (and is anonymous in dev only).
+    if (IS_PROD) {
+      const user = await getSessionUser(request);
+      if (!user) return unauthorized(set);
+      if (!hasRole(user, ADMIN_ROLES)) return forbidden(set);
+    }
+
+    const existing = await db.select().from(schema.users).limit(1).all();
+    if (existing.length > 0) {
+      set.status = 409;
+      return { error: { code: 'CONFLICT', message: 'Database already seeded' } };
+    }
+
+    const password = process.env.SUPERADMIN_PASSWORD || (IS_PROD ? null : 'super123');
+    if (!password) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'SUPERADMIN_PASSWORD env var is required' } };
+    }
+
+    await db.insert(schema.users).values({
+      username: 'super',
+      passwordHash: hashPassword(password),
+      role: 'superadmin',
+      active: true,
+    });
+
+    await db.insert(schema.documentFormats).values({ name: 'Default', version: '1', active: 1 });
+    await db.insert(schema.documentFormats).values({ name: 'Sales', version: '1', active: 1 });
+    await db.insert(schema.documentFormats).values({ name: 'SPV', version: '1', active: 1 });
+
+    const criteriaLabels: Array<[string, string, number]> = [
+      ['EFFECTIVE CALLS', 'calls', 1],
+      ['ITEM / FAKTOR', 'items', 2],
+      ['LANGGANAN TRANSAKSI', 'transactions', 3],
+      ['TOTAL OMZET', 'Rp', 4],
+      ['GOLONGAN PRODUK', 'products', 5],
+      ['GOL YG GUGUR KURANG DARI 50%', 'count', 6],
+      ['CALL COMPLIANCE', '%', 7],
+    ];
+    for (const [label, unit, order] of criteriaLabels) {
+      await db.insert(schema.criteriaDefinitions).values({
+        label, targetUnit: unit, sortOrder: order, active: 1,
+      });
+    }
+
+    await db.insert(schema.divisions).values({ name: 'General Trade', code: 'GT', isActive: 1 });
+    await db.insert(schema.divisions).values({ name: 'Modern Trade', code: 'MT', isActive: 1 });
+    await db.insert(schema.regions).values({ name: 'Kalimantan Selatan', isActive: 1 });
+    await db.insert(schema.branches).values({
+      name: 'Cabang Banjarmasin', code: 'BJM01', city: 'Banjarmasin', regionId: 1,
+      latitude: -3.3186, longitude: 114.5944, isActive: 1,
+    });
+    await db.insert(schema.principals).values({ name: 'PT Sinar FMCG', code: 'SF', divisionId: 1, isActive: 1 });
+    await db.insert(schema.brands).values({
+      principalId: 1, name: 'Brand A',
+      priceKarton: 85000, priceBox: 32000, pricePcs: 4000,
+      promo: 'Discount Gaji 5% s.d. 15 Des',
+      isActive: 1,
+    });
+    await db.insert(schema.brands).values({
+      principalId: 1, name: 'Brand B',
+      priceKarton: 72000, priceBox: 27000, pricePcs: 3500,
+      promo: null,
+      isActive: 1,
+    });
+
+    // Fixed outlet locations (visit-map anchors around Cabang Banjarmasin)
+    await db.insert(schema.outlets).values({ name: 'Toko Sumber Rejeki', ownerName: 'H. Rahmat', phone: '0812-3456-7890', address: 'Jl. Ahmad Yani KM 4.5', city: 'Banjarmasin', branchId: 1, creditLimit: 20_000_000, latitude: -3.3162, longitude: 114.5918 });
+    await db.insert(schema.outlets).values({ name: 'Minimarket Berkah Jaya', ownerName: 'Ibu Siti', phone: '0813-1111-2222', address: 'Jl. Lambung Mangkurat', city: 'Banjarmasin', branchId: 1, creditLimit: 15_000_000, latitude: -3.3220, longitude: 114.5860 });
+    await db.insert(schema.outlets).values({ name: 'Warung Sinar Martapura', ownerName: 'Pak Darto', phone: '0852-9999-8888', address: 'Jl. Veteran', city: 'Martapura', branchId: 1, creditLimit: 8_000_000, latitude: -3.3290, longitude: 114.8500 });
+
+    await db.insert(schema.positions).values({ name: 'BUDI', positionType: 'BM', branchId: 1, active: 1 });
+    await db.insert(schema.positions).values({ name: 'BUDO', positionType: 'SPV', parentPositionId: 1, branchId: 1, active: 1 });
+    await db.insert(schema.positions).values({ name: 'SARI', positionType: 'SALES', parentPositionId: 2, branchId: 1, active: 1 });
+
+    await audit(0, 'db.seed', 'system', 'seed');
+    return { success: true, message: 'Seed complete' };
+  });

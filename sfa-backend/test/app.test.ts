@@ -1,0 +1,511 @@
+// SFA Return — API tests (in-memory SQLite, no network)
+import { test, expect, beforeAll } from 'bun:test';
+import { eq } from 'drizzle-orm';
+
+// Must be set before src/db is imported (dynamic import below happens after this line).
+process.env.DATABASE_PATH = ':memory:';
+process.env.NODE_ENV = 'test';
+
+let app: any;
+let db: any;
+let schema: any;
+let hashPassword: (p: string) => string;
+let hashToken: (t: string) => string;
+
+async function call(method: string, path: string, opts: { token?: string; body?: unknown } = {}) {
+  const headers: Record<string, string> = {};
+  if (opts.token) headers.authorization = `Bearer ${opts.token}`;
+  const init: RequestInit = { method, headers };
+  if (opts.body !== undefined) {
+    headers['content-type'] = 'application/json';
+    init.body = JSON.stringify(opts.body);
+  }
+  const res: Response = await app.handle(new Request(`http://localhost${path}`, init));
+  const json: any = await res.json().catch(() => null);
+  return { status: res.status, json };
+}
+
+let superToken: string;
+let trackerPosId = 0;
+
+beforeAll(async () => {
+  ({ app } = await import('../src/app'));
+  ({ db, schema } = await import('../src/db'));
+  ({ hashPassword, hashToken } = await import('../src/auth'));
+
+  await call('POST', '/api/seed');
+  const login = await call('POST', '/api/auth/login', { body: { username: 'super', password: 'super123' } });
+  superToken = login.json.token;
+  expect(login.status).toBe(200);
+});
+
+// ============ Auth ============
+
+test('health is public', async () => {
+  const res = await call('GET', '/api/health');
+  expect(res.status).toBe(200);
+  expect(res.json.status).toBe('ok');
+});
+
+test('documents require auth', async () => {
+  const res = await call('GET', '/api/documents');
+  expect(res.status).toBe(401);
+});
+
+test('wrong password is rejected and audited', async () => {
+  const res = await call('POST', '/api/auth/login', { body: { username: 'super', password: 'nope' } });
+  expect(res.status).toBe(401);
+  const fail = db.select().from(schema.auditLogs)
+    .where(eq(schema.auditLogs.action, 'auth.login.failed')).all();
+  expect(fail.length).toBeGreaterThanOrEqual(1);
+});
+
+test('login returns user and token; /api/auth/me works with Bearer', async () => {
+  const res = await call('POST', '/api/auth/login', { body: { username: 'super', password: 'super123' } });
+  expect(res.status).toBe(200);
+  expect(res.json.user.username).toBe('super');
+  expect(res.json.user.role).toBe('superadmin');
+  expect(typeof res.json.token).toBe('string');
+
+  const me = await call('GET', '/api/auth/me', { token: res.json.token });
+  expect(me.status).toBe(200);
+  expect(me.json.user.username).toBe('super');
+});
+
+test('expired session is rejected and purged', async () => {
+  const token = 'expired-token-for-test';
+  db.insert(schema.sessions).values({
+    tokenHash: hashToken(token),
+    userId: 1,
+    expiresAt: new Date(Date.now() - 60_000).toISOString(),
+  }).run();
+
+  const me = await call('GET', '/api/auth/me', { token });
+  expect(me.status).toBe(401);
+
+  const leftover = db.select().from(schema.sessions)
+    .where(eq(schema.sessions.tokenHash, hashToken(token))).all();
+  expect(leftover.length).toBe(0);
+});
+
+test('logout invalidates the session server-side', async () => {
+  const login = await call('POST', '/api/auth/login', { body: { username: 'super', password: 'super123' } });
+  const token: string = login.json.token;
+
+  const out = await call('POST', '/api/auth/logout', { token });
+  expect(out.status).toBe(200);
+
+  const me = await call('GET', '/api/auth/me', { token });
+  expect(me.status).toBe(401);
+});
+
+// ============ Roles ============
+
+test('observer is read-only', async () => {
+  db.insert(schema.users).values({
+    username: 'observer1',
+    passwordHash: hashPassword('obs123'),
+    role: 'observer',
+    active: true,
+  }).run();
+  const login = await call('POST', '/api/auth/login', { body: { username: 'observer1', password: 'obs123' } });
+  const obsToken: string = login.json.token;
+
+  const create = await call('POST', '/api/documents', {
+    token: obsToken,
+    body: { period: '2026-12', formatId: 1 },
+  });
+  expect(create.status).toBe(403);
+
+  const users = await call('GET', '/api/users', { token: obsToken });
+  expect(users.status).toBe(403);
+
+  const list = await call('GET', '/api/documents', { token: obsToken });
+  expect(list.status).toBe(200);
+});
+
+test('users list is superadmin-only', async () => {
+  const res = await call('GET', '/api/users', { token: superToken });
+  expect(res.status).toBe(200);
+  expect(res.json.users.length).toBeGreaterThanOrEqual(1);
+  expect(res.json.users.every((u: any) => u.passwordHash === undefined)).toBe(true);
+});
+
+test('audit-logs: superadmin reads, observer forbidden', async () => {
+  const res = await call('GET', '/api/audit-logs', { token: superToken });
+  expect(res.status).toBe(200);
+  expect(res.json.total).toBeGreaterThanOrEqual(1);
+  expect(res.json.logs[0].action).toBeTruthy();
+
+  const obsLogin = await call('POST', '/api/auth/login', {
+    body: { username: 'observer1', password: 'obs123' },
+  });
+  const obs = await call('GET', '/api/audit-logs', { token: obsLogin.json.token });
+  expect(obs.status).toBe(403);
+});
+
+test('sync/queue: empty queue returns zero pending', async () => {
+  const res = await call('GET', '/api/sync/queue', { token: superToken });
+  expect(res.status).toBe(200);
+  expect(res.json.pending).toBe(0);
+  expect(Array.isArray(res.json.queue)).toBe(true);
+});
+
+// ============ Documents ============
+
+let docId: number;
+
+test('create document persists golongan AND criteria rows, and is audited', async () => {
+  const res = await call('POST', '/api/documents', {
+    token: superToken,
+    body: {
+      period: '2026-12',
+      formatId: 1,
+      salesman: 'SARI',
+      golonganRows: [
+        { label: 'Gol A', target: 100, achievement: 80 },
+        { label: 'Gol B', target: 50, achievement: 60 },
+      ],
+      criteriaRows: [
+        { criteriaId: 1, label: 'EFFECTIVE CALLS', targetValue: 50, achievementValue: 40 },
+        { criteriaId: 4, label: 'TOTAL OMZET', targetValue: 1000000, achievementValue: 900000 },
+      ],
+    },
+  });
+  expect(res.status).toBe(201);
+  docId = res.json.document.id;
+
+  const detail = await call('GET', `/api/documents/${docId}`, { token: superToken });
+  expect(detail.status).toBe(200);
+  expect(detail.json.document.golonganRows.length).toBe(2);
+  expect(detail.json.document.criteriaRows.length).toBe(2);
+  expect(detail.json.document.criteriaRows[0].label).toBe('EFFECTIVE CALLS');
+
+  const auditRow = db.select().from(schema.auditLogs)
+    .where(eq(schema.auditLogs.action, 'document.create')).all();
+  expect(auditRow.length).toBeGreaterThanOrEqual(1);
+});
+
+test('patch replaces child rows when provided', async () => {
+  const res = await call('PATCH', `/api/documents/${docId}`, {
+    token: superToken,
+    body: {
+      golonganRows: [{ label: 'Gol A (revised)', target: 120, achievement: 90 }],
+      criteriaRows: [
+        { criteriaId: 1, label: 'EFFECTIVE CALLS', targetValue: 60, achievementValue: 55 },
+      ],
+    },
+  });
+  expect(res.status).toBe(200);
+
+  const detail = await call('GET', `/api/documents/${docId}`, { token: superToken });
+  expect(detail.json.document.golonganRows.length).toBe(1);
+  expect(detail.json.document.golonganRows[0].label).toBe('Gol A (revised)');
+  expect(detail.json.document.criteriaRows.length).toBe(1);
+});
+
+test('finalize locks the document', async () => {
+  const fin = await call('POST', `/api/documents/${docId}/finalize`, { token: superToken });
+  expect(fin.status).toBe(200);
+  expect(fin.json.document.status).toBe('Final');
+
+  const patch = await call('PATCH', `/api/documents/${docId}`, {
+    token: superToken,
+    body: { salesman: 'CHANGED' },
+  });
+  expect(patch.status).toBe(409);
+
+  const del = await call('DELETE', `/api/documents/${docId}`, { token: superToken });
+  expect(del.status).toBe(409);
+});
+
+test('draft documents can be deleted', async () => {
+  const create = await call('POST', '/api/documents', {
+    token: superToken,
+    body: { period: '2026-11', formatId: 1 },
+  });
+  const id = create.json.document.id;
+
+  const del = await call('DELETE', `/api/documents/${id}`, { token: superToken });
+  expect(del.status).toBe(200);
+
+  const detail = await call('GET', `/api/documents/${id}`, { token: superToken });
+  expect(detail.status).toBe(404);
+});
+
+// ============ Sync ============
+
+test('sync/batch creates documents, records the queue, and returns per-op results', async () => {
+  const res = await call('POST', '/api/sync/batch', {
+    token: superToken,
+    body: {
+      deviceId: 'test-device',
+      operations: [
+        {
+          id: 'op-1', entity: 'document', operation: 'create',
+          payload: { period: '2026-10', formatId: 2, salesman: 'MOBILE',
+            golonganRows: [{ label: 'Gol M', target: 10, achievement: 5 }] },
+        },
+      ],
+    },
+  });
+  expect(res.status).toBe(200);
+  expect(res.json.synced).toBe(1);
+  expect(res.json.results[0].status).toBe('synced');
+  expect(typeof res.json.results[0].serverId).toBe('number');
+
+  const queued = db.select().from(schema.syncQueue)
+    .where(eq(schema.syncQueue.deviceId, 'test-device')).all();
+  expect(queued.length).toBe(1);
+  expect(queued[0].status).toBe('synced');
+});
+
+test('sync/batch update on a Final document is a conflict', async () => {
+  const res = await call('POST', '/api/sync/batch', {
+    token: superToken,
+    body: {
+      deviceId: 'test-device',
+      operations: [
+        { id: 'op-f', entity: 'document', operation: 'update', payload: { id: docId, salesman: 'X' } },
+      ],
+    },
+  });
+  expect(res.status).toBe(200);
+  expect(res.json.results[0].status).toBe('conflict');
+});
+
+test('sync/batch rejects unknown entities', async () => {
+  const res = await call('POST', '/api/sync/batch', {
+    token: superToken,
+    body: {
+      deviceId: 'test-device',
+      operations: [{ id: 'op-2', entity: 'unicorn', operation: 'create', payload: {} }],
+    },
+  });
+  expect(res.status).toBe(200);
+  expect(res.json.results[0].status).toBe('failed');
+});
+
+test('sync/batch requires operations', async () => {
+  const res = await call('POST', '/api/sync/batch', {
+    token: superToken,
+    body: { operations: [] },
+  });
+  expect(res.status).toBe(422);
+});
+
+// ============ Tracking (live map) ============
+
+test('document GPS and check-ins feed /api/tracking with region/cabang filters', async () => {
+  // Seed a branch + region + position so the position→branch→region resolution works
+  // (ids 1 are taken by the boot seed, so these become 2)
+  db.insert(schema.regions).values({ name: 'KSL Test', isActive: 1 }).run();
+  db.insert(schema.branches).values({
+    name: 'Cabang Test', code: 'TST01', city: 'Test', regionId: 2, isActive: 1,
+  }).run();
+  db.insert(schema.positions).values({ name: 'TRACKER', positionType: 'SALES', branchId: 2, active: 1 }).run();
+  trackerPosId = Number(
+    db.select().from(schema.positions)
+      .where(eq(schema.positions.name, 'TRACKER')).get()?.id,
+  );
+
+  // 1) document create with GPS (source: order)
+  const docBatch = await call('POST', '/api/sync/batch', {
+    token: superToken,
+    body: {
+      deviceId: 'track-test',
+      operations: [{
+        id: 'trk-1', entity: 'document', operation: 'create',
+        payload: {
+          period: '2026-12', formatId: 1, salesman: 'TRACKER', positionId: trackerPosId,
+          gps: { latitude: -3.3186, longitude: 114.5944, accuracy: 8 },
+        },
+      }],
+    },
+  });
+  expect(docBatch.json.results[0].status).toBe('synced');
+
+  // 2) explicit check-in (source: checkin)
+  const checkinBatch = await call('POST', '/api/sync/batch', {
+    token: superToken,
+    body: {
+      deviceId: 'track-test',
+      operations: [{
+        id: 'trk-2', entity: 'checkin', operation: 'create',
+        payload: { latitude: -3.3190, longitude: 114.5950, accuracy: 12, salesman: 'TRACKER', positionId: trackerPosId, label: 'Outlet visit' },
+      }],
+    },
+  });
+  expect(checkinBatch.json.results[0].status).toBe('synced');
+
+  // 3) unfiltered read returns both points with resolved names
+  const all = await call('GET', '/api/tracking', { token: superToken });
+  expect(all.status).toBe(200);
+  expect(all.json.points.length).toBeGreaterThanOrEqual(2);
+  const orderPoint = all.json.points.find((p: any) => p.source === 'order');
+  expect(orderPoint.salesman).toBe('TRACKER');
+  expect(orderPoint.branchName).toBe('Cabang Test');
+  expect(orderPoint.regionName).toBe('KSL Test');
+  expect(Math.abs(orderPoint.latitude + 3.3186)).toBeLessThan(0.0001);
+
+  // 4) filters: by branch, by region, by salesman
+  const byBranch = await call('GET', '/api/tracking?branch_id=2', { token: superToken });
+  expect(byBranch.json.points.length).toBeGreaterThanOrEqual(2);
+  const byRegion = await call('GET', '/api/tracking?region_id=2', { token: superToken });
+  expect(byRegion.json.points.length).toBeGreaterThanOrEqual(2);
+  const bySales = await call('GET', '/api/tracking?salesman=NOBODY', { token: superToken });
+  expect(bySales.json.points.length).toBe(0);
+
+  // 5) tracking requires auth
+  const unauth = await call('GET', '/api/tracking');
+  expect(unauth.status).toBe(401);
+});
+
+test('outlets: fixed locations + visit radius evaluation', async () => {
+  // Seed two fixed outlets (ids will be 4 and 5 — boot seed adds 3)
+  db.insert(schema.outlets).values({ name: 'Toko Alfa', city: 'Banjarmasin', branchId: 2, latitude: -3.3162, longitude: 114.5918 }).run();
+  db.insert(schema.outlets).values({ name: 'Toko Beta', city: 'Banjarmasin', branchId: 2, latitude: -3.3220, longitude: 114.5860 }).run();
+
+  // Outlets endpoint (auth required, active only) — boot seed adds 3, this test adds 2
+  const outNo = await call('GET', '/api/outlets');
+  expect(outNo.status).toBe(401);
+  const outlets = await call('GET', '/api/outlets', { token: superToken });
+  expect(outlets.status).toBe(200);
+  expect(outlets.json.outlets.length).toBe(5);
+  const alfa = outlets.json.outlets.find((o: any) => o.name === 'Toko Alfa');
+  expect(alfa.latitude).toBeCloseTo(-3.3162);
+
+  // Check-in ~15 m from Toko Sumber Rejeki (seeded id 1, same anchor coords) → in radius (no red)
+  // and ~10 km away → out of radius (red + nearest outlet resolved)
+  await call('POST', '/api/sync/batch', {
+    token: superToken,
+    body: {
+      deviceId: 'radius-test',
+      operations: [
+        {
+          id: 'rad-1', entity: 'checkin', operation: 'create',
+          payload: {
+            latitude: -3.3162 + 0.0001, longitude: 114.5918 + 0.0001, // ~15 m away
+            salesman: 'TRACKER', positionId: trackerPosId, outletId: 1, label: 'Kunjungan dalam radius',
+          },
+        },
+        {
+          id: 'rad-2', entity: 'checkin', operation: 'create',
+          payload: {
+            latitude: -3.3700, longitude: 114.6300, // far away
+            salesman: 'TRACKER', positionId: trackerPosId, label: 'Input di luar radius',
+          },
+        },
+      ],
+    },
+  });
+
+  const tracking = await call('GET', '/api/tracking?salesman=TRACKER', { token: superToken });
+  const rad1 = tracking.json.points.find((p: any) => p.label === 'Kunjungan dalam radius');
+  const rad2 = tracking.json.points.find((p: any) => p.label === 'Input di luar radius');
+
+  // In-radius: linked outlet (seeded id 1 = Toko Sumber Rejeki, same anchor coords), distance <= 50
+  expect(rad1.outlet.name).toBe('Toko Sumber Rejeki');
+  expect(rad1.outlet.inRadius).toBe(true);
+  expect(rad1.outlet.distanceM).toBeLessThanOrEqual(50);
+
+  // Out-of-radius: nearest outlet resolved, distance > 50
+  expect(rad2.outlet.inRadius).toBe(false);
+  expect(rad2.outlet.distanceM).toBeGreaterThan(50);
+});
+
+test('outlet registration, AR summary, and payment recording', async () => {
+  // 1) POST /api/outlets (officer+; observer forbidden)
+  const created = await call('POST', '/api/outlets', {
+    token: superToken,
+    body: {
+      name: 'Toko Baru Jaya', ownerName: 'Pak Anto', phone: '0811-222-333',
+      address: 'Jl. Kayu Tangi No. 1', city: 'Banjarmasin',
+      branchId: 1, creditLimit: 10_000_000,
+      latitude: -3.3150, longitude: 114.5900,
+    },
+  });
+  expect(created.status).toBe(201);
+  const outletId = created.json.outlet.id;
+  expect(created.json.outlet.creditLimit).toBe(10_000_000);
+
+  // Validation: missing coords rejected
+  const bad = await call('POST', '/api/outlets', {
+    token: superToken,
+    body: { name: 'No Coords' },
+  });
+  expect(bad.status).toBe(422);
+
+  // 2) A Final document linked to this outlet = an open invoice
+  const doc = await call('POST', '/api/documents', {
+    token: superToken,
+    body: { period: '2026-12', formatId: 1, salesman: 'SARI', outletId, insentifTotal: 4_000_000 },
+  });
+  expect(doc.status).toBe(201);
+  const docId2 = doc.json.document.id;
+  await call('POST', `/api/documents/${docId2}/finalize`, { token: superToken });
+
+  // 3) AR summary: invoiced 4M, paid 0, outstanding 4M, utilization 40%
+  const ar = await call('GET', `/api/ar?outlet_id=${outletId}`, { token: superToken });
+  expect(ar.status).toBe(200);
+  expect(ar.json.outlet.creditLimit).toBe(10_000_000);
+  expect(ar.json.invoicedTotal).toBe(4_000_000);
+  expect(ar.json.outstanding).toBe(4_000_000);
+  expect(ar.json.utilization).toBeCloseTo(40, 0);
+  expect(ar.json.invoices.length).toBe(1);
+  expect(ar.json.invoices[0].open).toBe(4_000_000);
+
+  // 4) Record a payment → outstanding drops
+  const pay = await call('POST', '/api/payments', {
+    token: superToken,
+    body: { outletId, documentId: docId2, amount: 1_500_000, method: 'Tunai', note: 'Angsuran 1' },
+  });
+  expect(pay.status).toBe(201);
+
+  const ar2 = await call('GET', `/api/ar?outlet_id=${outletId}`, { token: superToken });
+  expect(ar2.json.paidTotal).toBe(1_500_000);
+  expect(ar2.json.outstanding).toBe(2_500_000);
+  expect(ar2.json.invoices[0].paid).toBe(1_500_000);
+  expect(ar2.json.invoices[0].open).toBe(2_500_000);
+
+  // Payment validation: zero amount rejected
+  const badPay = await call('POST', '/api/payments', {
+    token: superToken,
+    body: { outletId, amount: 0 },
+  });
+  expect(badPay.status).toBe(422);
+
+  // AR requires outlet_id
+  const noId = await call('GET', '/api/ar', { token: superToken });
+  expect(noId.status).toBe(422);
+});
+
+test('sync batch creates outlets and payments offline-first', async () => {
+  const res = await call('POST', '/api/sync/batch', {
+    token: superToken,
+    body: {
+      deviceId: 'module-sync-test',
+      operations: [
+        {
+          id: 'm-outlet-1', entity: 'outlet', operation: 'create',
+          payload: { name: 'Warung Sync', city: 'Banjarmasin', latitude: -3.3200, longitude: 114.5870, creditLimit: 5_000_000 },
+        },
+        {
+          id: 'm-pay-1', entity: 'payment', operation: 'create',
+          payload: { outletId: 1, amount: 500_000, method: 'Transfer' },
+        },
+      ],
+    },
+  });
+  expect(res.status).toBe(200);
+  expect(res.json.results[0].status).toBe('synced');
+  expect(typeof res.json.results[0].serverId).toBe('number');
+  expect(res.json.results[1].status).toBe('synced');
+});
+
+// ============ Seed ============
+
+test('re-seeding is rejected', async () => {
+  const res = await call('POST', '/api/seed');
+  expect(res.status).toBe(409);
+});
