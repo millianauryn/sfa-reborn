@@ -1,49 +1,49 @@
 {
-  "expo": {
-    "name": "SFA Return",
-    "slug": "sfa-return-mobile",
-    "version": "1.0.0",
-    "orientation": "portrait",
-    "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
-    "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.sfa.return.mobile"
-    },
-    "android": {
-      "adaptiveIcon": {
-        "backgroundColor": "#F8FAFC",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
-      },
-      "package": "com.sfareturn.mobile",
-      "predictiveBackGestureEnabled": false,
-      "permissions": [
-        "ACCESS_FINE_LOCATION",
-        "ACCESS_COARSE_LOCATION",
-        "CAMERA",
-        "READ_EXTERNAL_STORAGE",
-        "WRITE_EXTERNAL_STORAGE"
-      ]
-    },
-    "web": {
-      "favicon": "./assets/favicon.png"
-    },
-    "plugins": [
-      "expo-font",
-      "expo-sqlite",
-      "expo-file-system",
-      [
-        "expo-location",
-        {
-          "locationAlwaysAndWhenInUsePermission": "Allow SFA Return to access your location for GPS check-in and route mapping."
-        }
-      ]
-    ],
-    "extra": {
-      "apiUrl": "https://api.yourdomain.com/api"
-    },
-    "owner": "your-expo-username"
-  }
+    "expo":  {
+                 "name":  "SFA Return",
+                 "slug":  "sfa-return-mobile",
+                 "version":  "1.0.0",
+                 "orientation":  "portrait",
+                 "icon":  "./assets/icon.png",
+                 "userInterfaceStyle":  "light",
+                 "ios":  {
+                             "supportsTablet":  true,
+                             "bundleIdentifier":  "com.sfa.return.mobile"
+                         },
+                 "android":  {
+                                 "adaptiveIcon":  {
+                                                      "backgroundColor":  "#F8FAFC",
+                                                      "foregroundImage":  "./assets/android-icon-foreground.png",
+                                                      "backgroundImage":  "./assets/android-icon-background.png",
+                                                      "monochromeImage":  "./assets/android-icon-monochrome.png"
+                                                  },
+                                 "package":  "com.sfareturn.mobile",
+                                 "predictiveBackGestureEnabled":  false,
+                                 "permissions":  [
+                                                     "ACCESS_FINE_LOCATION",
+                                                     "ACCESS_COARSE_LOCATION",
+                                                     "CAMERA",
+                                                     "READ_EXTERNAL_STORAGE",
+                                                     "WRITE_EXTERNAL_STORAGE"
+                                                 ]
+                             },
+                 "web":  {
+                             "favicon":  "./assets/favicon.png"
+                         },
+                 "plugins":  [
+                                 "expo-font",
+                                 "expo-sqlite",
+                                 "expo-file-system",
+                                 [
+                                     "expo-location",
+                                     {
+                                         "locationAlwaysAndWhenInUsePermission":  "Allow SFA Return to access your location for GPS check-in and route mapping."
+                                     }
+                                 ]
+                             ],
+                 "extra":  {
+                               "apiUrl":  "https://api.yourdomain.com/api"
+                           },
+                 "owner":  "your-expo-username"
+             }
 }

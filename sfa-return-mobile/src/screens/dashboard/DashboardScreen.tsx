@@ -56,7 +56,11 @@ export function DashboardScreen() {
   });
 
   const documents = docsData?.documents ?? [];
-  React.useEffect(() => { setDocuments(documents); }, [documents]);
+  // Only push to the store when react-query has actual data — `?? []` makes a
+  // fresh reference each render, and syncing it back would loop infinitely.
+  React.useEffect(() => {
+    if (docsData?.documents) setDocuments(docsData.documents);
+  }, [docsData?.documents]);
   React.useEffect(() => { if (masterData) setMasterData(masterData); }, [masterData]);
 
   const stats = useMemo(() => {
