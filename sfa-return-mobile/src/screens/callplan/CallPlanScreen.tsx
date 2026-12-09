@@ -14,6 +14,8 @@ import { CalendarIcon, GpsIcon, ActivityIcon, ChevronRightIcon } from '../../com
 import { getCurrentLocation, saveCheckIn } from '../../services/location';
 import { enqueue } from '../../services/offlineQueue';
 import { useOfflineStore, useAuthStore } from '../../stores';
+import { useGeofenceStore } from '../../services/geofence';
+import { LiveStopwatchCard } from '../../components/LiveStopwatchCard';
 import { formatCurrency } from '../../utils/formatters';
 
 interface DocumentsResponse { documents: any[]; total: number }
@@ -137,6 +139,9 @@ export function CallPlanScreen() {
           <HeadlineMd>Call Plan</HeadlineMd>
           <BodySm>Rencana kunjungan dan aktivitas salesman hari ini.</BodySm>
         </View>
+
+        {/* Automatic geofence stopwatch — visit/travel/istirahat */}
+        <LiveStopwatchCard />
 
         {/* Summary */}
         <Card variant="action" style={styles.summaryCard}>

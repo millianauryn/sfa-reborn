@@ -21,6 +21,7 @@ import {
   MapIcon, SyncIcon,
 } from '../../components/Icons';
 import { useOfflineStore, useDocumentsStore, useMasterDataStore } from '../../stores';
+import { useGeofenceStore } from '../../services/geofence';
 import { formatCurrency } from '../../utils/formatters';
 import { getCurrentLocation, gpsStatusLabel, type GpsFix } from '../../services/location';
 
@@ -35,6 +36,9 @@ export function DashboardScreen() {
   const { setMasterData } = useMasterDataStore();
   const [refreshing, setRefreshing] = React.useState(false);
   const [gpsFix, setGpsFix] = React.useState<GpsFix | null>(null);
+  // Geofence live mode for the ⏱ pill (taps through to Call Plan)
+  const geofenceMode = useGeofenceStore((s) => s.mode);
+  const geofenceOutlet = useGeofenceStore((s) => s.currentOutlet);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -123,6 +127,20 @@ export function DashboardScreen() {
               <View style={[styles.dotGreen, { backgroundColor: gpsFix ? '#16A34A' : '#94A3B8' }]} />
               <Mono>{gpsStatusLabel(gpsFix)}</Mono>
             </View>
+            {/* Geofence mode: what the automatic stopwatch is doing right now */}
+            <TouchableOpacity
+              style={styles.gpsPill}
+              onPress={() => navigation.navigate('CallPlan')}
+            >
+              <View style={[styles.dotGreen, { backgroundColor: geofenceMode === 'visit' ? '#16A34A' : geofenceMode === 'break' ? '#D97706' : '#1E40AF' }]} />
+              <Mono>
+                {geofenceMode === 'visit' && geofenceOutlet
+                  ? `⏱ ${geofenceOutlet.name.slice(0, 18)}`
+                  : geofenceMode === 'break'
+                    ? '⏱ Istirahat'
+                    : '⏱ Time Travel'}
+              </Mono>
+            </TouchableOpacity>
             <TouchableOpacity
               style={styles.syncPill}
               onPress={() => navigation.navigate('Sync')}

@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { AppNavigator } from './src/navigation/AppNavigator';
 import { AuthProvider } from './src/context/AuthContext';
 import { OfflineProvider } from './src/hooks/useOffline';
+import { GeofenceGate } from './src/services/GeofenceGate';
 import { ThemeProvider } from './src/hooks/useTheme';
 import './src/styles/globals.css';
 
@@ -27,9 +28,11 @@ export default function App() {
           <StatusBar style="dark" />
           <ThemeProvider>
             <AuthProvider>
-              <OfflineProvider>
-                <AppNavigator />
-              </OfflineProvider>
+              <GeofenceGate>
+                <OfflineProvider>
+                  <AppNavigator />
+                </OfflineProvider>
+              </GeofenceGate>
             </AuthProvider>
           </ThemeProvider>
         </SafeAreaProvider>

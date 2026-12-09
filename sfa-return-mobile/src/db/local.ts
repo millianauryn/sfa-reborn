@@ -27,6 +27,16 @@ export function getLocalDb(): SQLite.SQLiteDatabase {
       accuracy REAL,
       at INTEGER NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS time_sessions (
+      id TEXT PRIMARY KEY NOT NULL,
+      type TEXT NOT NULL CHECK (type IN ('visit', 'travel', 'break')),
+      outlet_id INTEGER,
+      outlet_name TEXT,
+      started_at INTEGER NOT NULL,
+      ended_at INTEGER,
+      duration_ms INTEGER NOT NULL DEFAULT 0
+    );
   `);
   return db;
 }
