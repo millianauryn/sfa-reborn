@@ -1,0 +1,686 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Overview — SFA Return</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'obsidian-charcoal': '#111827',
+        'on-obsidian-charcoal': '#FFFFFF',
+        'pure-white': '#FFFFFF',
+        'electric-lime': '#84CC16',
+        'on-electric-lime': '#102000',
+        'electric-lime-soft': '#F9FFE8',
+        'crimson-red': '#DC2626',
+        'on-crimson-red': '#FFFFFF',
+        'crimson-red-soft': '#FFEDEA',
+        'gps-verified': '#16A34A',
+        'on-gps-verified': '#272727',
+        'gps-verified-soft': '#F6FFF1',
+        'map-ground': '#F1F5F9',
+        'cool-alabaster': '#F8FAFC',
+        'enterprise-blue': '#1E40AF',
+        'royal-cobalt': '#2563EB',
+        'warm-amber': '#D97706',
+        'warm-amber-soft': '#FEF3C7',
+        'on-warm-amber': '#461F09',
+        'map-block-light': '#E2E8F0',
+        'map-block-mid': '#CBD5E1',
+        'sidebar-muted': '#A4ABBF',
+        'sidebar-hover': '#1F2937',
+        'light-primary': '#111827',
+        'light-on-primary': '#FFFFFF',
+        'light-secondary': '#84CC16',
+        'light-on-secondary': '#102000',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#111827',
+        'light-surface-container-low': '#F1F5F9',
+        'light-surface-container': '#E2E8F0',
+        'light-surface-container-high': '#CBD5E1',
+        'light-on-surface-variant': '#3E4852',
+        'light-outline': '#CBD5E1',
+        'light-outline-variant': '#E2E8F0',
+        'light-error': '#DC2626',
+        'light-on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'dock': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '20px',
+        'gutter-2xl': '24px',
+        'sidebar-width': '250px',
+        'header-height': '60px',
+      },
+      fontFamily: {
+        'display': ['"Source Sans 3"', 'sans-serif'],
+        'headline': ['"Source Sans 3"', 'sans-serif'],
+        'title': ['"Source Sans 3"', 'sans-serif'],
+        'body': ['"Source Sans 3"', 'sans-serif'],
+        'label': ['"Source Sans 3"', 'sans-serif'],
+        'mono': ['"Source Sans 3"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.01em', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.01em', fontWeight: '700' }],
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.01em', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.01em', fontWeight: '700' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    html, body { font-family: 'Source Sans 3', sans-serif; }
+    .font-mono { font-variant-numeric: tabular-nums; }
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    .lime-glow {
+      box-shadow: 0 0 10px rgba(132, 204, 22, 0.85);
+    }
+  
+    #app-sidebar {
+      width: 250px;
+      transition: width 200ms ease-out, padding 200ms ease-out;
+    }
+    #app-sidebar[data-collapsed="true"] {
+      width: 72px;
+      padding-left: 10px;
+      padding-right: 10px;
+    }
+    #app-sidebar[data-collapsed="true"] .sidebar-brand-full,
+    #app-sidebar[data-collapsed="true"] .sidebar-nav-label,
+    #app-sidebar[data-collapsed="true"] .sidebar-badge-dot,
+    #app-sidebar[data-collapsed="true"] .sidebar-footer-full {
+      display: none;
+    }
+    #app-sidebar[data-collapsed="true"] .sidebar-brand-mini,
+    #app-sidebar[data-collapsed="true"] .sidebar-footer-mini {
+      display: flex;
+    }
+    #app-sidebar[data-collapsed="true"] .sidebar-section-label {
+      height: 1px;
+      background-color: #1F2937;
+      margin: 6px 8px;
+      padding: 0;
+      color: transparent;
+      overflow: hidden;
+    }
+    #app-sidebar[data-collapsed="true"] nav a {
+      position: relative;
+      width: 44px;
+      height: 44px;
+      margin-left: auto;
+      margin-right: auto;
+      padding: 0;
+      justify-content: center;
+      border-radius: 10px;
+    }
+    #app-sidebar[data-collapsed="true"] nav a[aria-current="page"] {
+      background-color: #1E293B;
+    }
+    #app-sidebar[data-collapsed="true"] nav a[aria-current="page"]::before {
+      content: '';
+      position: absolute;
+      left: -10px;
+      top: 8px;
+      bottom: 8px;
+      width: 3px;
+      border-radius: 0 3px 3px 0;
+      background-color: #84CC16;
+    }
+    #app-sidebar[data-collapsed="true"] nav a:hover::after {
+      content: attr(data-tooltip);
+      position: absolute;
+      left: 54px;
+      top: 50%;
+      transform: translateY(-50%);
+      background-color: #111827;
+      color: #FFFFFF;
+      border: 1px solid #1F2937;
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-family: 'Source Sans 3', sans-serif;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+      pointer-events: none;
+      z-index: 60;
+    }
+  </style>
+</head>
+<body class="bg-cool-alabaster text-light-on-surface font-body antialiased">
+  <div class="min-h-[1024px] w-full flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Left Sidebar (250px fixed, Obsidian Charcoal #111827) -->
+    <aside id="app-sidebar" data-collapsed="false" class="relative shrink-0 min-h-[1024px] bg-obsidian-charcoal text-on-obsidian-charcoal flex flex-col justify-between py-4 px-3 select-none" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <button id="sidebar-toggle-btn" type="button" aria-label="Toggle sidebar" aria-expanded="true" class="absolute -right-3 top-5 z-30 w-6 h-6 rounded-DEFAULT bg-sidebar-hover border border-sidebar-hover text-sidebar-muted hover:text-on-obsidian-charcoal flex items-center justify-center shadow-md transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined sidebar-toggle-icon" style="font-size: 16px;" aria-hidden="true">chevron_left</span>
+      </button>
+      <div class="flex flex-col gap-4">
+        <!-- Mini Brand Monogram (Collapsed 72px) -->
+        <div class="sidebar-brand-mini hidden items-center justify-center pt-1 pb-2">
+          <div class="w-10 h-10 rounded-DEFAULT bg-electric-lime text-on-electric-lime flex items-center justify-center font-headline font-bold text-headline-md tracking-tight shrink-0">SR</div>
+        </div>
+        <!-- Brand Header -->
+        <div class="sidebar-brand-full flex items-center gap-3 px-2 pt-1 pb-2">
+          <div class="w-9 h-9 rounded-DEFAULT bg-electric-lime text-on-electric-lime flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined" style="font-size: 20px; font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">deployed_code</span>
+          </div>
+          <div class="flex flex-col items-start gap-1">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-on-obsidian-charcoal leading-none whitespace-nowrap">SFA Return</span>
+            <!-- COMPONENT: badge-role -->
+            <span data-component-id="badge-role" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center px-2 py-0.5 rounded-sm bg-sidebar-hover text-electric-lime font-label text-label-sm whitespace-nowrap">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Super Admin</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Navigation Groups (15 items total) -->
+        <nav aria-label="Primary Sidebar Navigation" class="flex flex-col gap-3.5">
+          <!-- Group 1: Overview (1 item - Dashboard ACTIVE) -->
+          <div class="flex flex-col gap-0.5">
+            <span data-design-text-token="label-sm" class="sidebar-section-label px-2.5 pb-1 font-label text-label-sm uppercase tracking-wider text-sidebar-muted">Overview</span>
+            <a href="#dashboard" aria-current="page" class="flex items-center justify-between px-2.5 py-1.5 rounded-DEFAULT bg-sidebar-hover text-on-obsidian-charcoal" data-tooltip="Dashboard">
+              <span class="flex items-center gap-2.5">
+                <span class="material-symbols-outlined text-electric-lime" style="font-size: 18px; font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">space_dashboard</span>
+                <span data-design-text-token="label-lg" class="sidebar-nav-label font-label text-label-lg">Dashboard</span>
+              </span>
+              <!-- COMPONENT: badge-dot -->
+              <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="Dashboard active" class="sidebar-badge-dot w-2 h-2 rounded-full bg-electric-lime lime-glow shrink-0"></span>
+            </a>
+          </div>
+
+          <!-- Group 2: Field Operations (4 items) -->
+          <div class="flex flex-col gap-0.5">
+            <span data-design-text-token="label-sm" class="sidebar-section-label px-2.5 pb-1 font-label text-label-sm uppercase tracking-wider text-sidebar-muted">Field Operations</span>
+            <a href="../3d-live-tracking/3DLiveTrackingMap.html" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Live Tracking Map">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">location_searching</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Live Tracking Map</span>
+            </a>
+            <a href="#orders" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Orders">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">receipt_long</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Orders</span>
+            </a>
+            <a href="#visits" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Visits">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">where_to_vote</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Visits</span>
+            </a>
+            <a href="#call-plan" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Call Plan">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">event_note</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Call Plan</span>
+            </a>
+          </div>
+
+          <!-- Group 3: Master Data (5 items) -->
+          <div class="flex flex-col gap-0.5">
+            <span data-design-text-token="label-sm" class="sidebar-section-label px-2.5 pb-1 font-label text-label-sm uppercase tracking-wider text-sidebar-muted">Master Data</span>
+            <a href="#outlets" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Outlets">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">storefront</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Outlets</span>
+            </a>
+            <a href="#sales" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Sales">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">badge</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Sales</span>
+            </a>
+            <a href="#products" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Products">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">inventory_2</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Products</span>
+            </a>
+            <a href="#principals" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Principals">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">factory</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Principals</span>
+            </a>
+            <a href="#territories" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Territories">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">map</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Territories</span>
+            </a>
+          </div>
+
+          <!-- Group 4: Analytics (3 items) -->
+          <div class="flex flex-col gap-0.5">
+            <span data-design-text-token="label-sm" class="sidebar-section-label px-2.5 pb-1 font-label text-label-sm uppercase tracking-wider text-sidebar-muted">Analytics</span>
+            <a href="#sales-reports" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Sales Reports">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">bar_chart</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Sales Reports</span>
+            </a>
+            <a href="#territory-reports" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Territory Reports">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">analytics</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Territory Reports</span>
+            </a>
+            <a href="#export-center" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Export Center">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">ios_share</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Export Center</span>
+            </a>
+          </div>
+
+          <!-- Group 5: Administration (2 items) -->
+          <div class="flex flex-col gap-0.5">
+            <span data-design-text-token="label-sm" class="sidebar-section-label px-2.5 pb-1 font-label text-label-sm uppercase tracking-wider text-sidebar-muted">Administration</span>
+            <a href="#users-rbac" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Users &amp; RBAC">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">admin_panel_settings</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Users &amp; RBAC</span>
+            </a>
+            <a href="#audit-logs" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Audit Logs">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">policy</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Audit Logs</span>
+            </a>
+          </div>
+        </nav>
+      </div>
+
+      <!-- Subtle bottom system status -->
+      <div class="sidebar-footer-mini hidden items-center justify-center pt-3 border-t border-sidebar-hover">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-electric-lime">LIVE</span>
+      </div>
+      <div class="sidebar-footer-full px-2.5 pt-3 border-t border-sidebar-hover flex items-center justify-between">
+        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-sidebar-muted">v4.12 • KSL-BJM</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-electric-lime">LIVE</span>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="flex-1 flex flex-col min-w-0">
+
+      <!-- Top Header (60px, #FFFFFF, 1px #E2E8F0 bottom border) -->
+      <header class="h-header-height shrink-0 bg-pure-white border-b border-light-outline-variant px-6 flex items-center justify-between gap-4 z-20">
+        <div class="flex items-center gap-3">
+          <!-- Territory Dropdown -->
+          <!-- COMPONENT: button-with-icon -->
+          <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-DEFAULT bg-pure-white text-obsidian-charcoal border border-light-outline-variant hover:bg-map-ground transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-light-on-surface-variant" style="font-size: 17px;" aria-hidden="true">location_on</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg whitespace-nowrap">All Territories • Banjarmasin</span>
+            <span class="material-symbols-outlined text-light-on-surface-variant" style="font-size: 17px;" aria-hidden="true">expand_more</span>
+          </button>
+
+          <!-- Live Sync Indicator -->
+          <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-map-ground border border-light-outline-variant">
+            <span class="w-2 h-2 rounded-full bg-electric-lime lime-glow shrink-0" aria-hidden="true"></span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface whitespace-nowrap">All Batches Synced</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-4">
+          <!-- Global Search -->
+          <!-- COMPONENT: searchbar-standard -->
+          <form data-component-id="searchbar-standard" data-component-type="searchbar" data-component-variant="standard" role="search" class="relative flex items-center w-72" onsubmit="return false;">
+            <span class="material-symbols-outlined text-light-on-surface-variant absolute left-3 pointer-events-none" style="font-size: 18px;" aria-hidden="true">search</span>
+            <input id="global-search" type="search" aria-label="Search outlets, reps, or orders" placeholder="Search outlets, reps, orders..." class="w-full pl-9 pr-3 py-1.5 rounded-DEFAULT bg-map-ground border border-light-outline-variant text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:bg-pure-white focus:border-obsidian-charcoal focus:ring-0 transition-colors duration-state-change ease-state-change">
+          </form>
+
+          <!-- Admin Avatar -->
+          <div class="flex items-center gap-2.5 pl-2 border-l border-light-outline-variant">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrA2l1jbjU73l_W1iEk_QIYCi0wFcMtMvv403agxdkBegAy28eHXNoaD5A_ZzTsotYqOIzPkzOkYvHpykYDXLNMiNPVucaxTOgnJwp4Mi_ciSsfTla8ypk8F1kRzB-Fb1__Iu3Z5NUm1k80Abaze0_ZtAQLTCKQs3d0UZ19iPXUPmMLmj70pl6oTENbl7V9jM65GcvyVzlp1ExMVbeW8hE95dzMdhOz6qpr1gTgiDCOOU3ELyE4" alt="Rizky Pratama, Super Admin" class="w-8 h-8 rounded-full object-cover border border-light-outline-variant">
+            <div class="flex flex-col">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface leading-tight whitespace-nowrap">Rizky Pratama</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant leading-tight whitespace-nowrap">Ops Lead</span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Dashboard Overview Content on Cool Alabaster (#F8FAFC) Canvas -->
+      <main class="flex-1 p-6 flex flex-col gap-5">
+
+        <!-- Top Row: 4 Crisp KPI Cards (#FFFFFF, 1px #E2E8F0 border, 16px radius) -->
+        <section aria-label="Key Performance Indicators" class="grid grid-cols-4 gap-5 items-stretch">
+
+          <!-- KPI 1: Total Revenue (MTD) -->
+          <article class="bg-pure-white border border-light-outline-variant rounded-lg p-5 flex flex-col justify-between gap-3">
+            <div class="flex items-center justify-between gap-2">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant whitespace-nowrap">Total Revenue (MTD)</span>
+              <span class="w-8 h-8 rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant flex items-center justify-center text-enterprise-blue shrink-0">
+                <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">payments</span>
+              </span>
+            </div>
+            <div class="flex flex-col items-start gap-2">
+              <p data-design-text-token="headline-lg" class="font-headline text-headline-lg tabular-nums text-enterprise-blue whitespace-nowrap">Rp 482.500.000</p>
+              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-electric-lime text-on-electric-lime">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums whitespace-nowrap">+12.4% vs target</span>
+              </span>
+            </div>
+          </article>
+
+          <!-- KPI 2: Effective Call (EC) Rate -->
+          <article class="bg-pure-white border border-light-outline-variant rounded-lg p-5 flex flex-col justify-between gap-3">
+            <div class="flex items-center justify-between gap-2">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant whitespace-nowrap">Effective Call (EC) Rate</span>
+              <span class="w-8 h-8 rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant flex items-center justify-center text-obsidian-charcoal shrink-0">
+                <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">check_circle</span>
+              </span>
+            </div>
+            <div class="flex flex-col gap-2.5">
+              <p data-design-text-token="headline-lg" class="font-headline text-headline-lg tabular-nums text-light-on-surface">84.2%</p>
+              <div class="w-full h-2 rounded-full bg-map-block-light overflow-hidden" role="progressbar" aria-valuenow="84.2" aria-valuemin="0" aria-valuemax="100" aria-label="Effective Call Rate 84.2%">
+                <div class="h-full rounded-full bg-electric-lime" style="width: 84.2%;"></div>
+              </div>
+            </div>
+          </article>
+
+          <!-- KPI 3: Daily Outlet Visits -->
+          <article class="bg-pure-white border border-light-outline-variant rounded-lg p-5 flex flex-col justify-between gap-3">
+            <div class="flex items-center justify-between gap-2">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant whitespace-nowrap">Daily Outlet Visits</span>
+              <span class="w-8 h-8 rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant flex items-center justify-center text-obsidian-charcoal shrink-0">
+                <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">my_location</span>
+              </span>
+            </div>
+            <div class="flex flex-col gap-1">
+              <p data-design-text-token="headline-lg" class="font-headline text-headline-lg tabular-nums text-light-on-surface">312 / 360</p>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm tabular-nums text-light-on-surface-variant">94% Within GPS Radius</p>
+            </div>
+          </article>
+
+          <!-- KPI 4: Offline Batch Sync Queue -->
+          <article class="bg-pure-white border border-light-outline-variant rounded-lg p-5 flex flex-col justify-between gap-3">
+            <div class="flex items-center justify-between gap-2">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant whitespace-nowrap">Offline Batch Sync Queue</span>
+              <span class="w-8 h-8 rounded-DEFAULT bg-warm-amber-soft flex items-center justify-center text-on-warm-amber shrink-0">
+                <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">cloud_sync</span>
+              </span>
+            </div>
+            <div class="flex flex-col items-start gap-2">
+              <p data-design-text-token="headline-lg" class="font-headline text-headline-lg tabular-nums text-light-on-surface whitespace-nowrap">4 Batches Pending</p>
+              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-warm-amber text-on-warm-amber">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums whitespace-nowrap">10 records/batch</span>
+              </span>
+            </div>
+          </article>
+
+        </section>
+
+        <!-- Middle Row: Full-Width Division & Achievement Card -->
+        <section aria-label="Pencapaian Divisi" class="grid grid-cols-1 gap-5">
+
+          <!-- Full-Width Card: Target vs Pencapaian per Divisi -->
+          <article class="bg-pure-white border border-light-outline-variant rounded-lg p-5 flex flex-col justify-between gap-4">
+            <header class="flex flex-wrap items-center justify-between gap-4">
+              <div class="flex flex-col gap-0.5">
+                <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Target vs Pencapaian per Divisi</h2>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Realisasi sell-in bulan berjalan (MTD) berdasarkan divisi produk</p>
+              </div>
+              <div class="flex items-center gap-4 shrink-0">
+                <span class="inline-flex items-center gap-1.5">
+                  <span class="w-2.5 h-2.5 rounded-sm bg-obsidian-charcoal" aria-hidden="true"></span>
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Target</span>
+                </span>
+                <span class="inline-flex items-center gap-1.5">
+                  <span class="w-2.5 h-2.5 rounded-sm bg-electric-lime" aria-hidden="true"></span>
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Melampaui Target</span>
+                </span>
+                <span class="inline-flex items-center gap-1.5">
+                  <span class="w-2.5 h-2.5 rounded-sm bg-royal-cobalt" aria-hidden="true"></span>
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Pencapaian</span>
+                </span>
+              </div>
+            </header>
+
+            <!-- Crisp SVG Grouped Bar Chart: Divisi & Pencapaian -->
+            <div class="w-full">
+              <svg viewBox="0 0 980 238" class="w-full h-auto block" role="img" aria-label="Grafik batang perbandingan Target dan Pencapaian per Divisi: Food &amp; Beverage, Personal Care, Home Care, Dairy &amp; Nutrition, dan Snack &amp; Biscuit">
+                <!-- Horizontal Gridlines -->
+                <g stroke="#E2E8F0" stroke-width="1">
+                  <line x1="56" y1="24" x2="960" y2="24" stroke-dasharray="3 3"></line>
+                  <line x1="56" y1="74" x2="960" y2="74" stroke-dasharray="3 3"></line>
+                  <line x1="56" y1="124" x2="960" y2="124" stroke-dasharray="3 3"></line>
+                  <line x1="56" y1="174" x2="960" y2="174"></line>
+                </g>
+
+                <!-- Y-Axis Labels -->
+                <g fill="#64748B" font-family="Source Sans 3, sans-serif" style="font-variant-numeric: tabular-nums;" font-size="11" text-anchor="end">
+                  <text x="48" y="28">150M</text>
+                  <text x="48" y="78">100M</text>
+                  <text x="48" y="128">50M</text>
+                  <text x="48" y="178">0</text>
+                </g>
+
+                <!-- Group 1: Food & Beverage (Target 120M, Pencapaian 138M - 115.0%) -->
+                <g transform="translate(106, 0)">
+                  <rect x="0" y="54" width="34" height="120" rx="6" fill="#111827"></rect>
+                  <rect x="42" y="36" width="34" height="138" rx="6" fill="#84CC16"></rect>
+                  <text x="17" y="46" text-anchor="middle" fill="#3E4852" font-family="Source Sans 3, sans-serif" style="font-variant-numeric: tabular-nums;" font-size="10">120M</text>
+                  <text x="59" y="28" text-anchor="middle" fill="#111827" font-family="Source Sans 3, sans-serif" style="font-variant-numeric: tabular-nums;" font-size="10" font-weight="600">138M</text>
+                  <text x="38" y="198" text-anchor="middle" fill="#111827" font-family="Source Sans 3, sans-serif" font-size="12" font-weight="600">Food &amp; Beverage</text>
+                  <text x="38" y="216" text-anchor="middle" fill="#15803D" font-family="Source Sans 3, sans-serif" style="font-variant-numeric: tabular-nums;" font-size="11" font-weight="600">115.0% Tercapai</text>
+                </g>
+
+                <!-- Group 2: Personal Care (Target 130M, Pencapaian 118M - 90.8%) -->
+                <g transform="translate(280, 0)">
+                  <rect x="0" y="44" width="34" height="130" rx="6" fill="#111827"></rect>
+                  <rect x="42" y="56" width="34" height="118" rx="6" fill="#2563EB"></rect>
+                  <text x="17" y="36" text-anchor="middle" fill="#3E4852" font-family="Source Sans 3, sans-serif" style="font-variant-numeric: tabular-nums;" font-size="10">130M</text>
+                  <text x="59" y="48" text-anchor="middle" fill="#1E40AF" font-family="Source Sans 3, sans-serif" style="font-variant-numeric: tabular-nums;" font-size="10" font-weight="600">118M</text>
+                  <text x="38" y="198" text-anchor="middle" fill="#111827" font-family="Source Sans 3, sans-serif" font-size="12" font-weight="600">Personal Care</text>
+                  <text x="38" y="216" text-anchor="middle" fill="#1E40AF" font-family="Source Sans 3, sans-serif" style="font-variant-numeric: tabular-nums;" font-size="11" font-weight="600">90.8% Tercapai</text>
+                </g>
+
+                <!-- Group 3: Home Care (Target 105M, Pencapaian 124M - 118.1%) -->
+                <g transform="translate(454, 0)">
+                  <rect x="0" y="69" width="34" height="105" rx="6" fill="#111827"></rect>
+                  <rect x="42" y="50" width="34" height="124" rx="6" fill="#84CC16"></rect>
+                  <text x="17" y="61" text-anchor="middle" fill="#3E4852" font-family="Source Sans 3, sans-serif" style="font-variant-numeric: tabular-nums;" font-size="10">105M</text>
+                  <text x="59" y="42" text-anchor="middle" fill="#111827" font-family="Source Sans 3, sans-serif" style="font-variant-numeric: tabular-nums;" font-size="10" font-weight="600">124M</text>
+                  <text x="38" y="198" text-anchor="middle" fill="#111827" font-family="Source Sans 3, sans-serif" font-size="12" font-weight="600">Home Care</text>
+                  <text x="38" y="216" text-anchor="middle" fill="#15803D" font-family="Source Sans 3, sans-serif" style="font-variant-numeric: tabular-nums;" font-size="11" font-weight="600">118.1% Tercapai</text>
+                </g>
+
+                <!-- Group 4: Dairy & Nutrition (Target 110M, Pencapaian 102.5M - 93.2%) -->
+                <g transform="translate(628, 0)">
+                  <rect x="0" y="64" width="34" height="110" rx="6" fill="#111827"></rect>
+                  <rect x="42" y="71.5" width="34" height="102.5" rx="6" fill="#2563EB"></rect>
+                  <text x="17" y="56" text-anchor="middle" fill="#3E4852" font-family="Source Sans 3, sans-serif" style="font-variant-numeric: tabular-nums;" font-size="10">110M</text>
+                  <text x="59" y="63.5" text-anchor="middle" fill="#1E40AF" font-family="Source Sans 3, sans-serif" style="font-variant-numeric: tabular-nums;" font-size="10" font-weight="600">102.5M</text>
+                  <text x="38" y="198" text-anchor="middle" fill="#111827" font-family="Source Sans 3, sans-serif" font-size="12" font-weight="600">Dairy &amp; Nutrition</text>
+                  <text x="38" y="216" text-anchor="middle" fill="#1E40AF" font-family="Source Sans 3, sans-serif" style="font-variant-numeric: tabular-nums;" font-size="11" font-weight="600">93.2% Tercapai</text>
+                </g>
+
+                <!-- Group 5: Snack & Biscuit (Target 95M, Pencapaian 108M - 113.7%) -->
+                <g transform="translate(802, 0)">
+                  <rect x="0" y="79" width="34" height="95" rx="6" fill="#111827"></rect>
+                  <rect x="42" y="66" width="34" height="108" rx="6" fill="#84CC16"></rect>
+                  <text x="17" y="71" text-anchor="middle" fill="#3E4852" font-family="Source Sans 3, sans-serif" style="font-variant-numeric: tabular-nums;" font-size="10">95M</text>
+                  <text x="59" y="58" text-anchor="middle" fill="#111827" font-family="Source Sans 3, sans-serif" style="font-variant-numeric: tabular-nums;" font-size="10" font-weight="600">108M</text>
+                  <text x="38" y="198" text-anchor="middle" fill="#111827" font-family="Source Sans 3, sans-serif" font-size="12" font-weight="600">Snack &amp; Biscuit</text>
+                  <text x="38" y="216" text-anchor="middle" fill="#15803D" font-family="Source Sans 3, sans-serif" style="font-variant-numeric: tabular-nums;" font-size="11" font-weight="600">113.7% Tercapai</text>
+                </g>
+              </svg>
+            </div>
+          </article>
+
+        </section>
+
+        <!-- Bottom Row: Live Field Activity Feed -->
+        <section aria-label="Live Field Activity Feed" class="bg-pure-white border border-light-outline-variant rounded-lg p-5 flex flex-col gap-4">
+          <header class="flex items-center justify-between gap-4">
+            <div class="flex flex-col gap-0.5">
+              <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Live Field Activity Feed</h2>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Recent synced orders and Dual-GPS outlet check-ins</p>
+            </div>
+            <a href="../3d-live-tracking/3DLiveTrackingMap.html" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal font-label text-label-lg hover:bg-sidebar-hover transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-electric-lime" style="font-size: 17px;" aria-hidden="true">location_searching</span>
+              <span data-design-text-token="label-lg" class="whitespace-nowrap">Open Live Map</span>
+            </a>
+          </header>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-light-outline-variant text-light-on-surface-variant">
+                  <th class="py-2.5 pr-4 font-label text-label-sm uppercase tracking-wider">Time</th>
+                  <th class="py-2.5 px-4 font-label text-label-sm uppercase tracking-wider">Sales Rep</th>
+                  <th class="py-2.5 px-4 font-label text-label-sm uppercase tracking-wider">Outlet</th>
+                  <th class="py-2.5 px-4 font-label text-label-sm uppercase tracking-wider">Route Status</th>
+                  <th class="py-2.5 px-4 font-label text-label-sm uppercase tracking-wider">Order Summary</th>
+                  <th class="py-2.5 pl-4 font-label text-label-sm uppercase tracking-wider text-right">Amount</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-light-outline-variant">
+                <tr>
+                  <td class="py-3 pr-4">
+                    <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant">10:42</span>
+                  </td>
+                  <td class="py-3 px-4">
+                    <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Budi Santoso</span>
+                  </td>
+                  <td class="py-3 px-4">
+                    <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">Toko Sumber Rejeki</span>
+                  </td>
+                  <td class="py-3 px-4">
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-gps-verified-soft border border-light-outline-variant">
+                      <span class="w-2 h-2 rounded-full bg-gps-verified" aria-hidden="true"></span>
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface">Route</span>
+                    </span>
+                  </td>
+                  <td class="py-3 px-4">
+                    <span data-design-text-token="body-sm" class="font-body text-body-sm tabular-nums text-light-on-surface-variant">12 Karton, 4 Box, 10 PCS</span>
+                  </td>
+                  <td class="py-3 pl-4 text-right">
+                    <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface">Rp 4.850.000</span>
+                  </td>
+                </tr>
+
+                <tr>
+                  <td class="py-3 pr-4">
+                    <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant">10:31</span>
+                  </td>
+                  <td class="py-3 px-4">
+                    <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Andi Wijaya</span>
+                  </td>
+                  <td class="py-3 px-4">
+                    <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">Minimarket Berkah Jaya</span>
+                  </td>
+                  <td class="py-3 px-4">
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-gps-verified-soft border border-light-outline-variant">
+                      <span class="w-2 h-2 rounded-full bg-gps-verified" aria-hidden="true"></span>
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface">Route</span>
+                    </span>
+                  </td>
+                  <td class="py-3 px-4">
+                    <span data-design-text-token="body-sm" class="font-body text-body-sm tabular-nums text-light-on-surface-variant">8 Karton, 6 Box</span>
+                  </td>
+                  <td class="py-3 pl-4 text-right">
+                    <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface">Rp 3.120.000</span>
+                  </td>
+                </tr>
+
+                <tr>
+                  <td class="py-3 pr-4">
+                    <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant">10:18</span>
+                  </td>
+                  <td class="py-3 px-4">
+                    <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Budi Santoso</span>
+                  </td>
+                  <td class="py-3 px-4">
+                    <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">Warung Sinar Martapura</span>
+                  </td>
+                  <td class="py-3 px-4">
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-crimson-red-soft border border-light-outline-variant">
+                      <span class="w-2 h-2 rounded-full bg-crimson-red" aria-hidden="true"></span>
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface">Non-Route</span>
+                    </span>
+                  </td>
+                  <td class="py-3 px-4">
+                    <span data-design-text-token="body-sm" class="font-body text-body-sm tabular-nums text-light-on-surface-variant">4 Karton, 2 Box, 6 PCS</span>
+                  </td>
+                  <td class="py-3 pl-4 text-right">
+                    <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface">Rp 1.640.000</span>
+                  </td>
+                </tr>
+
+                <tr>
+                  <td class="py-3 pr-4">
+                    <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant">09:54</span>
+                  </td>
+                  <td class="py-3 px-4">
+                    <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Rina Kartika</span>
+                  </td>
+                  <td class="py-3 px-4">
+                    <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">Toko Harapan Baru</span>
+                  </td>
+                  <td class="py-3 px-4">
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-gps-verified-soft border border-light-outline-variant">
+                      <span class="w-2 h-2 rounded-full bg-gps-verified" aria-hidden="true"></span>
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface">Route</span>
+                    </span>
+                  </td>
+                  <td class="py-3 px-4">
+                    <span data-design-text-token="body-sm" class="font-body text-body-sm tabular-nums text-light-on-surface-variant">15 Karton, 8 Box</span>
+                  </td>
+                  <td class="py-3 pl-4 text-right">
+                    <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface">Rp 6.290.000</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var sidebar = document.getElementById('app-sidebar');
+      var toggleBtn = document.getElementById('sidebar-toggle-btn');
+      if (!sidebar || !toggleBtn) return;
+      var icon = toggleBtn.querySelector('.sidebar-toggle-icon');
+      toggleBtn.addEventListener('click', function () {
+        var isCollapsed = sidebar.getAttribute('data-collapsed') === 'true';
+        var next = !isCollapsed;
+        sidebar.setAttribute('data-collapsed', next ? 'true' : 'false');
+        toggleBtn.setAttribute('aria-expanded', next ? 'false' : 'true');
+        if (icon) icon.textContent = next ? 'chevron_right' : 'chevron_left';
+      });
+    })();
+  </script>
+
+
+</body></html>

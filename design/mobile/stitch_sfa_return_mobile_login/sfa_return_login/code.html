@@ -1,0 +1,233 @@
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SFA Return — Login</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'obsidian-charcoal': '#111827',
+        'signal-green': '#16A34A',
+        'signal-green-text': '#006E2D',
+        'signal-green-bg': '#F6FFF1',
+        'electric-lime': '#84CC16',
+        'amber-sync': '#D97706',
+        'amber-sync-text': '#92400E',
+        'amber-sync-bg': '#FFFBEB',
+        'crimson-red': '#DC2626',
+        'crimson-red-text': '#991B1B',
+        'crimson-red-bg': '#FEF2F2',
+        'enterprise-blue': '#1E40AF',
+        'enterprise-blue-bg': '#EFF6FF',
+        'map-building-top': '#E2E8F0',
+        'map-building-side': '#CBD5E1',
+        'map-building-dark': '#94A3B8',
+        'light-primary': '#111827',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#293040',
+        'light-on-primary-container': '#FFFFFF',
+        'light-surface': '#F8FAFC',
+        'light-surface-container': '#FFFFFF',
+        'light-surface-container-low': '#F1F5F9',
+        'light-on-surface': '#111827',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#94A3B8',
+        'light-outline-variant': '#E2E8F0',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'dock': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'card-20': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-base': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'headline': ['"Source Sans 3"', 'sans-serif'],
+        'title': ['"Source Sans 3"', 'sans-serif'],
+        'body': ['"Source Sans 3"', 'sans-serif'],
+        'label': ['"Source Sans 3"', 'sans-serif'],
+        'mono': ['"Source Sans 3"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.01em', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.01em', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-xs': ['11px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-obsidian-charcoal selection:text-light-on-primary">
+
+  <div class="relative min-h-[884px] w-full max-w-[390px] mx-auto bg-light-surface flex flex-col justify-between overflow-hidden" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Section: Subtle Monochrome 2D Architectural City Grid Watermark Header -->
+    <div class="relative w-full pt-gutter-xl pb-gutter-lg px-page-margin flex flex-col items-center">
+      <!-- Flat Top-Down 2D City Grid SVG Watermark -->
+      <div class="pointer-events-none absolute inset-x-0 top-0 h-64 overflow-hidden" aria-hidden="true">
+        <svg class="w-full h-full text-obsidian-charcoal opacity-[0.06]" viewBox="0 0 390 256" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMin slice">
+          <defs>
+            <pattern id="ortho-city-grid" width="64" height="64" patternUnits="userSpaceOnUse">
+              <path d="M64 0H0V64" stroke="currentColor" stroke-width="0.9"></path>
+              <path d="M32 0V64M0 32H64" stroke="currentColor" stroke-width="0.45" stroke-dasharray="2 3"></path>
+            </pattern>
+          </defs>
+          <rect width="390" height="256" fill="url(#ortho-city-grid)"></rect>
+          <!-- Flat 2D Architectural Building Footprints -->
+          <g fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1">
+            <rect x="24" y="28" width="44" height="36" rx="3"></rect>
+            <rect x="86" y="24" width="56" height="44" rx="3"></rect>
+            <rect x="172" y="20" width="48" height="38" rx="3"></rect>
+            <rect x="256" y="26" width="54" height="42" rx="3"></rect>
+            <rect x="328" y="30" width="40" height="36" rx="3"></rect>
+            <rect x="30" y="90" width="52" height="38" rx="3"></rect>
+            <rect x="112" y="88" width="46" height="42" rx="3"></rect>
+            <rect x="234" y="88" width="56" height="38" rx="3"></rect>
+            <rect x="316" y="92" width="48" height="40" rx="3"></rect>
+          </g>
+        </svg>
+        <!-- Smooth Transition Gradient into #F8FAFC Canvas -->
+        <div class="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-b from-transparent via-light-surface/75 to-light-surface"></div>
+      </div>
+
+      <!-- Centered Brand Emblem & Title -->
+      <header class="relative z-10 mt-gutter-xl flex flex-col items-center text-center gap-gutter-md">
+        <!-- Geometric Logo Emblem -->
+        <div class="w-16 h-16 rounded-lg bg-obsidian-charcoal flex items-center justify-center shadow-[0_8px_20px_-6px_rgba(17,24,39,0.28)]" aria-hidden="true">
+          <svg class="w-9 h-9 text-light-on-primary" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M18 4L30 11V25L18 32L6 25V11L18 4Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"></path>
+            <path d="M6 11L18 18L30 11" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"></path>
+            <path d="M18 18V32" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"></path>
+            <path d="M13 13.5L18 10.5L23 13.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+        </div>
+
+        <div class="flex flex-col items-center gap-gutter-xs">
+          <h1 class="font-headline text-headline-lg text-light-on-surface tracking-tight" data-design-text-token="headline-lg">
+            SFA Return
+          </h1>
+          <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">
+            Field Sales Automation
+          </p>
+        </div>
+      </header>
+    </div>
+
+    <!-- Center Form Card -->
+    <main class="relative z-10 px-page-margin w-full flex-1 flex flex-col justify-center py-gutter-base">
+      <!-- COMPONENT: card-outlined -->
+      <article data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined" class="bg-light-surface-container rounded-xl border border-light-outline-variant p-gutter-lg shadow-[0_4px_20px_-4px_rgba(17,24,39,0.05)]">
+        <form id="login-form" action="../dashboard/DashboardScreen.html" method="get" class="flex flex-col gap-gutter-base">
+          <!-- Email Input Field -->
+          <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-gutter-xs w-full">
+            <span class="font-label text-label-sm text-light-on-surface" data-design-text-token="label-sm">Email</span>
+            <input id="email-input" type="email" inputmode="email" autocomplete="email" value="budi@sfa.com" placeholder="budi@sfa.com" class="w-full rounded-md border border-light-outline-variant bg-light-surface px-gutter-base py-gutter-md font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-obsidian-charcoal focus:bg-light-surface-container focus:outline-none focus:ring-1 focus:ring-obsidian-charcoal transition-colors duration-state-change ease-state-change">
+          </label>
+
+          <!-- Password Input Field with Eye-Toggle Icon -->
+          <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex flex-col gap-gutter-xs w-full">
+            <span class="font-label text-label-sm text-light-on-surface" data-design-text-token="label-sm">Kata Sandi</span>
+            <div class="relative flex items-center">
+              <input id="password-input" type="password" autocomplete="current-password" value="sfa2026field" placeholder="Masukkan kata sandi" class="w-full rounded-md border border-light-outline-variant bg-light-surface pl-gutter-base pr-gutter-xl py-gutter-md font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-obsidian-charcoal focus:bg-light-surface-container focus:outline-none focus:ring-1 focus:ring-obsidian-charcoal transition-colors duration-state-change ease-state-change">
+              <button id="toggle-password-btn" type="button" aria-label="Tampilkan kata sandi" class="absolute right-gutter-sm inline-flex items-center justify-center w-8 h-8 rounded-full text-light-on-surface-variant hover:text-light-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal transition-colors duration-state-change ease-state-change">
+                <svg id="icon-eye-off" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"></path>
+                  <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"></path>
+                  <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"></path>
+                  <line x1="2" x2="22" y1="2" y2="22"></line>
+                </svg>
+                <svg id="icon-eye-on" class="w-5 h-5 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                </svg>
+              </button>
+            </div>
+          </label>
+
+          <!-- Full-Width Obsidian Charcoal Pill CTA Button -->
+          <div class="pt-gutter-sm">
+            <a href="../dashboard/DashboardScreen.html" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="w-full inline-flex items-center justify-between bg-obsidian-charcoal text-light-on-primary rounded-full pl-gutter-lg pr-gutter-sm py-gutter-sm font-label text-label-lg hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal focus-visible:ring-offset-2 active:scale-[0.99] transition-colors duration-state-change ease-state-change">
+              <span class="flex-1 text-center pl-gutter-lg" data-design-text-token="label-lg">Masuk ke Aplikasi</span>
+              <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container text-obsidian-charcoal shrink-0" aria-hidden="true">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m9 18 6-6-6-6"></path>
+                </svg>
+              </span>
+            </a>
+          </div>
+        </form>
+      </article>
+    </main>
+
+    <!-- Bottom Status Pill -->
+    <footer class="relative z-10 px-page-margin pb-gutter-xl pt-gutter-base flex justify-center">
+      <div data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center gap-gutter-sm rounded-full bg-light-surface-container border border-light-outline-variant px-gutter-md py-gutter-sm shadow-[0_2px_8px_-2px_rgba(17,24,39,0.04)]">
+        <span class="w-2 h-2 rounded-full bg-signal-green shrink-0" aria-hidden="true"></span>
+        <span class="font-mono text-mono-xs text-light-on-surface-variant whitespace-nowrap" data-design-text-token="mono-xs">
+          Offline JWT Token Ready • WatermelonDB SQLite
+        </span>
+      </div>
+    </footer>
+
+  </div>
+
+  <script>
+    (function () {
+      var toggleBtn = document.getElementById('toggle-password-btn');
+      var passwordInput = document.getElementById('password-input');
+      var eyeOff = document.getElementById('icon-eye-off');
+      var eyeOn = document.getElementById('icon-eye-on');
+
+      if (toggleBtn && passwordInput && eyeOff && eyeOn) {
+        toggleBtn.addEventListener('click', function () {
+          var isPassword = passwordInput.getAttribute('type') === 'password';
+          passwordInput.setAttribute('type', isPassword ? 'text' : 'password');
+          eyeOff.classList.toggle('hidden', isPassword);
+          eyeOn.classList.toggle('hidden', !isPassword);
+          toggleBtn.setAttribute('aria-label', isPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi');
+        });
+      }
+    })();
+  </script>
+
+
+
+</body></html>

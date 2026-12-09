@@ -1,0 +1,91 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+  
+  body {
+    @apply bg-light-surface text-light-on-surface font-body antialiased;
+  }
+}
+
+@layer components {
+  /* Card variants */
+  .card-outlined {
+    @apply bg-light-surface-container border border-light-outline-variant rounded-xl shadow-card-small;
+  }
+  
+  .card-elevated {
+    @apply bg-light-surface-container rounded-xl shadow-card;
+  }
+  
+  .card-action {
+    @apply bg-light-surface-container border border-light-outline-variant rounded-card-20 shadow-card-small;
+  }
+  
+  .card-interactive {
+    @apply bg-light-surface-container border border-light-outline-variant rounded-xl shadow-card-small;
+  }
+
+  /* Button variants */
+  .btn-primary {
+    @apply bg-obsidian-charcoal text-light-on-primary rounded-full px-gutter-lg py-gutter-sm font-label text-label-lg shadow-button transition-colors duration-state-change ease-state-change;
+  }
+  
+  .btn-secondary {
+    @apply bg-light-surface-container border border-light-outline-variant text-obsidian-charcoal rounded-full px-gutter-lg py-gutter-sm font-label text-label-lg transition-colors duration-state-change ease-state-change;
+  }
+  
+  .btn-with-icon {
+    @apply bg-obsidian-charcoal text-light-on-primary rounded-full flex items-center justify-between pl-gutter-lg pr-gutter-sm py-gutter-sm font-label text-label-lg shadow-button transition-colors duration-state-change ease-state-change;
+  }
+
+  /* Input field */
+  .input-field {
+    @apply w-full rounded-md border border-light-outline-variant bg-light-surface px-gutter-base py-gutter-md font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-obsidian-charcoal focus:bg-light-surface-container focus:outline-none focus:ring-1 focus:ring-obsidian-charcoal transition-colors duration-state-change ease-state-change;
+  }
+
+  /* Badge variants */
+  .badge-numeric {
+    @apply bg-obsidian-charcoal text-light-on-primary rounded-full px-gutter-sm py-[2px] min-w-[20px] h-[20px] flex items-center justify-center font-mono text-mono-xs;
+  }
+  
+  .badge-dot {
+    @apply w-[8px] h-[8px] rounded-full;
+  }
+  
+  .badge-status {
+    @apply inline-flex items-center gap-gutter-sm rounded-full border px-gutter-md py-gutter-sm font-mono text-mono-xs;
+  }
+  
+  .badge-priority {
+    @apply inline-flex items-center gap-gutter-xs rounded-full border px-gutter-sm py-[4px] font-label text-label-sm;
+  }
+
+  /* Layout */
+  .page-container {
+    @apply relative min-h-[884px] w-full max-w-[390px] mx-auto bg-light-surface flex flex-col;
+  }
+  
+  .page-margin {
+    @apply px-page-margin;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+  
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+}

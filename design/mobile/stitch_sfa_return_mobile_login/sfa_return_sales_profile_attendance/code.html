@@ -1,0 +1,292 @@
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SFA Return — Sales Profile &amp; Attendance</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'obsidian-charcoal': '#111827',
+        'signal-green': '#16A34A',
+        'signal-green-text': '#006E2D',
+        'signal-green-bg': '#F6FFF1',
+        'electric-lime': '#84CC16',
+        'amber-sync': '#D97706',
+        'amber-sync-text': '#92400E',
+        'amber-sync-bg': '#FFFBEB',
+        'crimson-red': '#DC2626',
+        'crimson-red-text': '#991B1B',
+        'crimson-red-bg': '#FEF2F2',
+        'enterprise-blue': '#1E40AF',
+        'enterprise-blue-bg': '#EFF6FF',
+        'map-building-top': '#E2E8F0',
+        'map-building-side': '#CBD5E1',
+        'map-building-dark': '#94A3B8',
+        'light-primary': '#111827',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#293040',
+        'light-on-primary-container': '#FFFFFF',
+        'light-surface': '#F8FAFC',
+        'light-surface-container': '#FFFFFF',
+        'light-surface-container-low': '#F1F5F9',
+        'light-on-surface': '#111827',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#94A3B8',
+        'light-outline-variant': '#E2E8F0',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'dock': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'card-20': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-base': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'headline': ['"Source Sans 3"', 'sans-serif'],
+        'title': ['"Source Sans 3"', 'sans-serif'],
+        'body': ['"Source Sans 3"', 'sans-serif'],
+        'label': ['"Source Sans 3"', 'sans-serif'],
+        'mono': ['"Source Sans 3"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.01em', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.01em', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-xs': ['11px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-obsidian-charcoal selection:text-light-on-primary">
+
+  <div class="relative min-h-[884px] w-full max-w-[390px] mx-auto bg-light-surface flex flex-col justify-between" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Standardized Top App Bar -->
+    <header class="bg-light-surface border-b border-light-outline-variant px-page-margin py-gutter-md flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-md min-w-0">
+        <a href="../dashboard/DashboardScreen.html" aria-label="Kembali ke Dashboard" class="w-10 h-10 rounded-full bg-light-surface-container border border-light-outline-variant text-obsidian-charcoal hover:bg-light-surface-container-low active:scale-[0.97] flex items-center justify-center shrink-0 transition-colors duration-state-change ease-state-change">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m15 18-6-6 6-6"></path>
+          </svg>
+        </a>
+
+        <h1 class="font-headline text-headline-md text-light-on-surface truncate" data-design-text-token="headline-md">
+          Absensi GPS
+        </h1>
+      </div>
+
+      <!-- Live GPS Locked Pill -->
+      <div role="status" class="inline-flex items-center gap-1.5 rounded-full bg-signal-green-bg border border-signal-green/30 px-gutter-sm py-1 shrink-0">
+        <span class="w-2 h-2 rounded-full bg-signal-green shrink-0" aria-hidden="true"></span>
+        <span class="font-mono text-mono-xs text-signal-green-text tabular-nums whitespace-nowrap" data-design-text-token="mono-xs">GPS Locked • 4m</span>
+      </div>
+    </header>
+
+    <main class="flex-1 px-page-margin py-gutter-base flex flex-col gap-gutter-base">
+
+      <!-- Top Attendance Hero Card (#FFFFFF, 24px radius, overflow hidden) -->
+      <article data-component-id="card-attendance" data-component-type="card" data-component-variant="outlined" class="bg-light-surface-container rounded-xl border border-light-outline-variant overflow-hidden shadow-[0_4px_20px_-4px_rgba(17,24,39,0.05)] flex flex-col">
+        <!-- Top Half: Flat Top-Down 2D Architectural City Map -->
+        <div class="relative w-full h-36 bg-light-surface-container-low overflow-hidden">
+          <svg class="w-full h-full" viewBox="0 0 342 144" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+            <rect width="342" height="144" fill="#F1F5F9"></rect>
+            <!-- Subtle Street Outlines (#CBD5E1) -->
+            <g stroke="#CBD5E1" stroke-linecap="square">
+              <path d="M-10 46H352" stroke-width="13"></path>
+              <path d="M-10 102H352" stroke-width="11"></path>
+              <path d="M96 -10V154" stroke-width="11"></path>
+              <path d="M236 -10V154" stroke-width="13"></path>
+            </g>
+            <!-- Crisp White 2D Roads (#FFFFFF) -->
+            <g stroke="#FFFFFF" stroke-linecap="square">
+              <path d="M-10 46H352" stroke-width="10"></path>
+              <path d="M-10 102H352" stroke-width="8"></path>
+              <path d="M96 -10V154" stroke-width="8"></path>
+              <path d="M236 -10V154" stroke-width="10"></path>
+            </g>
+            <!-- Flat 2D Building Footprints (#E2E8F0 / #CBD5E1) -->
+            <g fill="#E2E8F0" stroke="#CBD5E1" stroke-width="1">
+              <rect x="18" y="10" width="60" height="24" rx="3"></rect>
+              <rect x="114" y="10" width="102" height="24" rx="3"></rect>
+              <rect x="254" y="10" width="72" height="24" rx="3"></rect>
+              <rect x="18" y="60" width="60" height="28" rx="3"></rect>
+              <rect x="114" y="60" width="102" height="28" rx="3"></rect>
+              <rect x="254" y="60" width="72" height="28" rx="3"></rect>
+              <rect x="18" y="114" width="60" height="22" rx="3"></rect>
+              <rect x="114" y="114" width="102" height="22" rx="3"></rect>
+              <rect x="254" y="114" width="72" height="22" rx="3"></rect>
+            </g>
+            <!-- Glowing Electric Lime (#84CC16) 2D GPS Pin with Concentric Halo Rings -->
+            <g transform="translate(210, 68)">
+              <circle r="22" fill="#84CC16" fill-opacity="0.18" stroke="#84CC16" stroke-opacity="0.45" stroke-width="1.25"></circle>
+              <circle r="13" fill="#84CC16" fill-opacity="0.30"></circle>
+              <circle r="7.5" fill="#111827" stroke="#FFFFFF" stroke-width="2.5"></circle>
+              <circle r="3" fill="#84CC16"></circle>
+            </g>
+          </svg>
+        </div>
+
+        <!-- Profile Identity & Attendance Controls -->
+        <div class="px-gutter-base pb-gutter-base flex flex-col gap-gutter-md">
+          <!-- Overlapping Circular Sales Rep Avatar -->
+          <div class="relative z-10 -mt-8 flex items-end justify-between gap-gutter-sm">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDBMIQ-iyIjqrFdim1dfh6Y8l5xy9AURGZ4zsTGPLprFn_x6WtDONbi5kAbzgR92UD89yjWMQlBdefJ92lx2FNEIbpUsyGHZanzuWNMe0v7TxGZFEc7OHNoDGi4519_GVNw03A-DvQfngSuPgX7PxN4tRootkES0KjeWt94UzoIZtddVnshjDMQxReimnSiAZTm-is_9SWykLx-oNce16p9Zb3kigl8lgqRF1RIdhRFqddduzzKnho1hkHHBD0" alt="Foto profil Budi Santoso" class="w-16 h-16 rounded-full object-cover border-4 border-light-surface-container shadow-[0_4px_12px_rgba(17,24,39,0.12)] shrink-0">
+            <div class="flex items-center gap-1.5 flex-wrap justify-end">
+              <span class="rounded-full bg-light-surface border border-light-outline-variant px-gutter-sm py-0.5 font-label text-label-sm text-light-on-surface" data-design-text-token="label-sm">
+                Banjarmasin Utara
+              </span>
+              <span class="rounded-full bg-light-surface-container-low border border-light-outline-variant px-gutter-sm py-0.5 font-mono text-mono-xs text-light-on-surface-variant" data-design-text-token="mono-xs">
+                Principal FMCG
+              </span>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-0.5">
+            <h1 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">
+              Budi Santoso • ID: SLS-014
+            </h1>
+          </div>
+
+          <!-- Check-In Telemetry Strip -->
+          <div class="inline-flex items-center gap-1.5 self-start rounded-full bg-signal-green-bg border border-signal-green/30 px-gutter-md py-1">
+            <span class="w-2 h-2 rounded-full bg-signal-green shrink-0" aria-hidden="true"></span>
+            <span class="font-mono text-mono-xs text-signal-green-text tabular-nums" data-design-text-token="mono-xs">
+              Clock-In: 07:55 WITA • Verified GPS 4m
+            </span>
+          </div>
+
+          <!-- Obsidian Charcoal (#111827) Pill Button -->
+          <!-- COMPONENT: button-with-icon -->
+          <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="w-full inline-flex items-center justify-between bg-obsidian-charcoal text-light-on-primary rounded-full pl-gutter-lg pr-gutter-sm py-gutter-sm font-label text-label-lg hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal focus-visible:ring-offset-2 active:scale-[0.99] transition-colors duration-state-change ease-state-change">
+            <span class="flex-1 text-center pl-gutter-lg" data-design-text-token="label-lg">Clock-Out Selesai Kerja</span>
+            <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container text-obsidian-charcoal shrink-0" aria-hidden="true">
+              <span class="material-symbols-outlined text-[20px]">chevron_right</span>
+            </span>
+          </button>
+        </div>
+      </article>
+
+      <!-- Monthly Incentive & KPI Card (#FFFFFF, 20px radius, 1px #E2E8F0 border) -->
+      <article data-component-id="card-incentive" data-component-type="card" data-component-variant="outlined" class="bg-light-surface-container rounded-card-20 border border-light-outline-variant p-gutter-base shadow-[0_2px_10px_-2px_rgba(17,24,39,0.04)] flex flex-col gap-gutter-md">
+        <div class="flex flex-col gap-0.5">
+          <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">
+            Estimasi Insentif Bulan Ini
+          </span>
+          <span class="font-headline text-headline-lg text-light-on-surface tabular-nums" data-design-text-token="headline-lg">
+            Rp 2.450.000
+          </span>
+        </div>
+
+        <!-- Horizontal Electric Lime (#84CC16) Target Progress Bar -->
+        <div class="flex flex-col gap-gutter-xs">
+          <div class="w-full h-2.5 rounded-full bg-light-surface-container-low overflow-hidden" role="progressbar" aria-valuenow="85" aria-valuemin="0" aria-valuemax="100" aria-label="Target omzet bulan berjalan">
+            <div class="h-full w-[85%] rounded-full bg-electric-lime"></div>
+          </div>
+          <span class="font-mono text-mono-xs text-light-on-surface-variant tabular-nums" data-design-text-token="mono-xs">
+            Omzet MTD: Rp 148.000.000 / Target Rp 175.000.000 • 84.5%
+          </span>
+        </div>
+
+        <!-- 2 Mini KPI Pills -->
+        <div class="flex items-center gap-gutter-sm flex-wrap">
+          <span class="rounded-full bg-light-surface border border-light-outline-variant px-gutter-md py-1 font-mono text-mono-xs text-light-on-surface tabular-nums" data-design-text-token="mono-xs">
+            EC Rate: 84.2%
+          </span>
+          <span class="rounded-full bg-light-surface border border-light-outline-variant px-gutter-md py-1 font-mono text-mono-xs text-light-on-surface tabular-nums" data-design-text-token="mono-xs">
+            Coverage: 92%
+          </span>
+        </div>
+      </article>
+
+      <!-- Offline Database & Account Settings Card (#FFFFFF, 20px radius) -->
+      <article data-component-id="card-settings" data-component-type="card" data-component-variant="outlined" class="bg-light-surface-container rounded-card-20 border border-light-outline-variant px-gutter-base py-gutter-sm shadow-[0_2px_10px_-2px_rgba(17,24,39,0.04)] flex flex-col divide-y divide-light-outline-variant">
+        <!-- Row 1 -->
+        <button type="button" class="py-gutter-md flex items-center justify-between gap-gutter-md text-left hover:opacity-80 transition-opacity">
+          <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">
+            Status Database WatermelonDB (10/batch)
+          </span>
+          <span class="w-8 h-8 rounded-full bg-obsidian-charcoal text-light-on-primary flex items-center justify-center shrink-0" aria-hidden="true">
+            <span class="material-symbols-outlined text-[18px]">chevron_right</span>
+          </span>
+        </button>
+
+        <!-- Row 2 -->
+        <button type="button" class="py-gutter-md flex items-center justify-between gap-gutter-md text-left hover:opacity-80 transition-opacity">
+          <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">
+            Ganti Password
+          </span>
+          <span class="w-8 h-8 rounded-full bg-obsidian-charcoal text-light-on-primary flex items-center justify-center shrink-0" aria-hidden="true">
+            <span class="material-symbols-outlined text-[18px]">chevron_right</span>
+          </span>
+        </button>
+
+        <!-- Row 3 -->
+        <button type="button" class="py-gutter-md flex items-center justify-between gap-gutter-md text-left hover:opacity-80 transition-opacity">
+          <span class="font-body text-body-md text-crimson-red-text" data-design-text-token="body-md">
+            Keluar Akun
+          </span>
+          <span class="w-8 h-8 rounded-full bg-obsidian-charcoal text-light-on-primary flex items-center justify-center shrink-0" aria-hidden="true">
+            <span class="material-symbols-outlined text-[18px]">chevron_right</span>
+          </span>
+        </button>
+      </article>
+
+    </main>
+
+  </div>
+
+
+
+</body></html>

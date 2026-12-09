@@ -1,0 +1,512 @@
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SFA Return — Activity Progress</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'obsidian-charcoal': '#111827',
+        'signal-green': '#16A34A',
+        'signal-green-text': '#006E2D',
+        'signal-green-bg': '#F6FFF1',
+        'electric-lime': '#84CC16',
+        'amber-sync': '#D97706',
+        'amber-sync-text': '#92400E',
+        'amber-sync-bg': '#FFFBEB',
+        'crimson-red': '#DC2626',
+        'crimson-red-text': '#991B1B',
+        'crimson-red-bg': '#FEF2F2',
+        'enterprise-blue': '#1E40AF',
+        'enterprise-blue-bg': '#EFF6FF',
+        'map-building-top': '#E2E8F0',
+        'map-building-side': '#CBD5E1',
+        'map-building-dark': '#94A3B8',
+        'light-primary': '#111827',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#293040',
+        'light-on-primary-container': '#FFFFFF',
+        'light-surface': '#F8FAFC',
+        'light-surface-container': '#FFFFFF',
+        'light-surface-container-low': '#F1F5F9',
+        'light-on-surface': '#111827',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#94A3B8',
+        'light-outline-variant': '#E2E8F0',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'dock': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'card-20': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-base': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'headline': ['"Source Sans 3"', 'sans-serif'],
+        'title': ['"Source Sans 3"', 'sans-serif'],
+        'body': ['"Source Sans 3"', 'sans-serif'],
+        'label': ['"Source Sans 3"', 'sans-serif'],
+        'mono': ['"Source Sans 3"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.01em', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.01em', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-xs': ['11px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-obsidian-charcoal selection:text-light-on-primary">
+
+  <div class="relative min-h-[884px] w-full max-w-[390px] mx-auto bg-light-surface flex flex-col justify-between" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top App Bar -->
+    <header class="px-gutter-base pt-gutter-base pb-gutter-sm flex items-start justify-between gap-gutter-sm">
+      <div class="flex items-start gap-gutter-md min-w-0">
+        <a href="../dashboard/DashboardScreen.html" aria-label="Kembali ke Dashboard" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container border border-light-outline-variant text-obsidian-charcoal hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change shrink-0">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m15 18-6-6 6-6"></path>
+          </svg>
+        </a>
+        <div class="flex flex-col gap-0.5 min-w-0">
+          <h1 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">
+            Activity Progress
+          </h1>
+          <p class="font-mono text-mono-xs text-light-on-surface-variant tabular-nums" data-design-text-token="mono-xs">
+            SLS-014 • Budi Santoso (03 Des 2026)
+          </p>
+        </div>
+      </div>
+
+      <!-- Dual-GPS Pill -->
+      <div role="status" class="inline-flex items-center gap-1.5 rounded-full bg-signal-green-bg border border-signal-green/30 px-gutter-sm py-1 shrink-0">
+        <span class="w-2 h-2 rounded-full bg-signal-green shrink-0" aria-hidden="true"></span>
+        <span class="font-mono text-mono-xs text-signal-green-text tabular-nums" data-design-text-token="mono-xs">GPS Locked • 6m</span>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Content -->
+    <main class="flex-1 px-gutter-base pb-gutter-base flex flex-col gap-gutter-md">
+
+      <!-- Compact Monochrome 2D Map Strip (#FFFFFF, 20px radius, overflow hidden) -->
+      
+
+      <!-- MAIN 6-STAGE VERTICAL ACTIVITY TIMELINE CARD (#FFFFFF, 24px radius) -->
+      <section aria-label="Timeline Aktivitas Harian">
+        <article data-component-id="card-activity-timeline" data-component-type="card" data-component-variant="outlined" class="bg-light-surface-container rounded-xl border border-light-outline-variant p-gutter-base shadow-[0_4px_20px_-4px_rgba(17,24,39,0.05)] flex flex-col gap-gutter-md">
+          <div class="flex items-center justify-between gap-gutter-sm">
+            <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">
+              6-Stage Activity Timeline
+            </h2>
+            <span class="font-mono text-mono-xs text-light-on-surface-variant tabular-nums" data-design-text-token="mono-xs">
+              24H WITA
+            </span>
+          </div>
+
+          <!-- Vertical Stepper -->
+          <ol class="relative flex flex-col">
+
+            <!-- STAGE 1: Invoice Verification (Completed) -->
+            <li class="relative pl-9 pb-gutter-base">
+              <!-- Connecting Electric Lime Progress Rail -->
+              <span class="absolute left-3 top-6 bottom-0 w-0.5 bg-electric-lime" aria-hidden="true"></span>
+              <!-- Signal Green Check Node -->
+              <span class="absolute left-0 top-0.5 w-6 h-6 rounded-full bg-signal-green text-light-on-primary flex items-center justify-center shadow-sm" aria-hidden="true">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+              </span>
+
+              <div class="flex flex-col gap-gutter-sm">
+                <div class="flex items-start justify-between gap-gutter-sm">
+                  <div class="flex flex-col gap-0.5">
+                    <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">
+                      Invoice Verification
+                    </h3>
+                    <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">
+                      Effective Call &amp; Faktur Terverifikasi
+                    </p>
+                  </div>
+                </div>
+
+                <!-- Highlighted Metric Pill + Mini Electric Lime Bar + Enterprise Blue IDR Total -->
+                <div class="rounded-md bg-light-surface border border-light-outline-variant p-gutter-sm flex flex-col gap-1.5">
+                  <div class="flex items-center justify-between gap-gutter-xs flex-wrap">
+                    <span class="font-mono text-mono-xs text-light-on-surface tabular-nums" data-design-text-token="mono-xs">
+                      14 / 17 Invoices Verified • EC 84.2%
+                    </span>
+                    <span class="font-title text-title-md text-enterprise-blue tabular-nums" data-design-text-token="title-md">
+                      Rp 14.250.000
+                    </span>
+                  </div>
+                  <div class="w-full h-1.5 rounded-full bg-light-surface-container-low overflow-hidden">
+                    <div class="h-full w-5/6 rounded-full bg-electric-lime"></div>
+                  </div>
+                </div>
+              </div>
+            </li>
+
+            <!-- STAGE 2: Absen Go (Completed) -->
+            <li class="relative pl-9 pb-gutter-base">
+              <span class="absolute left-3 top-6 bottom-0 w-0.5 bg-electric-lime" aria-hidden="true"></span>
+              <span class="absolute left-0 top-0.5 w-6 h-6 rounded-full bg-signal-green text-light-on-primary flex items-center justify-center shadow-sm" aria-hidden="true">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+              </span>
+
+              <div class="flex items-start justify-between gap-gutter-sm">
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">
+                    Absen Go
+                  </h3>
+                  <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">
+                    Absensi Berangkat &amp; GPS Check-In
+                  </p>
+                </div>
+                <span class="shrink-0 rounded-md bg-light-surface-container-low border border-light-outline-variant px-gutter-sm py-1 font-title text-title-md text-obsidian-charcoal tabular-nums" data-design-text-token="title-md">
+                  07:55:12
+                </span>
+              </div>
+            </li>
+
+            <!-- STAGE 3: Start Visit (Completed) -->
+            <li class="relative pl-9 pb-gutter-base">
+              <span class="absolute left-3 top-6 bottom-0 w-0.5 bg-electric-lime" aria-hidden="true"></span>
+              <span class="absolute left-0 top-0.5 w-6 h-6 rounded-full bg-signal-green text-light-on-primary flex items-center justify-center shadow-sm" aria-hidden="true">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+              </span>
+
+              <div class="flex items-start justify-between gap-gutter-sm">
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">
+                    Start Visit
+                  </h3>
+                  <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">
+                    Akses Input Orderan Dibuka (Order Entry Unlocked)
+                  </p>
+                </div>
+                <div class="flex flex-col items-end gap-1 shrink-0">
+                  <span class="rounded-md bg-light-surface-container-low border border-light-outline-variant px-gutter-sm py-1 font-title text-title-md text-obsidian-charcoal tabular-nums" data-design-text-token="title-md">
+                    08:15:04
+                  </span>
+                  <span class="inline-flex items-center gap-1 rounded-full bg-signal-green-bg border border-signal-green/30 px-gutter-sm py-0.5 font-mono text-mono-xs text-signal-green-text" data-design-text-token="mono-xs">
+                    Order Unlocked
+                  </span>
+                </div>
+              </div>
+            </li>
+
+            <!-- STAGE 4: Back to Office (Current Active Step) -->
+            <li class="relative pl-9 pb-gutter-base">
+              <span class="absolute left-3 top-6 bottom-0 w-0.5 bg-light-outline-variant" aria-hidden="true"></span>
+              <!-- Warm Amber Active Pulse Node -->
+              <span id="stage4-node" class="absolute left-0 top-1 w-6 h-6 rounded-full bg-amber-sync-bg border-2 border-amber-sync flex items-center justify-center" aria-hidden="true">
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-sync animate-pulse"></span>
+              </span>
+
+              <div id="stage4-card" class="rounded-lg bg-light-surface border-2 border-obsidian-charcoal p-gutter-md flex flex-col gap-gutter-sm">
+                <div class="flex items-start justify-between gap-gutter-sm">
+                  <div class="flex flex-col gap-0.5 min-w-0">
+                    <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">
+                      Back to Office
+                    </h3>
+                    <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">
+                      Orderan Lapangan Selesai • Menuju Kantor untuk Absen Pulang
+                    </p>
+                  </div>
+                  <span id="stage4-clock" class="shrink-0 rounded-md bg-amber-sync-bg border border-amber-sync/40 px-gutter-sm py-1 font-title text-title-md text-amber-sync-text tabular-nums" data-design-text-token="title-md">
+                    16:10:25
+                  </span>
+                </div>
+
+                <button id="btn-confirm-bto" type="button" class="self-start inline-flex items-center gap-1.5 rounded-full bg-obsidian-charcoal text-light-on-primary px-gutter-md py-1.5 font-label text-label-sm hover:bg-light-primary-container active:scale-[0.99] transition-colors duration-state-change ease-state-change">
+                  <span id="btn-confirm-bto-label" data-design-text-token="label-sm">Konfirmasi Back to Office</span>
+                </button>
+              </div>
+            </li>
+
+            <!-- STAGE 5: Full Day (Next Step) -->
+            <li class="relative pl-9 pb-gutter-base">
+              <span class="absolute left-3 top-6 bottom-0 w-0.5 bg-light-outline-variant" aria-hidden="true"></span>
+              <span id="stage5-node" class="absolute left-0 top-0.5 w-6 h-6 rounded-full bg-light-surface-container border-2 border-light-outline flex items-center justify-center" aria-hidden="true">
+                <span class="w-2 h-2 rounded-full bg-light-outline"></span>
+              </span>
+
+              <div class="flex items-start justify-between gap-gutter-sm">
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">
+                    Full Day
+                  </h3>
+                  <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">
+                    Absensi Pulang &amp; Total Jam Kerja (24-Hour Format)
+                  </p>
+                </div>
+                <div class="flex flex-col items-end gap-0.5 shrink-0">
+                  <span id="stage5-clock" class="rounded-md bg-light-surface-container-low border border-light-outline-variant px-gutter-sm py-1 font-title text-title-md text-light-on-surface-variant tabular-nums" data-design-text-token="title-md">
+                    --:--:--
+                  </span>
+                  <span id="stage5-hint" class="font-mono text-mono-xs text-light-on-surface-variant tabular-nums" data-design-text-token="mono-xs">
+                    Target 16:35:40
+                  </span>
+                </div>
+              </div>
+            </li>
+
+            <!-- STAGE 6: End of Day (Final Step) -->
+            <li class="relative pl-9">
+              <span class="absolute left-0 top-0.5 w-6 h-6 rounded-full bg-light-surface-container border-2 border-light-outline flex items-center justify-center" aria-hidden="true">
+                <span class="w-2 h-2 rounded-full bg-light-outline"></span>
+              </span>
+
+              <div class="flex items-start justify-between gap-gutter-sm">
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">
+                    End of Day
+                  </h3>
+                  <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">
+                    Tutup Buku Harian &amp; Finalisasi Batch Sync (10/batch)
+                  </p>
+                </div>
+                <span id="stage6-badge" class="shrink-0 rounded-full bg-light-surface-container-low border border-light-outline-variant px-gutter-sm py-1 font-mono text-mono-xs text-light-on-surface-variant" data-design-text-token="mono-xs">
+                  Menunggu Full Day
+                </span>
+              </div>
+            </li>
+
+          </ol>
+        </article>
+      </section>
+
+    </main>
+
+    <!-- STICKY BOTTOM ACTION BAR (#FFFFFF, 24px top rounded corners, soft shadow) -->
+    <footer class="bg-light-surface-container rounded-t-xl border-t border-light-outline-variant px-gutter-base pt-gutter-md pb-gutter-base shadow-[0_-8px_24px_-4px_rgba(17,24,39,0.08)] flex flex-col gap-gutter-sm">
+      <!-- Telemetry Micro-Row -->
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <div class="inline-flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-signal-green shrink-0" aria-hidden="true"></span>
+          <span class="font-mono text-mono-xs text-signal-green-text" data-design-text-token="mono-xs">
+            WatermelonDB SQLite • 0 Pending Sync
+          </span>
+        </div>
+        <span id="live-wita-clock" class="font-mono text-mono-xs text-obsidian-charcoal tabular-nums" data-design-text-token="mono-xs">16:12:46 WITA</span>
+      </div>
+
+      <!-- Slide-to-Confirm Full Day Track -->
+      <div id="slider-full-day" role="slider" tabindex="0" aria-label="Geser untuk konfirmasi Full Day Absen Pulang" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" class="relative w-full h-14 rounded-full bg-obsidian-charcoal p-1.5 flex items-center overflow-hidden select-none touch-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change">
+        <!-- Electric Lime Progress Fill Behind Thumb -->
+        <div id="slider-fill" class="absolute inset-y-0 left-0 w-0 bg-electric-lime/25 rounded-full pointer-events-none" aria-hidden="true"></div>
+
+        <!-- Draggable Pure White Thumb -->
+        <div id="slider-thumb" class="relative z-10 w-11 h-11 rounded-full bg-light-surface-container text-obsidian-charcoal flex items-center justify-center shadow-[0_2px_8px_rgba(17,24,39,0.28)] cursor-grab active:cursor-grabbing shrink-0" aria-hidden="true">
+          <svg id="slider-thumb-chevrons" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m6 17 5-5-5-5"></path>
+            <path d="m13 17 5-5-5-5"></path>
+          </svg>
+          <svg id="slider-thumb-check" class="w-5 h-5 text-signal-green hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="20 6 9 17 4 12"></polyline>
+          </svg>
+        </div>
+
+        <!-- Centered Track Label -->
+        <span id="slider-label" class="relative z-10 flex-1 text-center pr-gutter-lg font-label text-label-lg text-light-on-primary tabular-nums pointer-events-none" data-design-text-token="label-lg">
+          Geser untuk Full Day • 16:12
+        </span>
+
+        <!-- Subtle Right-End Hint Chevrons -->
+        <span id="slider-end-hint" class="relative z-10 pr-gutter-sm text-light-outline pointer-events-none" aria-hidden="true">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m9 18 6-6-6-6"></path>
+          </svg>
+        </span>
+      </div>
+    </footer>
+
+  </div>
+
+  <script>
+    (function () {
+      var seconds = 16 * 3600 + 12 * 60 + 46;
+      var clockEl = document.getElementById('live-wita-clock');
+      var btoBtn = document.getElementById('btn-confirm-bto');
+      var btoLabel = document.getElementById('btn-confirm-bto-label');
+      var stage5Clock = document.getElementById('stage5-clock');
+      var stage6Badge = document.getElementById('stage6-badge');
+
+      var sliderTrack = document.getElementById('slider-full-day');
+      var sliderThumb = document.getElementById('slider-thumb');
+      var sliderFill = document.getElementById('slider-fill');
+      var sliderLabel = document.getElementById('slider-label');
+      var sliderEndHint = document.getElementById('slider-end-hint');
+      var thumbChevrons = document.getElementById('slider-thumb-chevrons');
+      var thumbCheck = document.getElementById('slider-thumb-check');
+
+      var isDragging = false;
+      var isConfirmed = false;
+      var startX = 0;
+      var currentOffset = 0;
+
+      function pad(n) {
+        return n < 10 ? '0' + n : String(n);
+      }
+
+      function formatHMS(totalSec) {
+        var h = Math.floor(totalSec / 3600) % 24;
+        var m = Math.floor((totalSec % 3600) / 60);
+        var s = totalSec % 60;
+        return pad(h) + ':' + pad(m) + ':' + pad(s);
+      }
+
+      function formatHM(totalSec) {
+        var h = Math.floor(totalSec / 3600) % 24;
+        var m = Math.floor((totalSec % 3600) / 60);
+        return pad(h) + ':' + pad(m);
+      }
+
+      function getMaxOffset() {
+        if (!sliderTrack || !sliderThumb) return 0;
+        return Math.max(0, sliderTrack.clientWidth - sliderThumb.offsetWidth - 12);
+      }
+
+      function setSliderPosition(px) {
+        var max = getMaxOffset();
+        var clamped = Math.max(0, Math.min(px, max));
+        currentOffset = clamped;
+        sliderThumb.style.transform = 'translateX(' + clamped + 'px)';
+        var pct = max > 0 ? Math.round((clamped / max) * 100) : 0;
+        sliderTrack.setAttribute('aria-valuenow', String(pct));
+        if (sliderFill) {
+          sliderFill.style.width = (clamped + sliderThumb.offsetWidth + 6) + 'px';
+        }
+        if (sliderLabel) {
+          sliderLabel.style.opacity = String(Math.max(0.25, 1 - (pct / 100) * 0.75));
+        }
+      }
+
+      function confirmFullDay() {
+        if (isConfirmed) return;
+        isConfirmed = true;
+        var max = getMaxOffset();
+        setSliderPosition(max);
+        sliderTrack.classList.remove('bg-obsidian-charcoal');
+        sliderTrack.classList.add('bg-signal-green');
+        if (sliderFill) sliderFill.classList.add('hidden');
+        if (sliderEndHint) sliderEndHint.classList.add('hidden');
+        if (thumbChevrons) thumbChevrons.classList.add('hidden');
+        if (thumbCheck) thumbCheck.classList.remove('hidden');
+        if (sliderLabel) {
+          sliderLabel.style.opacity = '1';
+          sliderLabel.classList.remove('pr-gutter-lg');
+          sliderLabel.textContent = 'Full Day Tercatat • ' + formatHMS(seconds);
+        }
+        if (stage5Clock) {
+          stage5Clock.textContent = formatHMS(seconds);
+          stage5Clock.classList.remove('text-light-on-surface-variant');
+          stage5Clock.classList.add('text-obsidian-charcoal');
+        }
+        if (stage6Badge) {
+          stage6Badge.textContent = 'Siap End of Day';
+        }
+      }
+
+      setInterval(function () {
+        seconds += 1;
+        if (clockEl) {
+          clockEl.textContent = formatHMS(seconds) + ' WITA';
+        }
+        if (sliderLabel && !isConfirmed && !isDragging) {
+          sliderLabel.textContent = 'Geser untuk Full Day • ' + formatHM(seconds);
+        }
+      }, 1000);
+
+      if (btoBtn) {
+        btoBtn.addEventListener('click', function () {
+          btoLabel.textContent = 'Back to Office Terkonfirmasi';
+          btoBtn.classList.remove('bg-obsidian-charcoal');
+          btoBtn.classList.add('bg-signal-green');
+        });
+      }
+
+      if (sliderTrack && sliderThumb) {
+        sliderThumb.addEventListener('pointerdown', function (e) {
+          if (isConfirmed) return;
+          isDragging = true;
+          startX = e.clientX - currentOffset;
+          sliderThumb.setPointerCapture(e.pointerId);
+        });
+
+        sliderThumb.addEventListener('pointermove', function (e) {
+          if (!isDragging || isConfirmed) return;
+          setSliderPosition(e.clientX - startX);
+        });
+
+        var endDrag = function () {
+          if (!isDragging || isConfirmed) return;
+          isDragging = false;
+          var max = getMaxOffset();
+          if (max > 0 && currentOffset >= max * 0.78) {
+            confirmFullDay();
+          } else {
+            setSliderPosition(0);
+          }
+        };
+
+        sliderThumb.addEventListener('pointerup', endDrag);
+        sliderThumb.addEventListener('pointercancel', endDrag);
+
+        sliderTrack.addEventListener('keydown', function (e) {
+          if (isConfirmed) return;
+          if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') {
+            e.preventDefault();
+            confirmFullDay();
+          }
+        });
+      }
+    })();
+  </script>
+
+
+
+</body></html>

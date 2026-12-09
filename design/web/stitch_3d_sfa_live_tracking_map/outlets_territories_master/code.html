@@ -1,0 +1,906 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Outlets &amp; Territories Master — SFA Return</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'obsidian-charcoal': '#111827',
+        'on-obsidian-charcoal': '#FFFFFF',
+        'pure-white': '#FFFFFF',
+        'electric-lime': '#84CC16',
+        'on-electric-lime': '#102000',
+        'electric-lime-soft': '#F9FFE8',
+        'crimson-red': '#DC2626',
+        'on-crimson-red': '#FFFFFF',
+        'crimson-red-soft': '#FFEDEA',
+        'gps-verified': '#16A34A',
+        'on-gps-verified': '#272727',
+        'gps-verified-soft': '#F6FFF1',
+        'map-ground': '#F1F5F9',
+        'cool-alabaster': '#F8FAFC',
+        'enterprise-blue': '#1E40AF',
+        'royal-cobalt': '#2563EB',
+        'warm-amber': '#D97706',
+        'warm-amber-soft': '#FEF3C7',
+        'on-warm-amber': '#461F09',
+        'map-block-light': '#E2E8F0',
+        'map-block-mid': '#CBD5E1',
+        'sidebar-muted': '#A4ABBF',
+        'sidebar-hover': '#1F2937',
+        'light-primary': '#111827',
+        'light-on-primary': '#FFFFFF',
+        'light-secondary': '#84CC16',
+        'light-on-secondary': '#102000',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#111827',
+        'light-surface-container-low': '#F1F5F9',
+        'light-surface-container': '#E2E8F0',
+        'light-surface-container-high': '#CBD5E1',
+        'light-on-surface-variant': '#3E4852',
+        'light-outline': '#CBD5E1',
+        'light-outline-variant': '#E2E8F0',
+        'light-error': '#DC2626',
+        'light-on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'dock': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '20px',
+        'gutter-2xl': '24px',
+        'sidebar-width': '250px',
+        'header-height': '60px',
+      },
+      fontFamily: {
+        'display': ['"Source Sans 3"', 'sans-serif'],
+        'headline': ['"Source Sans 3"', 'sans-serif'],
+        'title': ['"Source Sans 3"', 'sans-serif'],
+        'body': ['"Source Sans 3"', 'sans-serif'],
+        'label': ['"Source Sans 3"', 'sans-serif'],
+        'mono': ['"Source Sans 3"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.01em', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.01em', fontWeight: '700' }],
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.01em', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.01em', fontWeight: '700' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    html, body { font-family: 'Source Sans 3', sans-serif; }
+    .font-mono { font-variant-numeric: tabular-nums; }
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    .lime-glow {
+      box-shadow: 0 0 10px rgba(132, 204, 22, 0.85);
+    }
+    .pin-halo {
+      box-shadow: 0 0 0 8px rgba(132, 204, 22, 0.22), 0 0 18px rgba(132, 204, 22, 0.55);
+    }
+  
+    #app-sidebar {
+      width: 250px;
+      transition: width 200ms ease-out, padding 200ms ease-out;
+    }
+    #app-sidebar[data-collapsed="true"] {
+      width: 72px;
+      padding-left: 10px;
+      padding-right: 10px;
+    }
+    #app-sidebar[data-collapsed="true"] .sidebar-brand-full,
+    #app-sidebar[data-collapsed="true"] .sidebar-nav-label,
+    #app-sidebar[data-collapsed="true"] .sidebar-badge-dot,
+    #app-sidebar[data-collapsed="true"] .sidebar-footer-full {
+      display: none;
+    }
+    #app-sidebar[data-collapsed="true"] .sidebar-brand-mini,
+    #app-sidebar[data-collapsed="true"] .sidebar-footer-mini {
+      display: flex;
+    }
+    #app-sidebar[data-collapsed="true"] .sidebar-section-label {
+      height: 1px;
+      background-color: #1F2937;
+      margin: 6px 8px;
+      padding: 0;
+      color: transparent;
+      overflow: hidden;
+    }
+    #app-sidebar[data-collapsed="true"] nav a {
+      position: relative;
+      width: 44px;
+      height: 44px;
+      margin-left: auto;
+      margin-right: auto;
+      padding: 0;
+      justify-content: center;
+      border-radius: 10px;
+    }
+    #app-sidebar[data-collapsed="true"] nav a[aria-current="page"] {
+      background-color: #1E293B;
+    }
+    #app-sidebar[data-collapsed="true"] nav a[aria-current="page"]::before {
+      content: '';
+      position: absolute;
+      left: -10px;
+      top: 8px;
+      bottom: 8px;
+      width: 3px;
+      border-radius: 0 3px 3px 0;
+      background-color: #84CC16;
+    }
+    #app-sidebar[data-collapsed="true"] nav a:hover::after {
+      content: attr(data-tooltip);
+      position: absolute;
+      left: 54px;
+      top: 50%;
+      transform: translateY(-50%);
+      background-color: #111827;
+      color: #FFFFFF;
+      border: 1px solid #1F2937;
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-family: 'Source Sans 3', sans-serif;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+      pointer-events: none;
+      z-index: 60;
+    }
+  </style>
+</head>
+<body class="bg-cool-alabaster text-light-on-surface font-body antialiased">
+  <div class="min-h-[1024px] w-full flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Left Sidebar (250px fixed, Obsidian Charcoal #111827) -->
+    <aside id="app-sidebar" data-collapsed="false" class="relative shrink-0 min-h-[1024px] bg-obsidian-charcoal text-on-obsidian-charcoal flex flex-col justify-between py-4 px-3 select-none" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <button id="sidebar-toggle-btn" type="button" aria-label="Toggle sidebar" aria-expanded="true" class="absolute -right-3 top-5 z-30 w-6 h-6 rounded-DEFAULT bg-sidebar-hover border border-sidebar-hover text-sidebar-muted hover:text-on-obsidian-charcoal flex items-center justify-center shadow-md transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined sidebar-toggle-icon" style="font-size: 16px;" aria-hidden="true">chevron_left</span>
+      </button>
+      <div class="flex flex-col gap-4">
+        <!-- Mini Brand Monogram (Collapsed 72px) -->
+        <div class="sidebar-brand-mini hidden items-center justify-center pt-1 pb-2">
+          <div class="w-10 h-10 rounded-DEFAULT bg-electric-lime text-on-electric-lime flex items-center justify-center font-headline font-bold text-headline-md tracking-tight shrink-0">SR</div>
+        </div>
+        <!-- Brand Header -->
+        <div class="sidebar-brand-full flex items-center gap-3 px-2 pt-1 pb-2">
+          <div class="w-9 h-9 rounded-DEFAULT bg-electric-lime text-on-electric-lime flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined" style="font-size: 20px; font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">deployed_code</span>
+          </div>
+          <div class="flex flex-col items-start gap-1">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-on-obsidian-charcoal leading-none whitespace-nowrap">SFA Return</span>
+            <!-- COMPONENT: badge-role -->
+            <span data-component-id="badge-role" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center px-2 py-0.5 rounded-sm bg-sidebar-hover text-electric-lime font-label text-label-sm whitespace-nowrap">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Super Admin</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Navigation Groups (15 items total) -->
+        <nav aria-label="Primary Sidebar Navigation" class="flex flex-col gap-3.5">
+          <!-- Group 1: Overview (1 item) -->
+          <div class="flex flex-col gap-0.5">
+            <span data-design-text-token="label-sm" class="sidebar-section-label px-2.5 pb-1 font-label text-label-sm uppercase tracking-wider text-sidebar-muted">Overview</span>
+            <a href="../dashboard-overview/DashboardOverview.html" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Dashboard">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">space_dashboard</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Dashboard</span>
+            </a>
+          </div>
+
+          <!-- Group 2: Field Operations (4 items) -->
+          <div class="flex flex-col gap-0.5">
+            <span data-design-text-token="label-sm" class="sidebar-section-label px-2.5 pb-1 font-label text-label-sm uppercase tracking-wider text-sidebar-muted">Field Operations</span>
+            <a href="../3d-live-tracking/3DLiveTrackingMap.html" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Live Tracking Map">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">location_searching</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Live Tracking Map</span>
+            </a>
+            <a href="../orders-management/OrdersManagement.html" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Orders">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">receipt_long</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Orders</span>
+            </a>
+            <a href="../visits-photo-audit/VisitsPhotoAudit.html" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Visits">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">where_to_vote</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Visits</span>
+            </a>
+            <a href="../call-plan-sku-pricing/CallPlanSkuPricing.html" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Call Plan">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">event_note</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Call Plan</span>
+            </a>
+          </div>
+
+          <!-- Group 3: Master Data (5 items) -->
+          <div class="flex flex-col gap-0.5">
+            <span data-design-text-token="label-sm" class="sidebar-section-label px-2.5 pb-1 font-label text-label-sm uppercase tracking-wider text-sidebar-muted">Master Data</span>
+            <a href="#outlets" aria-current="page" class="flex items-center justify-between px-2.5 py-1.5 rounded-DEFAULT bg-sidebar-hover text-on-obsidian-charcoal" data-tooltip="Outlets">
+              <span class="flex items-center gap-2.5">
+                <span class="material-symbols-outlined text-electric-lime" style="font-size: 18px; font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">storefront</span>
+                <span data-design-text-token="label-lg" class="sidebar-nav-label font-label text-label-lg">Outlets</span>
+              </span>
+              <!-- COMPONENT: badge-dot -->
+              <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="Outlets active" class="sidebar-badge-dot w-2 h-2 rounded-full bg-electric-lime lime-glow shrink-0"></span>
+            </a>
+            <a href="#sales" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Sales">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">badge</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Sales</span>
+            </a>
+            <a href="../call-plan-sku-pricing/CallPlanSkuPricing.html" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Products">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">inventory_2</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Products</span>
+            </a>
+            <a href="#principals" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Principals">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">factory</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Principals</span>
+            </a>
+            <a href="#territories" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Territories">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">map</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Territories</span>
+            </a>
+          </div>
+
+          <!-- Group 4: Analytics (3 items) -->
+          <div class="flex flex-col gap-0.5">
+            <span data-design-text-token="label-sm" class="sidebar-section-label px-2.5 pb-1 font-label text-label-sm uppercase tracking-wider text-sidebar-muted">Analytics</span>
+            <a href="#sales-reports" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Sales Reports">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">bar_chart</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Sales Reports</span>
+            </a>
+            <a href="#territory-reports" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Territory Reports">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">analytics</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Territory Reports</span>
+            </a>
+            <a href="#export-center" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Export Center">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">ios_share</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Export Center</span>
+            </a>
+          </div>
+
+          <!-- Group 5: Administration (2 items) -->
+          <div class="flex flex-col gap-0.5">
+            <span data-design-text-token="label-sm" class="sidebar-section-label px-2.5 pb-1 font-label text-label-sm uppercase tracking-wider text-sidebar-muted">Administration</span>
+            <a href="../users-rbac/UsersRbacPermissions.html" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Users &amp; RBAC">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">admin_panel_settings</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Users &amp; RBAC</span>
+            </a>
+            <a href="#audit-logs" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-DEFAULT text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change" data-tooltip="Audit Logs">
+              <span class="material-symbols-outlined" style="font-size: 18px;" aria-hidden="true">policy</span>
+              <span data-design-text-token="body-sm" class="sidebar-nav-label font-body text-body-sm">Audit Logs</span>
+            </a>
+          </div>
+        </nav>
+      </div>
+
+      <!-- Subtle bottom system status -->
+      <div class="sidebar-footer-mini hidden items-center justify-center pt-3 border-t border-sidebar-hover">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-electric-lime">LIVE</span>
+      </div>
+      <div class="sidebar-footer-full px-2.5 pt-3 border-t border-sidebar-hover flex items-center justify-between">
+        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-sidebar-muted">v4.12 • KSL-BJM</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-electric-lime">LIVE</span>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="flex-1 flex flex-col min-w-0">
+
+      <!-- Top Header (60px, #FFFFFF, 1px #E2E8F0 bottom border) -->
+      <header class="h-header-height shrink-0 bg-pure-white border-b border-light-outline-variant px-6 flex items-center justify-between gap-4 z-20">
+        <div class="flex items-center gap-3">
+          <!-- Territory Dropdown -->
+          <!-- COMPONENT: button-with-icon -->
+          <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-DEFAULT bg-pure-white text-obsidian-charcoal border border-light-outline-variant hover:bg-map-ground transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-light-on-surface-variant" style="font-size: 17px;" aria-hidden="true">location_on</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg whitespace-nowrap">All Territories • Banjarmasin</span>
+            <span class="material-symbols-outlined text-light-on-surface-variant" style="font-size: 17px;" aria-hidden="true">expand_more</span>
+          </button>
+
+          <!-- Live Sync Indicator -->
+          <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-map-ground border border-light-outline-variant">
+            <span class="w-2 h-2 rounded-full bg-electric-lime lime-glow shrink-0" aria-hidden="true"></span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface whitespace-nowrap">All Batches Synced</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-4">
+          <!-- Global Search -->
+          <!-- COMPONENT: searchbar-standard -->
+          <form data-component-id="searchbar-standard" data-component-type="searchbar" data-component-variant="standard" role="search" class="relative flex items-center w-72" onsubmit="return false;">
+            <span class="material-symbols-outlined text-light-on-surface-variant absolute left-3 pointer-events-none" style="font-size: 18px;" aria-hidden="true">search</span>
+            <input id="global-search" type="search" aria-label="Search outlets, reps, or orders" placeholder="Search outlets, reps, orders..." class="w-full pl-9 pr-3 py-1.5 rounded-DEFAULT bg-map-ground border border-light-outline-variant text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:bg-pure-white focus:border-obsidian-charcoal focus:ring-0 transition-colors duration-state-change ease-state-change">
+          </form>
+
+          <!-- Admin Avatar -->
+          <div class="flex items-center gap-2.5 pl-2 border-l border-light-outline-variant">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrA2l1jbjU73l_W1iEk_QIYCi0wFcMtMvv403agxdkBegAy28eHXNoaD5A_ZzTsotYqOIzPkzOkYvHpykYDXLNMiNPVucaxTOgnJwp4Mi_ciSsfTla8ypk8F1kRzB-Fb1__Iu3Z5NUm1k80Abaze0_ZtAQLTCKQs3d0UZ19iPXUPmMLmj70pl6oTENbl7V9jM65GcvyVzlp1ExMVbeW8hE95dzMdhOz6qpr1gTgiDCOOU3ELyE4" alt="Rizky Pratama, Super Admin" class="w-8 h-8 rounded-full object-cover border border-light-outline-variant">
+            <div class="flex flex-col">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface leading-tight whitespace-nowrap">Rizky Pratama</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant leading-tight whitespace-nowrap">Ops Lead</span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Main Workspace on Cool Alabaster (#F8FAFC) -->
+      <main class="flex-1 p-6 flex flex-col gap-5">
+
+        <!-- Top Header & Action Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div class="flex flex-col gap-0.5">
+            <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface">Outlets &amp; Territories Master</h1>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Master retail outlet database, locked Dual-GPS coordinates, and zone boundaries</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3">
+            <!-- Segmented Pill Switcher -->
+            <div role="tablist" aria-label="Outlets and Territories Switcher" class="inline-flex items-center p-1 rounded-full bg-pure-white border border-light-outline-variant gap-1">
+              <button type="button" role="tab" aria-selected="true" data-master-tab="outlets" class="master-tab-btn px-4 py-1.5 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal font-label text-label-md transition-colors duration-state-change ease-state-change whitespace-nowrap">
+                <span data-design-text-token="label-md">Outlets Database (1,240)</span>
+              </button>
+              <button type="button" role="tab" aria-selected="false" data-master-tab="territories" class="master-tab-btn px-4 py-1.5 rounded-full bg-pure-white text-light-on-surface border border-light-outline-variant hover:bg-map-ground font-label text-label-md transition-colors duration-state-change ease-state-change whitespace-nowrap">
+                <span data-design-text-token="label-md">Territories &amp; Zones (12)</span>
+              </button>
+            </div>
+
+            <!-- Right-aligned Obsidian Charcoal Pill CTA Button with circular white chevron -->
+            <!-- COMPONENT: button-primary -->
+            <button id="btn-register-outlet" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center gap-2.5 pl-4 pr-2.5 py-2 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal font-label text-label-lg hover:bg-sidebar-hover transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0">
+              <span data-design-text-token="label-lg" class="whitespace-nowrap">+ Register New Outlet</span>
+              <span class="w-5 h-5 rounded-full bg-pure-white text-obsidian-charcoal inline-flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined" style="font-size: 15px;" aria-hidden="true">chevron_right</span>
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tab Panel 1: Outlets Database (60% Left Table + 40% Right 3D GPS Pin & Territory Inspector) -->
+        <section id="panel-outlets" role="tabpanel" aria-label="Outlets Database Workspace" class="grid grid-cols-1 lg:grid-cols-[63fr_37fr] gap-5 items-start">
+
+          <!-- Left Card (60% width, #FFFFFF, 16px radius, 1px #E2E8F0 border) -->
+          <div class="bg-pure-white rounded-lg border border-light-outline-variant flex flex-col overflow-hidden min-w-0">
+            <!-- Card Search & Filter Header -->
+            <div class="p-4 border-b border-light-outline-variant flex flex-wrap items-center justify-between gap-3">
+              <div class="relative flex items-center flex-1 min-w-48">
+                <span class="material-symbols-outlined text-light-on-surface-variant absolute left-3 pointer-events-none" style="font-size: 17px;" aria-hidden="true">search</span>
+                <input id="outlet-table-search" type="search" aria-label="Filter outlets by ID, store name, or territory" placeholder="Filter by Outlet ID, store name, or owner..." class="w-full pl-9 pr-3 py-1.5 rounded-DEFAULT bg-map-ground border border-light-outline-variant text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:bg-pure-white focus:border-obsidian-charcoal focus:ring-0">
+              </div>
+              <div class="flex items-center gap-2">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums whitespace-nowrap">Showing 5 of 1,240</span>
+              </div>
+            </div>
+
+            <!-- Outlets CRUD Table -->
+            <div class="w-full overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-map-ground border-b border-light-outline-variant">
+                    <th class="px-2 py-2.5 font-label text-label-sm text-light-on-surface-variant whitespace-nowrap"><span data-design-text-token="label-sm">Outlet ID</span></th>
+                    <th class="px-2 py-2.5 font-label text-label-sm text-light-on-surface-variant whitespace-nowrap"><span data-design-text-token="label-sm">Name Outlet</span></th>
+                    <th class="px-2 py-2.5 font-label text-label-sm text-light-on-surface-variant whitespace-nowrap"><span data-design-text-token="label-sm">Territory</span></th>
+                    <th class="px-2 py-2.5 font-label text-label-sm text-light-on-surface-variant whitespace-nowrap"><span data-design-text-token="label-sm">Master GPS</span></th>
+                    <th class="px-2 py-2.5 font-label text-label-sm text-light-on-surface-variant text-right whitespace-nowrap"><span data-design-text-token="label-sm">Credit Limit</span></th>
+                    <th class="px-2 py-2.5 font-label text-label-sm text-light-on-surface-variant text-right whitespace-nowrap"><span data-design-text-token="label-sm">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody id="outlets-tbody" class="divide-y divide-light-outline-variant">
+
+                  <!-- Row 1 (Selected Default) -->
+                  <tr data-outlet-id="10042" class="outlet-row bg-map-ground cursor-pointer transition-colors duration-state-change ease-state-change">
+                    <td class="px-2 py-3 align-middle">
+                      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface tabular-nums whitespace-nowrap">10042</span>
+                    </td>
+                    <td class="px-2 py-3 align-middle">
+                      <div class="flex flex-col">
+                        <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface whitespace-nowrap">Toko Sumber Rejeki</span>
+                        <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant whitespace-nowrap">H. Ahmad</span>
+                      </div>
+                    </td>
+                    <td class="px-2 py-3 align-middle">
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-pure-white text-light-on-surface border border-light-outline-variant font-label text-label-sm whitespace-nowrap">
+                        <span data-design-text-token="label-sm">Banjarmasin Utara</span>
+                      </span>
+                    </td>
+                    <td class="px-2 py-3 align-middle">
+                      <div class="flex flex-col gap-0.5">
+                        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface tabular-nums whitespace-nowrap">-3.3194, 114.5908</span>
+                        <span class="inline-flex items-center gap-1.5">
+                          <span class="w-2 h-2 rounded-full bg-gps-verified shrink-0" aria-hidden="true"></span>
+                          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-gps-verified whitespace-nowrap">Locked</span>
+                        </span>
+                      </div>
+                    </td>
+                    <td class="px-2 py-3 align-middle text-right">
+                      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface tabular-nums whitespace-nowrap">Rp 20.000.000</span>
+                    </td>
+                    <td class="px-2 py-3 align-middle text-right">
+                      <div class="inline-flex items-center justify-end gap-1.5">
+                        <button type="button" aria-label="Edit Toko Sumber Rejeki" class="w-7 h-7 rounded-full border border-light-outline-variant bg-pure-white text-light-on-surface hover:bg-light-surface-container inline-flex items-center justify-center">
+                          <span class="material-symbols-outlined" style="font-size: 15px;" aria-hidden="true">edit</span>
+                        </button>
+                        <button type="button" aria-label="Inspect Toko Sumber Rejeki" class="w-7 h-7 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal inline-flex items-center justify-center">
+                          <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">chevron_right</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+
+                  <!-- Row 2 -->
+                  <tr data-outlet-id="10043" class="outlet-row bg-pure-white hover:bg-map-ground cursor-pointer transition-colors duration-state-change ease-state-change">
+                    <td class="px-2 py-3 align-middle">
+                      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface tabular-nums whitespace-nowrap">10043</span>
+                    </td>
+                    <td class="px-2 py-3 align-middle">
+                      <div class="flex flex-col">
+                        <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface whitespace-nowrap">Toko Makmur Jaya</span>
+                        <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant whitespace-nowrap">Ibu Siti Rahmawati</span>
+                      </div>
+                    </td>
+                    <td class="px-2 py-3 align-middle">
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-map-ground text-light-on-surface border border-light-outline-variant font-label text-label-sm whitespace-nowrap">
+                        <span data-design-text-token="label-sm">Banjarmasin Selatan</span>
+                      </span>
+                    </td>
+                    <td class="px-2 py-3 align-middle">
+                      <div class="flex flex-col gap-0.5">
+                        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface tabular-nums whitespace-nowrap">-3.3321, 114.5844</span>
+                        <span class="inline-flex items-center gap-1.5">
+                          <span class="w-2 h-2 rounded-full bg-gps-verified shrink-0" aria-hidden="true"></span>
+                          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-gps-verified whitespace-nowrap">Locked</span>
+                        </span>
+                      </div>
+                    </td>
+                    <td class="px-2 py-3 align-middle text-right">
+                      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface tabular-nums whitespace-nowrap">Rp 15.000.000</span>
+                    </td>
+                    <td class="px-2 py-3 align-middle text-right">
+                      <div class="inline-flex items-center justify-end gap-1.5">
+                        <button type="button" aria-label="Edit Toko Makmur Jaya" class="w-7 h-7 rounded-full border border-light-outline-variant bg-pure-white text-light-on-surface hover:bg-light-surface-container inline-flex items-center justify-center">
+                          <span class="material-symbols-outlined" style="font-size: 15px;" aria-hidden="true">edit</span>
+                        </button>
+                        <button type="button" aria-label="Inspect Toko Makmur Jaya" class="w-7 h-7 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal inline-flex items-center justify-center">
+                          <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">chevron_right</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+
+                  <!-- Row 3 -->
+                  <tr data-outlet-id="10044" class="outlet-row bg-pure-white hover:bg-map-ground cursor-pointer transition-colors duration-state-change ease-state-change">
+                    <td class="px-2 py-3 align-middle">
+                      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface tabular-nums whitespace-nowrap">10044</span>
+                    </td>
+                    <td class="px-2 py-3 align-middle">
+                      <div class="flex flex-col">
+                        <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface whitespace-nowrap">Kios Harapan</span>
+                        <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant whitespace-nowrap">Bpk. Hendra</span>
+                      </div>
+                    </td>
+                    <td class="px-2 py-3 align-middle">
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-map-ground text-light-on-surface border border-light-outline-variant font-label text-label-sm whitespace-nowrap">
+                        <span data-design-text-token="label-sm">Banjarbaru</span>
+                      </span>
+                    </td>
+                    <td class="px-2 py-3 align-middle">
+                      <div class="flex flex-col gap-0.5">
+                        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface tabular-nums whitespace-nowrap">-3.4420, 114.8325</span>
+                        <span class="inline-flex items-center gap-1.5">
+                          <span class="w-2 h-2 rounded-full bg-gps-verified shrink-0" aria-hidden="true"></span>
+                          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-gps-verified whitespace-nowrap">Locked</span>
+                        </span>
+                      </div>
+                    </td>
+                    <td class="px-2 py-3 align-middle text-right">
+                      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface tabular-nums whitespace-nowrap">Rp 10.000.000</span>
+                    </td>
+                    <td class="px-2 py-3 align-middle text-right">
+                      <div class="inline-flex items-center justify-end gap-1.5">
+                        <button type="button" aria-label="Edit Kios Harapan" class="w-7 h-7 rounded-full border border-light-outline-variant bg-pure-white text-light-on-surface hover:bg-light-surface-container inline-flex items-center justify-center">
+                          <span class="material-symbols-outlined" style="font-size: 15px;" aria-hidden="true">edit</span>
+                        </button>
+                        <button type="button" aria-label="Inspect Kios Harapan" class="w-7 h-7 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal inline-flex items-center justify-center">
+                          <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">chevron_right</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+
+                  <!-- Row 4 -->
+                  <tr data-outlet-id="10045" class="outlet-row bg-pure-white hover:bg-map-ground cursor-pointer transition-colors duration-state-change ease-state-change">
+                    <td class="px-2 py-3 align-middle">
+                      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface tabular-nums whitespace-nowrap">10045</span>
+                    </td>
+                    <td class="px-2 py-3 align-middle">
+                      <div class="flex flex-col">
+                        <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface whitespace-nowrap">Warung Berkah Mandiri</span>
+                        <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant whitespace-nowrap">Ibu Rina Kusuma</span>
+                      </div>
+                    </td>
+                    <td class="px-2 py-3 align-middle">
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-map-ground text-light-on-surface border border-light-outline-variant font-label text-label-sm whitespace-nowrap">
+                        <span data-design-text-token="label-sm">Banjarmasin Utara</span>
+                      </span>
+                    </td>
+                    <td class="px-2 py-3 align-middle">
+                      <div class="flex flex-col gap-0.5">
+                        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface tabular-nums whitespace-nowrap">-3.3145, 114.5960</span>
+                        <span class="inline-flex items-center gap-1.5">
+                          <span class="w-2 h-2 rounded-full bg-gps-verified shrink-0" aria-hidden="true"></span>
+                          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-gps-verified whitespace-nowrap">Locked</span>
+                        </span>
+                      </div>
+                    </td>
+                    <td class="px-2 py-3 align-middle text-right">
+                      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface tabular-nums whitespace-nowrap">Rp 25.000.000</span>
+                    </td>
+                    <td class="px-2 py-3 align-middle text-right">
+                      <div class="inline-flex items-center justify-end gap-1.5">
+                        <button type="button" aria-label="Edit Warung Berkah Mandiri" class="w-7 h-7 rounded-full border border-light-outline-variant bg-pure-white text-light-on-surface hover:bg-light-surface-container inline-flex items-center justify-center">
+                          <span class="material-symbols-outlined" style="font-size: 15px;" aria-hidden="true">edit</span>
+                        </button>
+                        <button type="button" aria-label="Inspect Warung Berkah Mandiri" class="w-7 h-7 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal inline-flex items-center justify-center">
+                          <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">chevron_right</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+
+                  <!-- Row 5 -->
+                  <tr data-outlet-id="10046" class="outlet-row bg-pure-white hover:bg-map-ground cursor-pointer transition-colors duration-state-change ease-state-change">
+                    <td class="px-2 py-3 align-middle">
+                      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface tabular-nums whitespace-nowrap">10046</span>
+                    </td>
+                    <td class="px-2 py-3 align-middle">
+                      <div class="flex flex-col">
+                        <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface whitespace-nowrap">Toko Maju Bersama</span>
+                        <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant whitespace-nowrap">Bpk. Agus Salim</span>
+                      </div>
+                    </td>
+                    <td class="px-2 py-3 align-middle">
+                      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-map-ground text-light-on-surface border border-light-outline-variant font-label text-label-sm whitespace-nowrap">
+                        <span data-design-text-token="label-sm">Banjarmasin Timur</span>
+                      </span>
+                    </td>
+                    <td class="px-2 py-3 align-middle">
+                      <div class="flex flex-col gap-0.5">
+                        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface tabular-nums whitespace-nowrap">-3.3267, 114.6091</span>
+                        <span class="inline-flex items-center gap-1.5">
+                          <span class="w-2 h-2 rounded-full bg-gps-verified shrink-0" aria-hidden="true"></span>
+                          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-gps-verified whitespace-nowrap">Locked</span>
+                        </span>
+                      </div>
+                    </td>
+                    <td class="px-2 py-3 align-middle text-right">
+                      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface tabular-nums whitespace-nowrap">Rp 12.500.000</span>
+                    </td>
+                    <td class="px-2 py-3 align-middle text-right">
+                      <div class="inline-flex items-center justify-end gap-1.5">
+                        <button type="button" aria-label="Edit Toko Maju Bersama" class="w-7 h-7 rounded-full border border-light-outline-variant bg-pure-white text-light-on-surface hover:bg-light-surface-container inline-flex items-center justify-center">
+                          <span class="material-symbols-outlined" style="font-size: 15px;" aria-hidden="true">edit</span>
+                        </button>
+                        <button type="button" aria-label="Inspect Toko Maju Bersama" class="w-7 h-7 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal inline-flex items-center justify-center">
+                          <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">chevron_right</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Right Card (40% width, 24px rounded corners, #FFFFFF, overflow hidden) -->
+          <div class="bg-pure-white rounded-xl border border-light-outline-variant overflow-hidden flex flex-col">
+
+            <!-- Top Half: Interactive Flat Top-Down 2D Architectural Vector Map -->
+            <div class="relative w-full h-64 bg-map-ground border-b border-light-outline-variant overflow-hidden">
+              <!-- Flat Top-Down 2D Architectural Map SVG (#F1F5F9 ground, #FFFFFF roads with #CBD5E1 outlines, #E2E8F0 flat building footprints, highlighted territory polygon) -->
+              <svg viewBox="0 0 480 260" class="w-full h-full object-cover" aria-label="Flat top-down 2D architectural map with Master GPS Pin">
+                <!-- Ground Plane (#F1F5F9) -->
+                <rect width="480" height="260" fill="#F1F5F9"></rect>
+
+                <!-- Road Network Street Outlines (#CBD5E1) -->
+                <g stroke="#CBD5E1" stroke-width="14.5" stroke-linecap="square">
+                  <line x1="-20" y1="68" x2="500" y2="68"></line>
+                  <line x1="-20" y1="142" x2="500" y2="142"></line>
+                  <line x1="-20" y1="214" x2="500" y2="214"></line>
+                  <line x1="92" y1="-20" x2="92" y2="280"></line>
+                  <line x1="212" y1="-20" x2="212" y2="280"></line>
+                  <line x1="336" y1="-20" x2="336" y2="280"></line>
+                  <line x1="432" y1="-20" x2="432" y2="280"></line>
+                </g>
+
+                <!-- Pure White Road Network (#FFFFFF) -->
+                <g stroke="#FFFFFF" stroke-width="12" stroke-linecap="square">
+                  <line x1="-20" y1="68" x2="500" y2="68"></line>
+                  <line x1="-20" y1="142" x2="500" y2="142"></line>
+                  <line x1="-20" y1="214" x2="500" y2="214"></line>
+                  <line x1="92" y1="-20" x2="92" y2="280"></line>
+                  <line x1="212" y1="-20" x2="212" y2="280"></line>
+                  <line x1="336" y1="-20" x2="336" y2="280"></line>
+                  <line x1="432" y1="-20" x2="432" y2="280"></line>
+                </g>
+
+                <!-- Highlighted Territory Boundary Polygon -->
+                <polygon points="104,42 324,32 396,138 318,224 112,202" fill="#84CC16" fill-opacity="0.10" stroke="#111827" stroke-width="1.75" stroke-dasharray="6 4"></polygon>
+
+                <!-- Flat 2D Architectural Building Footprints (#E2E8F0 with #CBD5E1 stroke) -->
+                <g fill="#E2E8F0" stroke="#CBD5E1" stroke-width="1">
+                  <rect x="20" y="16" width="54" height="36" rx="2"></rect>
+                  <rect x="110" y="18" width="44" height="34" rx="2"></rect>
+                  <rect x="162" y="24" width="34" height="28" rx="2"></rect>
+                  <rect x="230" y="16" width="88" height="36" rx="2"></rect>
+                  <rect x="354" y="18" width="60" height="34" rx="2"></rect>
+
+                  <rect x="18" y="84" width="56" height="42" rx="2"></rect>
+                  <rect x="110" y="84" width="84" height="42" rx="2"></rect>
+                  <!-- Target Block -->
+                  <rect x="230" y="84" width="88" height="42" rx="2"></rect>
+                  <rect x="354" y="84" width="60" height="42" rx="2"></rect>
+
+                  <rect x="22" y="158" width="52" height="40" rx="2"></rect>
+                  <rect x="110" y="158" width="42" height="40" rx="2"></rect>
+                  <rect x="160" y="158" width="36" height="40" rx="2"></rect>
+                  <rect x="230" y="158" width="88" height="40" rx="2"></rect>
+                  <rect x="354" y="158" width="60" height="40" rx="2"></rect>
+                </g>
+
+                <!-- Flat Concentric Electric Lime Halo Rings (0° Orthographic) -->
+                <circle cx="274" cy="105" r="28" fill="#84CC16" fill-opacity="0.18" stroke="#84CC16" stroke-width="1.5"></circle>
+                <circle cx="274" cy="105" r="14" fill="#84CC16" fill-opacity="0.32"></circle>
+
+                <!-- Flat 2D Teardrop Pin (#84CC16 Electric Lime with #111827 center dot) -->
+                <path d="M274 64 C262 64 253 73 253 84 C253 96 274 105 274 105 C274 105 295 96 295 84 C295 73 286 64 274 64 Z" fill="#84CC16" stroke="#111827" stroke-width="2"></path>
+                <circle cx="274" cy="83" r="6" fill="#111827"></circle>
+              </svg>
+
+              <!-- Floating Map Zone Pill -->
+              <div class="absolute top-3 left-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-pure-white border border-light-outline-variant">
+                <span class="w-2 h-2 rounded-full bg-electric-lime lime-glow shrink-0" aria-hidden="true"></span>
+                <span id="map-territory-label" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface whitespace-nowrap">Zone: Banjarmasin Utara</span>
+              </div>
+
+              <!-- Floating 2D Map Controls -->
+              <div class="absolute bottom-3 right-3 inline-flex items-center gap-1 p-1 rounded-dock bg-pure-white border border-light-outline-variant">
+                <button type="button" aria-label="Zoom in map" class="w-7 h-7 rounded-sm hover:bg-map-ground text-light-on-surface inline-flex items-center justify-center">
+                  <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">add</span>
+                </button>
+                <button type="button" aria-label="Recenter pin" class="w-7 h-7 rounded-sm hover:bg-map-ground text-light-on-surface inline-flex items-center justify-center">
+                  <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">my_location</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Bottom Half: Editable Outlet GPS Fields, Storefront Photo (800x600), and Update Master Pin CTA -->
+            <div class="p-5 flex flex-col gap-4">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex flex-col">
+                  <h2 id="inspector-outlet-name" data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Toko Sumber Rejeki</h2>
+                  <p id="inspector-outlet-meta" data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-balance">ID 10042 • H. Ahmad • Banjarmasin Utara</p>
+                </div>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gps-verified-soft text-on-gps-verified border border-light-outline-variant shrink-0">
+                  <span class="w-2 h-2 rounded-full bg-gps-verified shrink-0" aria-hidden="true"></span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm whitespace-nowrap">GPS Locked</span>
+                </span>
+              </div>
+
+              <!-- Editable GPS Coordinates & Geofence -->
+              <div class="grid grid-cols-3 gap-2.5">
+                <label class="flex flex-col gap-1">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Latitude</span>
+                  <input id="input-lat" type="text" value="-3.3194" class="w-full px-2.5 py-1.5 rounded-DEFAULT bg-map-ground border border-light-outline-variant font-mono text-mono-sm text-light-on-surface tabular-nums focus:bg-pure-white focus:border-obsidian-charcoal focus:ring-0">
+                </label>
+                <label class="flex flex-col gap-1">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Longitude</span>
+                  <input id="input-lng" type="text" value="114.5908" class="w-full px-2.5 py-1.5 rounded-DEFAULT bg-map-ground border border-light-outline-variant font-mono text-mono-sm text-light-on-surface tabular-nums focus:bg-pure-white focus:border-obsidian-charcoal focus:ring-0">
+                </label>
+                <label class="flex flex-col gap-1">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Radius (m)</span>
+                  <input id="input-radius" type="text" value="25m" class="w-full px-2.5 py-1.5 rounded-DEFAULT bg-map-ground border border-light-outline-variant font-mono text-mono-sm text-light-on-surface tabular-nums focus:bg-pure-white focus:border-obsidian-charcoal focus:ring-0">
+                </label>
+              </div>
+
+              <!-- Storefront Reference Photo (800x600 4:3 aspect) -->
+              <div class="flex flex-col gap-1.5">
+                <div class="flex items-center justify-between">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Storefront Reference Photo</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">800 × 600</span>
+                </div>
+                <div class="relative w-full aspect-[4/3] rounded-md overflow-hidden border border-light-outline-variant bg-map-ground">
+                  <img id="inspector-storefront-img" src="https://lh3.googleusercontent.com/aida/ALJJyrC2sS95lLOrwWaSJT0q-vushGKEtYV3QIbN9lrABcsRLx_xZK5GVjp-P0tKLUNSaqYdavjAVqsTPz30kLs8VyQkt8LWM7XVF-E_OfsnT2_EOmwYyoAzk63uuMuKGyYxJxZwutGzTEfPvgcQoDKnrwNVTMSC-JBLu5W7So_0aZxRPnJ_Wxpbi7uhMfj_ziI2hFZTsFWNZeHo9rdYx3mj2wNU0vblLWfmD7jDmzYJy90nRAM-6nUhvEChJi6Zg7d9qQ-zOAJ1YE8" alt="Storefront verification photo of Toko Sumber Rejeki" class="w-full h-full object-cover">
+                </div>
+              </div>
+
+              <!-- Update Master Pin Pill CTA -->
+              <div class="flex items-center justify-between gap-3 pt-1">
+                <span id="pin-save-feedback" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Master pin verified</span>
+                <button id="btn-update-pin" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal font-label text-label-lg hover:bg-sidebar-hover transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0">
+                  <span data-design-text-token="label-lg">Update Master Pin</span>
+                  <span class="material-symbols-outlined text-electric-lime" style="font-size: 17px;" aria-hidden="true">pin_drop</span>
+                </button>
+              </div>
+            </div>
+
+          </div>
+        </section>
+
+        <!-- Tab Panel 2: Territories & Zones (Hidden by default) -->
+        <section id="panel-territories" role="tabpanel" aria-label="Territories and Zones" class="hidden bg-pure-white rounded-lg border border-light-outline-variant p-5 flex-col gap-4">
+          <div class="flex items-center justify-between gap-4">
+            <div class="flex flex-col gap-0.5">
+              <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Territories &amp; Zones (12)</h2>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Active operational zones and outlet density across South Kalimantan</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="p-4 rounded-md border border-light-outline-variant bg-map-ground flex flex-col gap-1.5">
+              <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Banjarmasin Utara</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">312 Outlets • 4 Sales Reps</span>
+            </div>
+            <div class="p-4 rounded-md border border-light-outline-variant bg-map-ground flex flex-col gap-1.5">
+              <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Banjarmasin Selatan</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">284 Outlets • 4 Sales Reps</span>
+            </div>
+            <div class="p-4 rounded-md border border-light-outline-variant bg-map-ground flex flex-col gap-1.5">
+              <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Banjarbaru</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">218 Outlets • 3 Sales Reps</span>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- Interactive Outlets & Pin Inspector Script -->
+  <script data-stitch-original-script="798ba9e866933c79===../../images/toko_sumber_rejeki_storefront.jpg|||798ba9e866933c79===../../images/toko_sumber_rejeki_storefront.jpg|||623ea10793072a92===../../images/toko_tutup_storefront.jpg|||798ba9e866933c79===../../images/toko_sumber_rejeki_storefront.jpg|||798ba9e866933c79===../../images/toko_sumber_rejeki_storefront.jpg">
+    (function () {
+      const OUTLETS = {
+        '10042': { name: 'Toko Sumber Rejeki', owner: 'H. Ahmad', territory: 'Banjarmasin Utara', lat: '-3.3194', lng: '114.5908', img: 'https://lh3.googleusercontent.com/aida/ALJJyrC2sS95lLOrwWaSJT0q-vushGKEtYV3QIbN9lrABcsRLx_xZK5GVjp-P0tKLUNSaqYdavjAVqsTPz30kLs8VyQkt8LWM7XVF-E_OfsnT2_EOmwYyoAzk63uuMuKGyYxJxZwutGzTEfPvgcQoDKnrwNVTMSC-JBLu5W7So_0aZxRPnJ_Wxpbi7uhMfj_ziI2hFZTsFWNZeHo9rdYx3mj2wNU0vblLWfmD7jDmzYJy90nRAM-6nUhvEChJi6Zg7d9qQ-zOAJ1YE8' },
+        '10043': { name: 'Toko Makmur Jaya', owner: 'Ibu Siti Rahmawati', territory: 'Banjarmasin Selatan', lat: '-3.3321', lng: '114.5844', img: 'https://lh3.googleusercontent.com/aida/ALJJyrC2sS95lLOrwWaSJT0q-vushGKEtYV3QIbN9lrABcsRLx_xZK5GVjp-P0tKLUNSaqYdavjAVqsTPz30kLs8VyQkt8LWM7XVF-E_OfsnT2_EOmwYyoAzk63uuMuKGyYxJxZwutGzTEfPvgcQoDKnrwNVTMSC-JBLu5W7So_0aZxRPnJ_Wxpbi7uhMfj_ziI2hFZTsFWNZeHo9rdYx3mj2wNU0vblLWfmD7jDmzYJy90nRAM-6nUhvEChJi6Zg7d9qQ-zOAJ1YE8' },
+        '10044': { name: 'Kios Harapan', owner: 'Bpk. Hendra', territory: 'Banjarbaru', lat: '-3.4420', lng: '114.8325', img: 'https://lh3.googleusercontent.com/aida/ALJJyrCrJOxHtf1b7r_YCw6BG4hq9E7ZNdJcHHXmU576Ykog9qQLGr04ahEzp-bGAoj4Cv5jxjgcFtAvcpy-Dy4Ye0ByyoX7WtzoKDQ5jzTuIIg32J-lCT_sdbPMZwCZVL2Q6BQl5P6m_f2KV-vTECbdYdMj84EH965MD4AvgujTPMlc8S4AgvgbPc__hAxXlWloSLLVRcm6JlJ8ffBLsMwtAPZ_thLX9KFLE6RVJRZFnzBIV0dwdc-CbU0VKjLT7nF6' },
+        '10045': { name: 'Warung Berkah Mandiri', owner: 'Ibu Rina Kusuma', territory: 'Banjarmasin Utara', lat: '-3.3145', lng: '114.5960', img: 'https://lh3.googleusercontent.com/aida/ALJJyrC2sS95lLOrwWaSJT0q-vushGKEtYV3QIbN9lrABcsRLx_xZK5GVjp-P0tKLUNSaqYdavjAVqsTPz30kLs8VyQkt8LWM7XVF-E_OfsnT2_EOmwYyoAzk63uuMuKGyYxJxZwutGzTEfPvgcQoDKnrwNVTMSC-JBLu5W7So_0aZxRPnJ_Wxpbi7uhMfj_ziI2hFZTsFWNZeHo9rdYx3mj2wNU0vblLWfmD7jDmzYJy90nRAM-6nUhvEChJi6Zg7d9qQ-zOAJ1YE8' },
+        '10046': { name: 'Toko Maju Bersama', owner: 'Bpk. Agus Salim', territory: 'Banjarmasin Timur', lat: '-3.3267', lng: '114.6091', img: 'https://lh3.googleusercontent.com/aida/ALJJyrC2sS95lLOrwWaSJT0q-vushGKEtYV3QIbN9lrABcsRLx_xZK5GVjp-P0tKLUNSaqYdavjAVqsTPz30kLs8VyQkt8LWM7XVF-E_OfsnT2_EOmwYyoAzk63uuMuKGyYxJxZwutGzTEfPvgcQoDKnrwNVTMSC-JBLu5W7So_0aZxRPnJ_Wxpbi7uhMfj_ziI2hFZTsFWNZeHo9rdYx3mj2wNU0vblLWfmD7jDmzYJy90nRAM-6nUhvEChJi6Zg7d9qQ-zOAJ1YE8' }
+      };
+
+      const rows = document.querySelectorAll('.outlet-row');
+      const nameEl = document.getElementById('inspector-outlet-name');
+      const metaEl = document.getElementById('inspector-outlet-meta');
+      const zoneEl = document.getElementById('map-territory-label');
+      const latInput = document.getElementById('input-lat');
+      const lngInput = document.getElementById('input-lng');
+      const imgEl = document.getElementById('inspector-storefront-img');
+      const updateBtn = document.getElementById('btn-update-pin');
+      const feedbackEl = document.getElementById('pin-save-feedback');
+      const searchInput = document.getElementById('outlet-table-search');
+
+      rows.forEach((row) => {
+        row.addEventListener('click', () => {
+          const id = row.getAttribute('data-outlet-id');
+          const data = OUTLETS[id];
+          if (!data) return;
+
+          rows.forEach((r) => {
+            const active = r.getAttribute('data-outlet-id') === id;
+            r.className = active
+              ? 'outlet-row bg-map-ground cursor-pointer transition-colors duration-state-change ease-state-change'
+              : 'outlet-row bg-pure-white hover:bg-map-ground cursor-pointer transition-colors duration-state-change ease-state-change';
+          });
+
+          nameEl.textContent = data.name;
+          metaEl.textContent = `ID ${id} • ${data.owner} • ${data.territory}`;
+          zoneEl.textContent = `Zone: ${data.territory}`;
+          latInput.value = data.lat;
+          lngInput.value = data.lng;
+          imgEl.src = data.img;
+          imgEl.alt = `Storefront verification photo of ${data.name}`;
+          feedbackEl.textContent = 'Master pin verified';
+        });
+      });
+
+      searchInput.addEventListener('input', (e) => {
+        const q = e.target.value.trim().toLowerCase();
+        rows.forEach((row) => {
+          const txt = row.textContent.toLowerCase();
+          row.style.display = txt.includes(q) ? '' : 'none';
+        });
+      });
+
+      updateBtn.addEventListener('click', () => {
+        feedbackEl.textContent = `Master pin updated (${latInput.value}, ${lngInput.value})`;
+      });
+
+      const tabButtons = document.querySelectorAll('.master-tab-btn');
+      const panelOutlets = document.getElementById('panel-outlets');
+      const panelTerritories = document.getElementById('panel-territories');
+
+      tabButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = btn.getAttribute('data-master-tab');
+          tabButtons.forEach((b) => {
+            const active = b.getAttribute('data-master-tab') === target;
+            b.setAttribute('aria-selected', active ? 'true' : 'false');
+            b.className = active
+              ? 'master-tab-btn px-4 py-1.5 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal font-label text-label-md transition-colors duration-state-change ease-state-change whitespace-nowrap'
+              : 'master-tab-btn px-4 py-1.5 rounded-full bg-pure-white text-light-on-surface border border-light-outline-variant hover:bg-map-ground font-label text-label-md transition-colors duration-state-change ease-state-change whitespace-nowrap';
+          });
+          if (target === 'outlets') {
+            panelOutlets.classList.remove('hidden');
+            panelTerritories.classList.add('hidden');
+            panelTerritories.classList.remove('flex');
+          } else {
+            panelOutlets.classList.add('hidden');
+            panelTerritories.classList.remove('hidden');
+            panelTerritories.classList.add('flex');
+          }
+        });
+      });
+    })();
+  </script>
+
+  <script>
+    (function () {
+      var sidebar = document.getElementById('app-sidebar');
+      var toggleBtn = document.getElementById('sidebar-toggle-btn');
+      if (!sidebar || !toggleBtn) return;
+      var icon = toggleBtn.querySelector('.sidebar-toggle-icon');
+      toggleBtn.addEventListener('click', function () {
+        var isCollapsed = sidebar.getAttribute('data-collapsed') === 'true';
+        var next = !isCollapsed;
+        sidebar.setAttribute('data-collapsed', next ? 'true' : 'false');
+        toggleBtn.setAttribute('aria-expanded', next ? 'false' : 'true');
+        if (icon) icon.textContent = next ? 'chevron_right' : 'chevron_left';
+      });
+    })();
+  </script>
+
+
+</body></html>

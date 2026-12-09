@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>SFA Map</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body, #map { height: 100%; width: 100%; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #fff; }
+    
+    /* Route info panel */
+    .route-panel {
+      position: absolute;
+      bottom: 120px;
+      left: 16px;
+      right: 16px;
+      background: #fff;
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: 0 -2px 8px rgba(0,0,0,0.1);
+      z-index: 1000;
+      display: none;
+    }
+    .route-panel.visible { display: block; }
+    .route-row { display: flex; align-items: center; }
+    .route-item { flex: 1; text-align: center; }
+    .route-label { font-size: 11px; color: #999; text-transform: uppercase; letter-spacing: 0.5px; }
+    .route-value { font-size: 18px; font-weight: 700; color: #007AFF; margin-top: 2px; }
+    .route-divider { width: 1px; height: 40px; background: #eee; margin: 0 16px; }
+    .route-error { margin-top: 8px; font-size: 11px; color: #FF9500; text-align: center; }
+    
+    /* Action buttons */
+    .action-buttons {
+      position: absolute;
+      bottom: 20px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      gap: 12px;
+      z-index: 1000;
+    }
+    .action-btn {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid #ddd;
+      background: #f0f0f0;
+      color: #333;
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .action-btn:active { background: #e0e0e0; }
+    .action-btn.primary { background: #007AFF; border-color: #007AFF; color: #fff; }
+    .action-btn.primary:active { background: #0056CC; }
+    .action-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    
+    /* Error banner */
+    .error-banner {
+      position: absolute;
+      top: 80px;
+      left: 16px;
+      right: 16px;
+      background: #fff3cd;
+      border: 1px solid #ffc107;
+      border-radius: 8px;
+      padding: 12px;
+      z-index: 1000;
+      display: none;
+    }
+    .error-banner.visible { display: block; }
+    .error-text { color: #856404; font-size: 13px; text-align: center; }
+    
+    /* Loading overlay */
+    .loading-overlay {
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(255,255,255,0.9);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 2000;
+      display: none;
+    }
+    .loading-overlay.visible { display: flex; }
+    .spinner {
+      width: 32px; height: 32px;
+      border: 3px solid #ddd;
+      border-top-color: #007AFF;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    
+    /* Custom marker styles */
+    .outlet-marker { background: #34C759; }
+    .outlet-marker .marker-inner { width: 100%; height: 100%; border-radius: 50%; background: #34C759; border: 3px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.3); }
+    .sales-marker { background: #007AFF; }
+    .sales-marker .marker-inner { width: 100%; height: 100%; border-radius: 50%; background: #007AFF; border: 3px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.3); animation: pulse 2s infinite; }
+    @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(0,122,255,0.7); } 70% { box-shadow: 0 0 0 10px rgba(0,122,255,0); } 100% { box-shadow: 0 0 0 0 rgba(0,122,255,0); } }
+    
+    /* Leaflet overrides */
+    .leaflet-popup-content-wrapper { border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+    .leaflet-popup-content { margin: 8px 12px; line-height: 1.4; }
+    .leaflet-popup-tip { box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
+    .leaflet-control-zoom { border: none; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
+    .leaflet-control-zoom a { background: #fff; color: #333; border: none; width: 36px; height: 36px; line-height: 36px; font-size: 18px; }
+    .leaflet-control-zoom a:hover { background: #f0f0f0; }
+    .leaflet-control-attribution { background: rgba(255,255,255,0.8); }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  
+  <div class="route-panel" id="routePanel">
+    <div class="route-row">
+      <div class="route-item">
+        <div class="route-label">Jarak</div>
+        <div class="route-value" id="routeDistance">-</div>
+      </div>
+      <div class="route-divider"></div>
+      <div class="route-item">
+        <div class="route-label">Estimasi</div>
+        <div class="route-value" id="routeDuration">-</div>
+      </div>
+    </div>
+    <div class="route-error" id="routeError"></div>
+  </div>
+  
+  <div class="action-buttons" id="actionButtons">
+    <button class="action-btn" id="btnCenterMap" onclick="window.ReactNativeWebView?.postMessage(JSON.stringify({type:'CENTER_MAP'}))">🔍 Pusatkan Peta</button>
+    <button class="action-btn primary" id="btnRecalculate" onclick="window.ReactNativeWebView?.postMessage(JSON.stringify({type:'RECALCULATE_ROUTE'}))">🔄 Hitung Ulang Rute</button>
+  </div>
+  
+  <div class="error-banner" id="errorBanner">
+    <div class="error-text" id="errorText"></div>
+  </div>
+  
+  <div class="loading-overlay" id="loadingOverlay">
+    <div class="spinner"></div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // Configuration from React Native
+    let config = {
+      outletLocation: null,
+      salesLocation: null,
+      visitRadius: 50,
+      googleMapsApiKey: '',
+      routeCoordinates: [],
+      routeInfo: null,
+      routeError: null,
+      loading: false,
+      mapReady: false
+    };
+    
+    let map = null;
+    let routeLayer = null;
+    let outletMarker = null;
+    let salesMarker = null;
+    let visitCircle = null;
+    let currentLocationWatcher = null;
+    
+    // Initialize map
+    function initMap() {
+      map = L.map('map', {
+        zoomControl: true,
+        attributionControl: true,
+        zoom: 16,
+        maxZoom: 18,
+        minZoom: 10,
+        preferCanvas: true
+      });
+      
+      // Base tile layer (OpenStreetMap - free, no API key needed)
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors',
+        maxZoom: 19
+      }).addTo(map);
+      
+      // Traffic layer (using OpenStreetMap-based traffic - limited availability)
+      // Note: Real traffic layer requires paid services. Using OSM as fallback.
+      
+      map.on('load', () => {
+        config.mapReady = true;
+        if (config.outletLocation) {
+          updateMap();
+        }
+      });
+      
+      // Handle map clicks for debugging
+      map.on('click', (e) => {
+        console.log('Map clicked:', e.latlng);
+      });
+    }
+    
+    // Update map with current config
+    function updateMap() {
+      if (!map || !config.outletLocation) return;
+      
+      const outletLatLng = [config.outletLocation.latitude, config.outletLocation.longitude];
+      const salesLatLng = config.salesLocation ? [config.salesLocation.latitude, config.salesLocation.longitude] : null;
+      
+      // Set view to show both locations
+      if (salesLatLng) {
+        const bounds = L.latLngBounds([outletLatLng, salesLatLng, ...config.routeCoordinates]);
+        map.fitBounds(bounds.pad(0.3));
+      } else {
+        map.setView(outletLatLng, 16);
+      }
+      
+      // Add/update outlet marker
+      if (outletMarker) {
+        outletMarker.setLatLng(outletLatLng);
+      } else {
+        const outletIcon = L.divIcon({
+          className: 'outlet-marker',
+          html: '<div class="marker-inner"></div>',
+          iconSize: [24, 24],
+          iconAnchor: [12, 12]
+        });
+        outletMarker = L.marker(outletLatLng, { icon: outletIcon }).addTo(map);
+        
+        // Popup
+        let popupContent = `
+          <div style="min-width: 200px; padding: 4px;">
+            <strong style="font-size: 14px;">${escapeHtml(config.outletLocation.name)}</strong><br>
+            <span style="font-size: 12px; color: #666;">${escapeHtml(config.outletLocation.code)}</span>
+        `;
+        if (config.outletLocation.address) {
+          popupContent += `<br><span style="font-size: 11px; color: #888;">${escapeHtml(config.outletLocation.address)}</span>`;
+        }
+        popupContent += '</div>';
+        outletMarker.bindPopup(popupContent);
+      }
+      
+      // Add/update sales marker
+      if (salesLatLng) {
+        if (salesMarker) {
+          salesMarker.setLatLng(salesLatLng);
+        } else {
+          const salesIcon = L.divIcon({
+            className: 'sales-marker',
+            html: '<div class="marker-inner"></div>',
+            iconSize: [20, 20],
+            iconAnchor: [10, 10]
+          });
+          salesMarker = L.marker(salesLatLng, { icon: salesIcon }).addTo(map);
+          salesMarker.bindPopup(`
+            <div style="min-width: 180px; padding: 4px;">
+              <strong style="font-size: 14px;">Lokasi Anda</strong><br>
+              <span style="font-size: 12px; color: #666;">${config.salesLocation.latitude.toFixed(6)}, ${config.salesLocation.longitude.toFixed(6)}</span>
+            </div>
+          `);
+        }
+      } else if (salesMarker) {
+        map.removeLayer(salesMarker);
+        salesMarker = null;
+      }
+      
+      // Add/update visit radius circle
+      if (visitCircle) {
+        visitCircle.setLatLng(outletLatLng).setRadius(config.visitRadius);
+      } else {
+        visitCircle = L.circle(outletLatLng, {
+          radius: config.visitRadius,
+          color: '#34C759',
+          weight: 2,
+          fillColor: '#34C759',
+          fillOpacity: 0.1,
+          dashArray: '8, 8'
+        }).addTo(map);
+      }
+      
+      // Add/update route
+      updateRoute();
+      
+      // Update UI
+      updateRoutePanel();
+      updateErrorBanner();
+    }
+    
+    // Update route polyline
+    function updateRoute() {
+      if (routeLayer) {
+        map.removeLayer(routeLayer);
+        routeLayer = null;
+      }
+      
+      if (config.routeCoordinates.length > 1) {
+        const latLngs = config.routeCoordinates.map(c => [c.latitude, c.longitude]);
+        routeLayer = L.polyline(latLngs, {
+          color: '#007AFF',
+          weight: 4,
+          opacity: 0.8,
+          smoothFactor: 1
+        }).addTo(map);
+      }
+    }
+    
+    // Update route info panel
+    function updateRoutePanel() {
+      const panel = document.getElementById('routePanel');
+      const distanceEl = document.getElementById('routeDistance');
+      const durationEl = document.getElementById('routeDuration');
+      const errorEl = document.getElementById('routeError');
+      
+      if (config.routeInfo) {
+        panel.classList.add('visible');
+        const km = config.routeInfo.distance / 1000;
+        distanceEl.textContent = km >= 1 ? km.toFixed(1) + ' km' : config.routeInfo.distance + ' m';
+        durationEl.textContent = formatDuration(config.routeInfo.duration);
+      } else {
+        panel.classList.remove('visible');
+      }
+      
+      if (config.routeError) {
+        errorEl.textContent = '⚠ ' + config.routeError;
+        errorEl.style.display = 'block';
+      } else {
+        errorEl.style.display = 'none';
+      }
+    }
+    
+    // Update error banner
+    function updateErrorBanner() {
+      const banner = document.getElementById('errorBanner');
+      const textEl = document.getElementById('errorText');
+      
+      if (config.routeError && !config.loading) {
+        textEl.textContent = '⚠ ' + config.routeError;
+        banner.classList.add('visible');
+      } else {
+        banner.classList.remove('visible');
+      }
+    }
+    
+    // Set loading state
+    function setLoading(loading) {
+      config.loading = loading;
+      const overlay = document.getElementById('loadingOverlay');
+      const recalcBtn = document.getElementById('btnRecalculate');
+      
+      if (loading) {
+        overlay.classList.add('visible');
+        recalcBtn.disabled = true;
+        recalcBtn.textContent = '🔄 Menghitung...';
+      } else {
+        overlay.classList.remove('visible');
+        recalcBtn.disabled = false;
+        recalcBtn.textContent = '🔄 Hitung Ulang Rute';
+      }
+    }
+    
+    // Format duration
+    function formatDuration(seconds) {
+      if (seconds < 60) return seconds + ' detik';
+      const minutes = Math.floor(seconds / 60);
+      if (minutes < 60) return minutes + ' menit';
+      const hours = Math.floor(minutes / 60);
+      const mins = minutes % 60;
+      return mins > 0 ? hours + ' jam ' + mins + ' menit' : hours + ' jam';
+    }
+    
+    // Escape HTML
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+    
+    // Calculate route using Google Directions API
+    async function calculateRoute() {
+      if (!config.salesLocation || !config.outletLocation || !config.googleMapsApiKey) return;
+      
+      setLoading(true);
+      config.routeError = null;
+      
+      try {
+        const origin = `${config.salesLocation.latitude},${config.salesLocation.longitude}`;
+        const destination = `${config.outletLocation.latitude},${config.outletLocation.longitude}`;
+        const url = `https://maps.googleapis.com/maps/api/directions/json?origin=${origin}&destination=${destination}&mode=driving&avoid=tolls&key=${config.googleMapsApiKey}`;
+        
+        const response = await fetch(url);
+        const data = await response.json();
+        
+        if (data.status === 'OK' && data.routes.length > 0) {
+          const route = data.routes[0];
+          const leg = route.legs[0];
+          
+          // Decode polyline
+          config.routeCoordinates = decodePolyline(route.overview_polyline.points);
+          
+          // Set route info
+          config.routeInfo = {
+            distance: leg.distance.value,
+            duration: leg.duration.value
+          };
+          
+          config.routeError = null;
+          
+          // Notify React Native
+          window.ReactNativeWebView?.postMessage(JSON.stringify({
+            type: 'ROUTE_CALCULATED',
+            distance: leg.distance.value,
+            duration: leg.duration.value
+          }));
+        } else if (data.status === 'OVER_QUERY_LIMIT') {
+          // Fallback to straight line
+          config.routeError = 'API limit reached. Showing direct route.';
+          setStraightLineRoute();
+        } else {
+          throw new Error(`Directions API error: ${data.status}`);
+        }
+      } catch (error) {
+        console.error('Route calculation error:', error);
+        config.routeError = 'Gagal menghitung rute. Menampilkan rute langsung.';
+        setStraightLineRoute();
+        
+        window.ReactNativeWebView?.postMessage(JSON.stringify({
+          type: 'ROUTE_ERROR',
+          error: error.message
+        }));
+      } finally {
+        setLoading(false);
+        updateMap();
+      }
+    }
+    
+    // Set straight line route as fallback
+    function setStraightLineRoute() {
+      config.routeCoordinates = [
+        config.salesLocation,
+        config.outletLocation
+      ];
+      
+      // Calculate straight line distance
+      const distance = calculateDistance(
+        config.salesLocation.latitude,
+        config.salesLocation.longitude,
+        config.outletLocation.latitude,
+        config.outletLocation.longitude
+      );
+      
+      config.routeInfo = {
+        distance: distance,
+        duration: Math.round(distance / 1000 / 30 * 3600) // Estimate at 30 km/h
+      };
+    }
+    
+    // Decode Google polyline
+    function decodePolyline(encoded) {
+      const coordinates = [];
+      let index = 0;
+      let lat = 0;
+      let lng = 0;
+      
+      while (index < encoded.length) {
+        let b, shift = 0, result = 0;
+        do {
+          b = encoded.charCodeAt(index++) - 63;
+          result |= (b & 0x1f) << shift;
+          shift += 5;
+        } while (b >= 0x20);
+        const dlat = ((result & 1) ? ~(result >> 1) : (result >> 1));
+        lat += dlat;
+        
+        shift = 0;
+        result = 0;
+        do {
+          b = encoded.charCodeAt(index++) - 63;
+          result |= (b & 0x1f) << shift;
+          shift += 5;
+        } while (b >= 0x20);
+        const dlng = ((result & 1) ? ~(result >> 1) : (result >> 1));
+        lng += dlng;
+        
+        coordinates.push({
+          latitude: lat / 1e5,
+          longitude: lng / 1e5
+        });
+      }
+      
+      return coordinates;
+    }
+    
+    // Haversine distance calculation
+    function calculateDistance(lat1, lng1, lat2, lng2) {
+      const R = 6371000;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLng = (lng2 - lng1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+        Math.sin(dLng / 2) * Math.sin(dLng / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return Math.round(R * c);
+    }
+    
+    // Center map to show route
+    function centerMap() {
+      if (!map || !config.outletLocation) return;
+      
+      const coords = [
+        [config.outletLocation.latitude, config.outletLocation.longitude],
+        ...config.routeCoordinates
+      ];
+      
+      if (config.salesLocation) {
+        coords.push([config.salesLocation.latitude, config.salesLocation.longitude]);
+      }
+      
+      const bounds = L.latLngBounds(coords);
+      map.fitBounds(bounds.pad(0.3));
+    }
+    
+    // Handle messages from React Native
+    window.addEventListener('message', (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        
+        switch (data.type) {
+          case 'SET_CONFIG':
+            config = { ...config, ...data.config };
+            if (config.outletLocation && !map) {
+              initMap();
+            } else if (config.outletLocation && map) {
+              updateMap();
+            }
+            break;
+            
+          case 'UPDATE_SALES_LOCATION':
+            config.salesLocation = data.location;
+            if (map) updateMap();
+            break;
+            
+          case 'RECALCULATE_ROUTE':
+            calculateRoute();
+            break;
+            
+          case 'CENTER_MAP':
+            centerMap();
+            break;
+        }
+      } catch (e) {
+        console.error('Message parse error:', e);
+      }
+    });
+    
+    // Initialize when DOM ready
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initMap);
+    } else {
+      initMap();
+    }
+  </script>
+</body>
+</html>

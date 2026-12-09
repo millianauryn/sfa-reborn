@@ -1,0 +1,523 @@
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SFA Return — Dashboard Home</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'obsidian-charcoal': '#111827',
+        'signal-green': '#16A34A',
+        'signal-green-text': '#006E2D',
+        'signal-green-bg': '#F6FFF1',
+        'electric-lime': '#84CC16',
+        'amber-sync': '#D97706',
+        'amber-sync-text': '#92400E',
+        'amber-sync-bg': '#FFFBEB',
+        'crimson-red': '#DC2626',
+        'crimson-red-text': '#991B1B',
+        'crimson-red-bg': '#FEF2F2',
+        'enterprise-blue': '#1E40AF',
+        'enterprise-blue-bg': '#EFF6FF',
+        'map-building-top': '#E2E8F0',
+        'map-building-side': '#CBD5E1',
+        'map-building-dark': '#94A3B8',
+        'light-primary': '#111827',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#293040',
+        'light-on-primary-container': '#FFFFFF',
+        'light-surface': '#F8FAFC',
+        'light-surface-container': '#FFFFFF',
+        'light-surface-container-low': '#F1F5F9',
+        'light-on-surface': '#111827',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#94A3B8',
+        'light-outline-variant': '#E2E8F0',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'dock': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'card-20': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-base': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'headline': ['"Source Sans 3"', 'sans-serif'],
+        'title': ['"Source Sans 3"', 'sans-serif'],
+        'body': ['"Source Sans 3"', 'sans-serif'],
+        'label': ['"Source Sans 3"', 'sans-serif'],
+        'mono': ['"Source Sans 3"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.01em', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.01em', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-xs': ['11px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-obsidian-charcoal selection:text-light-on-primary">
+
+  <div class="relative min-h-[884px] w-full max-w-[390px] mx-auto bg-light-surface flex flex-col justify-between overflow-x-hidden" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- TOP SECTION: Sales Identity & Live Telemetry Header with 2D Architectural Map Watermark -->
+    <header class="relative w-full px-page-margin pt-gutter-lg pb-gutter-base overflow-hidden">
+      <!-- Subtle Desaturated Monochrome 2D Architectural Map Watermark (#CBD5E1 / #E2E8F0) -->
+      <div class="pointer-events-none absolute inset-x-0 top-0 h-48 overflow-hidden" aria-hidden="true">
+        <svg class="w-full h-full opacity-55" viewBox="0 0 390 192" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMin slice">
+          <g stroke="#CBD5E1" stroke-linecap="square">
+            <path d="M-10 48H400" stroke-width="11"></path>
+            <path d="M-10 116H400" stroke-width="9"></path>
+            <path d="M96 -10V200" stroke-width="10"></path>
+            <path d="M244 -10V200" stroke-width="11"></path>
+          </g>
+          <g stroke="#FFFFFF" stroke-linecap="square">
+            <path d="M-10 48H400" stroke-width="8"></path>
+            <path d="M-10 116H400" stroke-width="6"></path>
+            <path d="M96 -10V200" stroke-width="7"></path>
+            <path d="M244 -10V200" stroke-width="8"></path>
+          </g>
+          <g fill="#E2E8F0" stroke="#CBD5E1" stroke-width="1">
+            <rect x="20" y="12" width="58" height="24" rx="3"></rect>
+            <rect x="114" y="10" width="112" height="26" rx="3"></rect>
+            <rect x="262" y="12" width="106" height="24" rx="3"></rect>
+            <rect x="22" y="62" width="56" height="40" rx="3"></rect>
+            <rect x="114" y="62" width="112" height="40" rx="3"></rect>
+            <rect x="262" y="62" width="106" height="40" rx="3"></rect>
+          </g>
+        </svg>
+        <div class="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-b from-transparent to-light-surface"></div>
+      </div>
+
+      <!-- Profile Row -->
+      <div class="relative z-10 flex items-center gap-gutter-md">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrDBMIQ-iyIjqrFdim1dfh6Y8l5xy9AURGZ4zsTGPLprFn_x6WtDONbi5kAbzgR92UD89yjWMQlBdefJ92lx2FNEIbpUsyGHZanzuWNMe0v7TxGZFEc7OHNoDGi4519_GVNw03A-DvQfngSuPgX7PxN4tRootkES0KjeWt94UzoIZtddVnshjDMQxReimnSiAZTm-is_9SWykLx-oNce16p9Zb3kigl8lgqRF1RIdhRFqddduzzKnho1hkHHBD0" alt="Foto profil Budi Santoso" class="w-14 h-14 rounded-full object-cover border-2 border-light-surface-container shadow-[0_4px_12px_rgba(17,24,39,0.10)] shrink-0">
+        <div class="flex-1 min-w-0 flex flex-col gap-1">
+          <div class="flex items-center gap-gutter-sm flex-wrap">
+            <h1 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">
+              Budi Santoso
+            </h1>
+            <span class="rounded-full bg-obsidian-charcoal text-light-on-primary px-gutter-sm py-0.5 font-mono text-mono-xs tabular-nums" data-design-text-token="mono-xs">
+              ID: SLS-014
+            </span>
+          </div>
+          <p class="font-body text-body-sm text-light-on-surface-variant truncate" data-design-text-token="body-sm">
+            Territory: Banjarmasin Utara • Principal FMCG
+          </p>
+        </div>
+      </div>
+
+      <!-- Live Status Pills Row -->
+      <div class="relative z-10 mt-gutter-md flex items-center justify-between gap-gutter-xs flex-wrap">
+        <div class="inline-flex items-center gap-1.5 rounded-full bg-light-surface-container border border-light-outline-variant px-gutter-md py-1 shadow-[0_2px_6px_rgba(17,24,39,0.04)]">
+          <span class="w-2 h-2 rounded-full bg-signal-green shrink-0" aria-hidden="true"></span>
+          <span class="font-mono text-mono-xs text-light-on-surface tabular-nums whitespace-nowrap" data-design-text-token="mono-xs">
+            GPS Locked • 8m
+          </span>
+        </div>
+
+        <a href="../sync/SyncQueueScreen.html" class="inline-flex items-center gap-1.5 rounded-full bg-amber-sync-bg border border-amber-sync/30 px-gutter-md py-1 shadow-[0_2px_6px_rgba(17,24,39,0.04)] hover:opacity-90 transition-opacity">
+          <span class="w-2 h-2 rounded-full bg-amber-sync shrink-0" aria-hidden="true"></span>
+          <span class="font-mono text-mono-xs text-amber-sync-text tabular-nums whitespace-nowrap" data-design-text-token="mono-xs">
+            Sync: 3 Pending (10/batch)
+          </span>
+        </a>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Content -->
+    <main class="flex-1 px-page-margin pb-gutter-base flex flex-col gap-gutter-base">
+
+      <!-- ACTIVE OPERATIONAL DATE & ABSEN GO LOCK STRIP -->
+      <article class="bg-light-surface-container rounded-xl border border-light-outline-variant px-gutter-base py-gutter-sm shadow-[0_2px_10px_-2px_rgba(17,24,39,0.04)] flex items-center justify-between gap-gutter-sm">
+        <div class="flex flex-col gap-0.5 min-w-0">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="w-2 h-2 rounded-full bg-signal-green shrink-0" aria-hidden="true"></span>
+            <span class="font-title text-title-md text-light-on-surface tabular-nums" data-design-text-token="title-md">
+              03 Des 2026
+            </span>
+            <span class="rounded-full bg-signal-green-bg border border-signal-green/30 px-2 py-0.5 font-mono text-mono-xs text-signal-green-text whitespace-nowrap" data-design-text-token="mono-xs">
+              Hari Aktif
+            </span>
+          </div>
+          <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">
+            Input hanya untuk hari ini • Ganti hari via Absen Go
+          </span>
+        </div>
+
+        <a href="../activity-progress/ActivityProgressScreen.html" class="inline-flex items-center gap-1 rounded-full bg-obsidian-charcoal text-light-on-primary px-gutter-md py-2 font-label text-label-sm shrink-0 hover:bg-light-primary-container active:scale-[0.98] transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-sm">Absen Go</span>
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m9 18 6-6-6-6"></path>
+          </svg>
+        </a>
+      </article>
+
+      <!-- HERO CARD: Target Set by Admin (Compact) -->
+      <article data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined" class="bg-light-surface-container rounded-xl border border-light-outline-variant p-gutter-base shadow-[0_4px_20px_-4px_rgba(17,24,39,0.05)] flex flex-col gap-gutter-sm">
+        <!-- Compact Single-Line Header Row -->
+        
+
+        <!-- Compact Side-by-Side Revenue Target & Progress -->
+        <div class="flex flex-col gap-1.5">
+          <div class="flex items-end justify-between gap-gutter-sm">
+            <div class="flex flex-col">
+              <span class="font-mono text-mono-xs text-light-on-surface-variant" data-design-text-token="mono-xs">Target Omzet</span>
+              <span class="font-headline text-headline-md text-enterprise-blue tabular-nums leading-tight" data-design-text-token="headline-md">
+                Rp 175.000.000
+              </span>
+            </div>
+            <div class="flex flex-col items-end">
+              <span class="font-mono text-mono-xs text-light-on-surface-variant tabular-nums" data-design-text-token="mono-xs">Tercapai (84.5%)</span>
+              <span class="font-title text-title-md text-light-on-surface tabular-nums leading-tight" data-design-text-token="title-md">
+                Rp 148.000.000
+              </span>
+            </div>
+          </div>
+
+          <!-- Horizontal Electric Lime (#84CC16) Progress Bar -->
+          <div class="w-full h-2 rounded-full bg-light-surface-container-low overflow-hidden" role="progressbar" aria-valuenow="85" aria-valuemin="0" aria-valuemax="100" aria-label="Pencapaian target omzet 84.5 persen">
+            <div class="h-full w-[85%] rounded-full bg-electric-lime"></div>
+          </div>
+        </div>
+
+        <!-- Compact Visit Target Strip -->
+        <div class="pt-gutter-sm border-t border-light-outline-variant flex items-center justify-between gap-gutter-sm">
+          <span class="font-body text-body-sm text-light-on-surface tabular-nums" data-design-text-token="body-sm">
+            Kunjungan Harian: 14 / 18 Outlet
+          </span>
+          <a href="../activity-progress/ActivityProgressScreen.html" aria-label="Lihat rincian target kunjungan" class="w-8 h-8 rounded-full bg-obsidian-charcoal text-light-on-primary hover:bg-light-primary-container flex items-center justify-center shrink-0 transition-colors duration-state-change ease-state-change">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m9 18 6-6-6-6"></path>
+            </svg>
+          </a>
+        </div>
+      </article>
+
+      <!-- Primary Action CTA: Mulai Kunjungan Outlet -->
+      <a href="../order-entry/OrderEntryScreen.html" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="w-full inline-flex items-center justify-between bg-obsidian-charcoal text-light-on-primary rounded-full pl-gutter-lg pr-gutter-sm py-2.5 font-label text-label-lg hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal focus-visible:ring-offset-2 active:scale-[0.99] shadow-[0_4px_14px_-2px_rgba(17,24,39,0.20)] transition-colors duration-state-change ease-state-change">
+        <span class="flex-1 text-center pl-gutter-lg" data-design-text-token="label-lg">Mulai Kunjungan Outlet</span>
+        <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-light-surface-container text-obsidian-charcoal shrink-0" aria-hidden="true">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m9 18 6-6-6-6"></path>
+          </svg>
+        </span>
+      </a>
+
+      <!-- OVERVIEW INFORMATION: 4-Card KPI Grid (2x2 Compact Tactile Cards in #FFFFFF) -->
+      <section aria-label="Ringkasan KPI Harian" class="grid grid-cols-2 gap-gutter-md">
+
+        <!-- KPI 1: Call Plan -->
+        <a href="../call-plan/CallPlanScreen.html" class="bg-light-surface-container rounded-card-20 border border-light-outline-variant p-gutter-base shadow-[0_2px_10px_-2px_rgba(17,24,39,0.04)] flex flex-col justify-between gap-gutter-sm hover:border-obsidian-charcoal transition-colors duration-state-change ease-state-change">
+          <div class="flex items-center justify-between gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Call Plan</span>
+            <svg class="w-4 h-4 text-light-on-surface-variant shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="18" height="18" x="3" y="4" rx="2" ry="2"></rect><line x1="16" x2="16" y1="2" y2="6"></line><line x1="8" x2="8" y1="2" y2="6"></line><line x1="3" x2="21" y1="10" y2="10"></line>
+            </svg>
+          </div>
+          <div class="flex flex-col gap-0.5">
+            <span class="font-headline text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md">18 Outlet</span>
+            <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Jadwal Hari Ini</span>
+          </div>
+        </a>
+
+        <!-- KPI 2: PJP (Sesuai Rute) -->
+        <article class="bg-light-surface-container rounded-card-20 border border-light-outline-variant p-gutter-base shadow-[0_2px_10px_-2px_rgba(17,24,39,0.04)] flex flex-col justify-between gap-gutter-sm">
+          <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">PJP (Sesuai Rute)</span>
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-headline text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md">14 Outlet</span>
+            <span class="inline-flex items-center gap-1 self-start rounded-full bg-signal-green-bg border border-signal-green/30 px-gutter-sm py-0.5 font-mono text-mono-xs text-signal-green-text tabular-nums" data-design-text-token="mono-xs">
+              <span class="w-1.5 h-1.5 rounded-full bg-signal-green shrink-0" aria-hidden="true"></span>
+              PJP • 77.8%
+            </span>
+          </div>
+        </article>
+
+        <!-- KPI 3: Non-PJP (Luar Rute) -->
+        <article class="bg-light-surface-container rounded-card-20 border border-light-outline-variant p-gutter-base shadow-[0_2px_10px_-2px_rgba(17,24,39,0.04)] flex flex-col justify-between gap-gutter-sm">
+          <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Non-PJP (Luar Rute)</span>
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-headline text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md">3 Outlet</span>
+            <span class="inline-flex items-center gap-1 self-start rounded-full bg-crimson-red-bg border border-crimson-red/30 px-gutter-sm py-0.5 font-mono text-mono-xs text-crimson-red-text" data-design-text-token="mono-xs">
+              <span class="w-1.5 h-1.5 rounded-full bg-crimson-red shrink-0" aria-hidden="true"></span>
+              Non-PJP
+            </span>
+          </div>
+        </article>
+
+        <!-- KPI 4: Effective Call (EC) -->
+        <article class="bg-light-surface-container rounded-card-20 border border-light-outline-variant p-gutter-base shadow-[0_2px_10px_-2px_rgba(17,24,39,0.04)] flex flex-col justify-between gap-gutter-sm">
+          <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Effective Call (EC)</span>
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-headline text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md">84.2%</span>
+            <span class="font-mono text-mono-xs text-light-on-surface-variant tabular-nums" data-design-text-token="mono-xs">14 Order / 17 Visit</span>
+            <div class="w-full h-1.5 rounded-full bg-light-surface-container-low overflow-hidden">
+              <div class="h-full w-[84%] rounded-full bg-electric-lime"></div>
+            </div>
+          </div>
+        </article>
+
+      </section>
+
+      <!-- DEDICATED PAGE NAVIGATION SECTION ("MENU OPERASIONAL & HALAMAN") -->
+      <section aria-label="Menu Operasional dan Halaman" class="flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">
+            Menu Cepat
+          </h2>
+          <span class="font-mono text-mono-xs text-light-on-surface-variant" data-design-text-token="mono-xs">
+            12 Modul
+          </span>
+        </div>
+
+        <!-- Compact 3-Column Tactile Button Grid matching exact destination headers -->
+        <div class="grid grid-cols-3 gap-2">
+
+          <!-- 1. Route Map -->
+          <a href="../home/HomeScreen.html" class="rounded-lg bg-obsidian-charcoal text-light-on-primary py-2.5 px-2 shadow-[0_4px_12px_-2px_rgba(17,24,39,0.22)] flex flex-col items-center justify-center gap-1.5 text-center hover:bg-light-primary-container transition-colors duration-state-change ease-state-change">
+            <span class="w-9 h-9 rounded-md bg-light-primary-container flex items-center justify-center">
+              <svg class="w-5 h-5 text-electric-lime" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path>
+                <circle cx="12" cy="10" r="3"></circle>
+              </svg>
+            </span>
+            <span class="font-label text-label-sm leading-tight" data-design-text-token="label-sm">Route Map</span>
+          </a>
+
+          <!-- 2. Input Order -->
+          <a href="../order-entry/OrderEntryScreen.html" class="rounded-lg bg-light-surface-container border border-light-outline-variant py-2.5 px-2 shadow-[0_2px_6px_-2px_rgba(17,24,39,0.04)] flex flex-col items-center justify-center gap-1.5 text-center hover:border-obsidian-charcoal transition-colors duration-state-change ease-state-change">
+            <span class="w-9 h-9 rounded-md bg-enterprise-blue-bg text-enterprise-blue flex items-center justify-center">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="8" cy="21" r="1"></circle><circle cx="19" cy="21" r="1"></circle>
+                <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"></path>
+              </svg>
+            </span>
+            <span class="font-label text-label-sm text-light-on-surface leading-tight" data-design-text-token="label-sm">Input Order</span>
+          </a>
+
+          <!-- 3. Visit No-Order -->
+          <a href="../no-order/NoOrderScreen.html" class="rounded-lg bg-light-surface-container border border-light-outline-variant py-2.5 px-2 shadow-[0_2px_6px_-2px_rgba(17,24,39,0.04)] flex flex-col items-center justify-center gap-1.5 text-center hover:border-obsidian-charcoal transition-colors duration-state-change ease-state-change">
+            <span class="w-9 h-9 rounded-md bg-amber-sync-bg text-amber-sync-text flex items-center justify-center">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"></path>
+                <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
+                <path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"></path>
+                <path d="M2 7h20"></path>
+              </svg>
+            </span>
+            <span class="font-label text-label-sm text-light-on-surface leading-tight" data-design-text-token="label-sm">Visit No-Order</span>
+          </a>
+
+          <!-- 4. Riwayat Order -->
+          <a href="../orders-history/OrdersHistoryScreen.html" class="rounded-lg bg-light-surface-container border border-light-outline-variant py-2.5 px-2 shadow-[0_2px_6px_-2px_rgba(17,24,39,0.04)] flex flex-col items-center justify-center gap-1.5 text-center hover:border-obsidian-charcoal transition-colors duration-state-change ease-state-change">
+            <span class="w-9 h-9 rounded-md bg-light-surface-container-low text-obsidian-charcoal flex items-center justify-center">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"></path>
+                <path d="M8 7h8"></path><path d="M8 11h8"></path><path d="M8 15h5"></path>
+              </svg>
+            </span>
+            <span class="font-label text-label-sm text-light-on-surface leading-tight" data-design-text-token="label-sm">Riwayat Order</span>
+          </a>
+
+          <!-- 5. Outlet Baru -->
+          <a href="../register-outlet/RegisterOutletScreen.html" class="rounded-lg bg-light-surface-container border border-light-outline-variant py-2.5 px-2 shadow-[0_2px_6px_-2px_rgba(17,24,39,0.04)] flex flex-col items-center justify-center gap-1.5 text-center hover:border-obsidian-charcoal transition-colors duration-state-change ease-state-change">
+            <span class="w-9 h-9 rounded-md bg-crimson-red-bg text-crimson-red-text flex items-center justify-center">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 21h18"></path><path d="M5 21V7l8-4v18"></path><path d="M19 21V11l-6-4"></path>
+                <path d="M9 9v.01"></path><path d="M9 12v.01"></path><path d="M9 15v.01"></path><path d="M9 18v.01"></path>
+              </svg>
+            </span>
+            <span class="font-label text-label-sm text-light-on-surface leading-tight" data-design-text-token="label-sm">Outlet Baru</span>
+          </a>
+
+          <!-- 6. Retur Barang -->
+          <a href="../orders-history/OrdersHistoryScreen.html" class="rounded-lg bg-light-surface-container border border-light-outline-variant py-2.5 px-2 shadow-[0_2px_6px_-2px_rgba(17,24,39,0.04)] flex flex-col items-center justify-center gap-1.5 text-center hover:border-obsidian-charcoal transition-colors duration-state-change ease-state-change">
+            <span class="w-9 h-9 rounded-md bg-crimson-red-bg text-crimson-red-text flex items-center justify-center">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 14 4 9l5-5"></path>
+                <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"></path>
+              </svg>
+            </span>
+            <span class="font-label text-label-sm text-light-on-surface leading-tight" data-design-text-token="label-sm">Retur Barang</span>
+          </a>
+
+          <!-- 7. Penagihan AR -->
+          <a href="../ar-collection/ArCollectionScreen.html" class="rounded-lg bg-light-surface-container border border-light-outline-variant py-2.5 px-2 shadow-[0_2px_6px_-2px_rgba(17,24,39,0.04)] flex flex-col items-center justify-center gap-1.5 text-center hover:border-obsidian-charcoal transition-colors duration-state-change ease-state-change">
+            <span class="w-9 h-9 rounded-md bg-signal-green-bg text-signal-green-text flex items-center justify-center">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"></path>
+                <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"></path>
+              </svg>
+            </span>
+            <span class="font-label text-label-sm text-light-on-surface leading-tight" data-design-text-token="label-sm">Penagihan AR</span>
+          </a>
+
+          <!-- 8. Activity Progress -->
+          <a href="../activity-progress/ActivityProgressScreen.html" class="rounded-lg bg-light-surface-container border border-light-outline-variant py-2.5 px-2 shadow-[0_2px_6px_-2px_rgba(17,24,39,0.04)] flex flex-col items-center justify-center gap-1.5 text-center hover:border-obsidian-charcoal transition-colors duration-state-change ease-state-change">
+            <span class="w-9 h-9 rounded-md bg-light-surface-container-low text-obsidian-charcoal flex items-center justify-center">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22 12h-4l-3 9L9 3l-3 9H2"></path>
+              </svg>
+            </span>
+            <span class="font-label text-label-sm text-light-on-surface leading-tight" data-design-text-token="label-sm">Activity Progress</span>
+          </a>
+
+          <!-- 9. Promo & Bonus -->
+          <a href="../catalog/CatalogScreen.html" title="Trade Promo &amp; Bonus Simulator" class="rounded-lg bg-light-surface-container border border-light-outline-variant py-2.5 px-2 shadow-[0_2px_6px_-2px_rgba(17,24,39,0.04)] flex flex-col items-center justify-center gap-1.5 text-center hover:border-obsidian-charcoal transition-colors duration-state-change ease-state-change">
+            <span class="w-9 h-9 rounded-md bg-obsidian-charcoal text-electric-lime flex items-center justify-center">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z"></path>
+                <path d="M7 7h.01"></path>
+                <path d="M15 9l-6 6"></path>
+                <circle cx="10.5" cy="10.5" r=".5" fill="currentColor"></circle>
+                <circle cx="14.5" cy="14.5" r=".5" fill="currentColor"></circle>
+              </svg>
+            </span>
+            <span class="font-label text-label-sm text-light-on-surface leading-tight" data-design-text-token="label-sm">Promo &amp; Bonus</span>
+          </a>
+
+          <!-- 10. Katalog SKU -->
+          <a href="../catalog/CatalogScreen.html" class="rounded-lg bg-light-surface-container border border-light-outline-variant py-2.5 px-2 shadow-[0_2px_6px_-2px_rgba(17,24,39,0.04)] flex flex-col items-center justify-center gap-1.5 text-center hover:border-obsidian-charcoal transition-colors duration-state-change ease-state-change">
+            <span class="w-9 h-9 rounded-md bg-light-surface-container-low text-obsidian-charcoal flex items-center justify-center">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path>
+                <path d="m3.3 7 8.7 5 8.7-5"></path><path d="M12 22V12"></path>
+              </svg>
+            </span>
+            <span class="font-label text-label-sm text-light-on-surface leading-tight" data-design-text-token="label-sm">Katalog SKU</span>
+          </a>
+
+          <!-- 11. Batch Sync (with "3" counter dot) -->
+          <a href="../sync/SyncQueueScreen.html" class="relative rounded-lg bg-light-surface-container border border-light-outline-variant py-2.5 px-2 shadow-[0_2px_6px_-2px_rgba(17,24,39,0.04)] flex flex-col items-center justify-center gap-1.5 text-center hover:border-obsidian-charcoal transition-colors duration-state-change ease-state-change">
+            <span class="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-amber-sync text-obsidian-charcoal font-bold font-mono text-mono-xs flex items-center justify-center tabular-nums" data-design-text-token="mono-xs">3</span>
+            <span class="w-9 h-9 rounded-md bg-amber-sync-bg text-amber-sync-text flex items-center justify-center">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                <path d="M3 3v5h5"></path>
+                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path>
+                <path d="M16 16h5v5"></path>
+              </svg>
+            </span>
+            <span class="font-label text-label-sm text-light-on-surface leading-tight" data-design-text-token="label-sm">Batch Sync</span>
+          </a>
+
+          <!-- 12. Absensi GPS -->
+          <a href="../profile/ProfileScreen.html" class="rounded-lg bg-light-surface-container border border-light-outline-variant py-2.5 px-2 shadow-[0_2px_6px_-2px_rgba(17,24,39,0.04)] flex flex-col items-center justify-center gap-1.5 text-center hover:border-obsidian-charcoal transition-colors duration-state-change ease-state-change">
+            <span class="w-9 h-9 rounded-md bg-signal-green-bg text-signal-green-text flex items-center justify-center">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                <circle cx="9" cy="7" r="4"></circle>
+                <polyline points="16 11 18 13 22 9"></polyline>
+              </svg>
+            </span>
+            <span class="font-label text-label-sm text-light-on-surface leading-tight" data-design-text-token="label-sm">Absensi GPS</span>
+          </a>
+
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Standardized 4-Tab Floating Bottom Navigation Pill Dock -->
+    <nav aria-label="Navigasi Utama" class="w-full px-page-margin pt-gutter-sm pb-gutter-lg">
+      <div class="bg-light-surface-container/95 border border-light-outline-variant rounded-full p-1.5 shadow-[0_8px_24px_-4px_rgba(17,24,39,0.12)] grid grid-cols-4 items-center gap-1">
+        <!-- Active Pill: Dashboard -->
+        <a href="#dashboard" aria-current="page" class="inline-flex items-center justify-center gap-1.5 rounded-full bg-obsidian-charcoal text-light-on-primary py-2.5 px-1 font-label text-label-sm transition-colors duration-state-change ease-state-change">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="7" height="9" x="3" y="3" rx="1"></rect>
+            <rect width="7" height="5" x="14" y="3" rx="1"></rect>
+            <rect width="7" height="9" x="14" y="12" rx="1"></rect>
+            <rect width="7" height="5" x="3" y="16" rx="1"></rect>
+          </svg>
+          <span data-design-text-token="label-sm">Dashboard</span>
+        </a>
+
+        <!-- Map -->
+        <a href="../home/HomeScreen.html" class="inline-flex items-center justify-center gap-1.5 rounded-full text-light-on-surface-variant hover:text-light-on-surface py-2.5 px-1 font-label text-label-sm transition-colors duration-state-change ease-state-change">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon>
+            <line x1="9" x2="9" y1="3" y2="18"></line><line x1="15" x2="15" y1="6" y2="21"></line>
+          </svg>
+          <span data-design-text-token="label-sm">Map</span>
+        </a>
+
+        <!-- Orders -->
+        <a href="../orders-history/OrdersHistoryScreen.html" class="inline-flex items-center justify-center gap-1.5 rounded-full text-light-on-surface-variant hover:text-light-on-surface py-2.5 px-1 font-label text-label-sm transition-colors duration-state-change ease-state-change">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"></path>
+            <path d="M8 7h8"></path><path d="M8 11h8"></path><path d="M8 15h5"></path>
+          </svg>
+          <span data-design-text-token="label-sm">Orders</span>
+        </a>
+
+        <!-- Sync -->
+        <a href="../sync/SyncQueueScreen.html" class="inline-flex items-center justify-center gap-1.5 rounded-full text-light-on-surface-variant hover:text-light-on-surface py-2.5 px-1 font-label text-label-sm transition-colors duration-state-change ease-state-change">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+            <path d="M3 3v5h5"></path>
+            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path>
+            <path d="M16 16h5v5"></path>
+          </svg>
+          <span data-design-text-token="label-sm">Sync</span>
+        </a>
+      </div>
+    </nav>
+
+  </div>
+
+
+
+</body></html>

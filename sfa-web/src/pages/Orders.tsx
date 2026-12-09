@@ -1,0 +1,297 @@
+import { useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Icon } from '../components/Icon';
+import { api } from '../api';
+import { useAuthStore } from '../stores/auth';
+import { formatIDR, formatDate, type DocumentRow, type DocumentDetail, type MasterData } from '../types';
+
+interface DocumentsResponse { documents: DocumentRow[]; total: number }
+type StatusFilter = 'all' | 'Draft' | 'Final';
+
+export default function Orders() {
+  const role = useAuthStore((s) => s.user?.role);
+  const canMutate = role === 'superadmin' || role === 'officer';
+  const queryClient = useQueryClient();
+
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [salesFilter, setSalesFilter] = useState('all');
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+
+  const { data } = useQuery<DocumentsResponse>({
+    queryKey: ['documents'],
+    queryFn: () => api.get('/api/documents?limit=500'),
+  });
+  const { data: master } = useQuery<MasterData>({
+    queryKey: ['master-data'],
+    queryFn: () => api.get('/api/master-data'),
+    staleTime: 600_000,
+  });
+  const { data: detailData } = useQuery<{ document: DocumentDetail }>({
+    queryKey: ['document', selectedId],
+    queryFn: () => api.get(`/api/documents/${selectedId}`),
+    enabled: selectedId !== null,
+  });
+
+  const docs = data?.documents ?? [];
+  const salesmen = useMemo(
+    () => Array.from(new Set(docs.map((d) => d.salesman).filter(Boolean))) as string[],
+    [docs],
+  );
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return docs.filter((d) => {
+      if (statusFilter !== 'all' && d.status !== statusFilter) return false;
+      if (salesFilter !== 'all' && d.salesman !== salesFilter) return false;
+      if (!q) return true;
+      return [d.salesman, d.product, d.period, d.wilayah, `DOC-${d.id}`]
+        .some((v) => v?.toLowerCase?.().includes(q));
+    });
+  }, [docs, search, statusFilter, salesFilter]);
+
+  const doc = detailData?.document;
+
+  const finalize = async (id: number) => {
+    await api.post(`/api/documents/${id}/finalize`);
+    queryClient.invalidateQueries({ queryKey: ['documents'] });
+    queryClient.invalidateQueries({ queryKey: ['document', id] });
+  };
+
+  const exportCsv = () => {
+    const header = 'Faktur,Salesman,Wilayah,Produk,Periode,Status,Insentif';
+    const rows = filtered.map((d) =>
+      [`DOC-${d.id}`, d.salesman ?? '', d.wilayah ?? '', d.product ?? '', d.period ?? '', d.status, d.insentifTotal ?? 0]
+        .map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','));
+    const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sfa-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <main className="flex-1 p-6 flex flex-col gap-5">
+      {/* Page header */}
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-col gap-0.5">
+          <h1 className="font-headline text-headline-lg text-light-on-surface">Field Orders</h1>
+          <p className="font-body text-body-sm text-light-on-surface-variant">
+            Real-time &amp; offline-synced dokumen incentive
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={exportCsv}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal font-label text-label-lg hover:bg-sidebar-hover transition-colors duration-state-change ease-state-change"
+        >
+          <Icon name="download" size={18} />
+          <span className="whitespace-nowrap">Export CSV / Excel</span>
+        </button>
+      </div>
+
+      {/* Filter bar */}
+      <section
+        aria-label="Order Filters"
+        className="bg-pure-white border border-light-outline-variant rounded-md p-3.5 grid gap-3 items-center"
+        style={{ gridTemplateColumns: '1fr 1fr 1fr 1.4fr' }}
+      >
+        <select
+          aria-label="Filter by Sales Rep"
+          value={salesFilter}
+          onChange={(e) => setSalesFilter(e.target.value)}
+          className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-2 px-3 focus:border-obsidian-charcoal focus:ring-0"
+        >
+          <option value="all">All Sales Reps</option>
+          {salesmen.map((s) => <option key={s} value={s}>{s}</option>)}
+        </select>
+
+        <select
+          aria-label="Filter by Territory"
+          className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-2 px-3 focus:border-obsidian-charcoal focus:ring-0"
+          defaultValue="all"
+        >
+          <option value="all">All Territories</option>
+          {(master?.branches ?? []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+        </select>
+
+        <select
+          aria-label="Filter by Status"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+          className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-2 px-3 focus:border-obsidian-charcoal focus:ring-0"
+        >
+          <option value="all">Status: All</option>
+          <option value="Draft">Draft Only</option>
+          <option value="Final">Final Only</option>
+        </select>
+
+        <div className="relative flex items-center">
+          <Icon name="search" size={17} className="text-light-on-surface-variant absolute left-3 pointer-events-none" />
+          <input
+            type="search"
+            aria-label="Search by Faktur or Wilayah"
+            placeholder="Search Faktur No or Wilayah..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full pl-9 pr-3 py-2 rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:bg-pure-white focus:border-obsidian-charcoal focus:ring-0"
+          />
+        </div>
+      </section>
+
+      {/* Table + drawer */}
+      <div className="flex gap-5 items-start">
+        <section aria-label="Field Orders Table" className="flex-1 min-w-0 bg-pure-white border border-light-outline-variant rounded-lg p-4 flex flex-col gap-4">
+          <div className="w-full overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-light-outline-variant text-light-on-surface-variant">
+                  <th className="py-2.5 pr-1.5 font-label text-label-sm uppercase tracking-wider whitespace-nowrap">Faktur No</th>
+                  <th className="py-2.5 px-1.5 font-label text-label-sm uppercase tracking-wider whitespace-nowrap">Time</th>
+                  <th className="py-2.5 px-1.5 font-label text-label-sm uppercase tracking-wider whitespace-nowrap">Sales Rep</th>
+                  <th className="py-2.5 px-1.5 font-label text-label-sm uppercase tracking-wider whitespace-nowrap">Wilayah</th>
+                  <th className="py-2.5 px-1.5 font-label text-label-sm uppercase tracking-wider whitespace-nowrap">Status</th>
+                  <th className="py-2.5 px-1.5 font-label text-label-sm uppercase tracking-wider whitespace-nowrap">Produk</th>
+                  <th className="py-2.5 px-1.5 font-label text-label-sm uppercase tracking-wider text-right whitespace-nowrap">Insentif</th>
+                  <th className="py-2.5 pl-1.5 font-label text-label-sm uppercase tracking-wider text-right whitespace-nowrap">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-light-outline-variant">
+                {filtered.map((d) => (
+                  <tr key={d.id}>
+                    <td className="py-3 pr-1.5">
+                      <span className="font-mono text-mono-sm tabular-nums text-enterprise-blue whitespace-nowrap">DOC-{String(d.id).padStart(4, '0')}</span>
+                    </td>
+                    <td className="py-3 px-1.5">
+                      <span className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">
+                        {formatDate(d.updatedAt)}
+                      </span>
+                    </td>
+                    <td className="py-3 px-1.5">
+                      <span className="font-body text-body-sm text-light-on-surface whitespace-nowrap">{d.salesman ?? '-'}</span>
+                    </td>
+                    <td className="py-3 px-1.5">
+                      <span className="font-label text-label-lg text-light-on-surface whitespace-nowrap">{d.wilayah ?? '-'}</span>
+                    </td>
+                    <td className="py-3 px-1.5">
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border whitespace-nowrap ${
+                        d.status === 'Final'
+                          ? 'bg-gps-verified-soft border-gps-verified'
+                          : 'bg-crimson-red-soft border-crimson-red'
+                      }`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${d.status === 'Final' ? 'bg-gps-verified' : 'bg-crimson-red'} shrink-0`} />
+                        <span className="font-label text-label-sm text-light-on-surface whitespace-nowrap">{d.status}</span>
+                      </span>
+                    </td>
+                    <td className="py-3 px-1.5">
+                      <span className="font-body text-body-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">{d.product ?? '-'}</span>
+                    </td>
+                    <td className="py-3 px-1.5 text-right">
+                      <span className="font-mono text-mono-sm tabular-nums text-light-on-surface whitespace-nowrap">{formatIDR(d.insentifTotal)}</span>
+                    </td>
+                    <td className="py-3 pl-1.5">
+                      <div className="flex items-center justify-end gap-1.5">
+                        {canMutate && d.status === 'Draft' && (
+                          <button
+                            type="button"
+                            onClick={() => finalize(d.id)}
+                            className="inline-flex items-center px-2.5 py-1 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal hover:bg-sidebar-hover transition-colors duration-state-change ease-state-change whitespace-nowrap"
+                          >
+                            <span className="font-label text-label-sm whitespace-nowrap">Finalisasi</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          aria-label={`Open line-item drawer for DOC-${d.id}`}
+                          onClick={() => setSelectedId(d.id)}
+                          className="w-6 h-6 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal inline-flex items-center justify-center hover:bg-sidebar-hover transition-colors duration-state-change ease-state-change shrink-0"
+                        >
+                          <Icon name="chevron_right" size={15} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {filtered.length === 0 && (
+                  <tr>
+                    <td colSpan={8} className="py-10 text-center font-body text-body-sm text-light-on-surface-variant">
+                      Tidak ada dokumen yang cocok.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* Line-item drawer */}
+        {selectedId !== null && doc && (
+          <article className="w-80 shrink-0 bg-pure-white rounded-xl p-5 hud-shadow border border-light-outline-variant flex flex-col gap-3.5 sticky top-6">
+            <header className="flex flex-col items-start gap-2">
+              <div className="flex flex-col gap-0.5 w-full">
+                <h2 className="font-headline text-headline-md text-light-on-surface whitespace-nowrap">
+                  DOC-{String(doc.id).padStart(4, '0')}
+                </h2>
+                <p className="font-body text-body-sm text-light-on-surface-variant">
+                  {doc.salesman ?? '-'} • {formatDate(doc.updatedAt)}
+                </p>
+              </div>
+              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-label text-label-sm ${
+                doc.status === 'Final' ? 'bg-gps-verified text-on-gps-verified' : 'bg-crimson-red text-on-crimson-red'
+              }`}>
+                <Icon name={doc.status === 'Final' ? 'verified' : 'schedule'} size={14} />
+                <span className="tabular-nums">{doc.status}</span>
+              </span>
+            </header>
+
+            <div className="rounded-lg bg-map-ground p-3 border border-light-outline-variant flex flex-col gap-1">
+              <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Insentif Total</span>
+              <p className="font-label text-label-lg tabular-nums text-light-on-surface">{formatIDR(doc.insentifTotal)}</p>
+            </div>
+
+            {doc.golonganRows.length > 0 && (
+              <div className="flex flex-col gap-1.5">
+                <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Golongan</span>
+                {doc.golonganRows.map((g) => (
+                  <div key={g.id} className="flex justify-between text-body-sm bg-map-ground rounded-DEFAULT px-3 py-2">
+                    <span className="text-light-on-surface">{g.label ?? '-'}</span>
+                    <span className="text-light-on-surface-variant tabular-nums">{g.achievement ?? 0} / {g.target ?? 0}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {doc.criteriaRows.length > 0 && (
+              <div className="flex flex-col gap-1.5">
+                <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Kriteria</span>
+                {doc.criteriaRows.map((c) => (
+                  <div key={c.id} className="flex justify-between text-body-sm bg-map-ground rounded-DEFAULT px-3 py-2">
+                    <span className="text-light-on-surface">{c.label}</span>
+                    <span className="text-light-on-surface-variant tabular-nums">
+                      {c.achievementValue ?? 0} / {c.targetValue ?? 0}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <footer>
+              <button
+                type="button"
+                onClick={() => setSelectedId(null)}
+                className="w-full inline-flex items-center justify-between gap-3 px-4 py-2.5 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal font-label text-label-lg hover:bg-sidebar-hover transition-colors duration-state-change ease-state-change"
+              >
+                <span>Tutup Detail</span>
+                <span className="w-6 h-6 rounded-full bg-pure-white text-obsidian-charcoal inline-flex items-center justify-center shrink-0">
+                  <Icon name="close" size={16} />
+                </span>
+              </button>
+            </footer>
+          </article>
+        )}
+      </div>
+    </main>
+  );
+}

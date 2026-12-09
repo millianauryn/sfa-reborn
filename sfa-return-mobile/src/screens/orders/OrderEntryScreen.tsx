@@ -1,0 +1,583 @@
+﻿import React, { useEffect, useMemo, useState } from 'react';
+import {
+  View, Text, TextInput, ScrollView, Alert, StyleSheet, TouchableOpacity,
+} from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import * as ImagePicker from 'expo-image-picker';
+import { api } from '../../utils/api';
+import { useOffline } from '../../hooks/useOffline';
+import { useOfflineStore } from '../../stores';
+import { Card } from '../../components/Card';
+import { Button } from '../../components/Button';
+import { StatusBadge } from '../../components/Badge';
+import { HeadlineMd, Title, Body, BodySm, Label, LabelSm, Mono } from '../../components/Typography';
+import {
+  PlusIcon, MinusIcon, GpsIcon, PackageIcon, ChevronRightIcon,
+} from '../../components/Icons';
+import { getCurrentLocation, gpsStatusLabel, type GpsFix } from '../../services/location';
+import { enqueue } from '../../services/offlineQueue';
+import { formatCurrency, generatePeriodOptions, isValidPeriod, parseMoney } from '../../utils/formatters';
+
+interface CriteriaDef { id: number; label: string; targetUnit: string | null }
+interface OutletsResponse { outlets: Array<{ id: number; name: string }> }
+interface CatalogBrand {
+  id: number;
+  principalId: number;
+  name: string;
+  priceKarton: number | null;
+  priceBox: number | null;
+  pricePcs: number | null;
+  isActive: number;
+}
+interface CatalogMasterData { brands: CatalogBrand[] }
+
+interface OrderItem {
+  productId: number;
+  karton: number;
+  box: number;
+  pcs: number;
+}
+
+const lineTotal = (b: CatalogBrand, it: OrderItem): number =>
+  it.karton * (b.priceKarton ?? 0) + it.box * (b.priceBox ?? 0) + it.pcs * (b.pricePcs ?? 0);
+
+interface GolonganDraft {
+  key: string;
+  label: string;
+  target: string;
+  achievement: string;
+}
+
+export function OrderEntryScreen() {
+  const navigation = useNavigation<any>();
+  const queryClient = useQueryClient();
+  const { isOnline } = useOffline();
+  const incrementPendingSync = useOfflineStore((s) => s.incrementPendingSync);
+
+  const [salesman, setSalesman] = useState('');
+  const [product, setProduct] = useState('');
+  const [period, setPeriod] = useState('');
+  const [wilayah, setWilayah] = useState('');
+  const [insentifTotal, setInsentifTotal] = useState('');
+  const [docKind, setDocKind] = useState<'sales' | 'spv'>('sales');
+  const [golongan, setGolongan] = useState<GolonganDraft[]>([
+    { key: 'g-1', label: '', target: '', achievement: '' },
+  ]);
+  const [criteriaAch, setCriteriaAch] = useState<Record<number, string>>({});
+  const [gpsFix, setGpsFix] = useState<GpsFix | null>(null);
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const periodOptions = useMemo(() => generatePeriodOptions(12), []);
+
+  const { data: criteriaData } = useQuery({
+    queryKey: ['criteria-definitions'],
+    queryFn: () => api.get<{ criteria: CriteriaDef[] }>('/criteria-definitions'),
+    staleTime: 600_000,
+  });
+  const { data: outletsData } = useQuery({
+    queryKey: ['outlets'],
+    queryFn: () => api.get<OutletsResponse>('/outlets'),
+    staleTime: 600_000,
+  });
+  const outlets = outletsData?.outlets ?? [];
+  const [outletId, setOutletId] = useState<number | null>(null);
+
+  // Multi-unit SKU order items
+  const { data: catalogData } = useQuery({
+    queryKey: ['master-data'],
+    queryFn: () => api.get<CatalogMasterData>('/master-data'),
+    staleTime: 600_000,
+  });
+  const catalog = (catalogData?.brands ?? []).filter((b) => b.isActive === 1);
+  const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
+
+  const brandById = (id: number) => catalog.find((b) => b.id === id);
+  const orderTotal = orderItems.reduce(
+    (sum, it) => sum + lineTotal(brandById(it.productId)!, it), 0,
+  );
+
+  const setQty = (productId: number, unit: 'karton' | 'box' | 'pcs', delta: number) => {
+    setOrderItems((items) => items.map((it) =>
+      it.productId === productId
+        ? { ...it, [unit]: Math.max(0, it[unit] + delta) }
+        : it,
+    ));
+  };
+  const toggleProduct = (productId: number) => {
+    setOrderItems((items) =>
+      items.some((it) => it.productId === productId)
+        ? items.filter((it) => it.productId !== productId)
+        : [...items, { productId, karton: 0, box: 0, pcs: 0 }],
+    );
+  };
+  const orderSummary = orderItems
+    .filter((it) => it.karton + it.box + it.pcs > 0)
+    .map((it) => {
+      const parts: string[] = [];
+      if (it.karton) parts.push(`${it.karton} Ktn`);
+      if (it.box) parts.push(`${it.box} Box`);
+      if (it.pcs) parts.push(`${it.pcs} PCS`);
+      return `${parts.join(', ')} ${brandById(it.productId)?.name ?? ''}`;
+    })
+    .join('; ');
+  const criteria = criteriaData?.criteria ?? [];
+
+  // GPS auto-capture on open
+  useEffect(() => {
+    let cancelled = false;
+    getCurrentLocation().then((fix) => {
+      if (!cancelled) setGpsFix(fix);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  const refreshGps = async () => {
+    const fix = await getCurrentLocation();
+    setGpsFix(fix);
+    if (!fix) Alert.alert('GPS', 'Izin lokasi ditolak atau tidak tersedia.');
+  };
+
+  const takePhoto = async () => {
+    const permissionResult = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permissionResult.granted) {
+      Alert.alert('Kamera', 'Izin kamera ditolak.');
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({ quality: 0.7 });
+    if (!result.canceled && result.assets?.[0]?.uri) {
+      setPhotoUri(result.assets[0].uri);
+    }
+  };
+
+  const setGolonganRow = (key: string, patch: Partial<GolonganDraft>) => {
+    setGolongan((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  };
+
+  const addGolonganRow = () => {
+    setGolongan((rows) => [...rows, {
+      key: `g-${Date.now()}`, label: '', target: '', achievement: '',
+    }]);
+  };
+  const removeGolonganRow = (key: string) => {
+    setGolongan((rows) => (rows.length > 1 ? rows.filter((r) => r.key !== key) : rows));
+  };
+
+  const save = async () => {
+    // Validation
+    if (!salesman.trim()) return Alert.alert('Validasi', 'Salesman wajib diisi.');
+    if (!period || !isValidPeriod(period)) {
+      return Alert.alert('Validasi', 'Periode wajib berformat YYYY-MM, contoh: 2026-12.');
+    }
+
+    const payload: Record<string, unknown> = {
+      salesman: salesman.trim(),
+      // Multi-unit SKU order: computed from catalog prices
+      product: orderSummary || (product.trim() || null),
+      period,
+      wilayah: wilayah.trim() || null,
+      insentifTotal: orderItems.some((it) => it.karton + it.box + it.pcs > 0)
+        ? orderTotal
+        : (parseMoney(insentifTotal) ?? 0),
+      docKind,
+      outletId,
+      // Photo is a local reference — kept on-device until an upload endpoint exists.
+      photoUri: photoUri ?? null,
+      gps: gpsFix ? { latitude: gpsFix.latitude, longitude: gpsFix.longitude, accuracy: gpsFix.accuracy } : null,
+      golonganRows: golongan
+        .filter((g) => g.label.trim())
+        .map((g) => ({
+          label: g.label.trim(),
+          target: parseMoney(g.target) ?? 0,
+          achievement: parseMoney(g.achievement) ?? 0,
+        })),
+      criteriaRows: criteria
+        .filter((c) => criteriaAch[c.id]?.trim())
+        .map((c) => ({
+          criteriaId: c.id,
+          label: c.label,
+          targetUnit: c.targetUnit ?? null,
+          achievementValue: parseMoney(criteriaAch[c.id] ?? '') ?? 0,
+        })),
+    };
+
+    setSaving(true);
+    try {
+      if (isOnline) {
+        await api.post('/documents', payload);
+        queryClient.invalidateQueries({ queryKey: ['documents'] });
+        Alert.alert('Tersimpan', 'Dokumen berhasil dibuat di server.', [
+          { text: 'OK', onPress: () => navigation.goBack() },
+        ]);
+      } else {
+        // Offline: enqueue for the batch sync engine.
+        await enqueue({
+          entity: 'document',
+          operation: 'create',
+          payload,
+          label: `Dokumen baru • ${salesman.trim()} • ${period}`,
+        });
+        incrementPendingSync();
+        Alert.alert(
+          'Tersimpan Offline',
+          'Dokumen masuk antrian sync dan akan dikirim saat online.',
+          [{ text: 'OK', onPress: () => navigation.goBack() }],
+        );
+      }
+    } catch (e: any) {
+      Alert.alert('Gagal', e?.message ?? 'Dokumen tidak dapat disimpan');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <ScrollView style={styles.container} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <View style={styles.header}>
+        <HeadlineMd>Input Dokumen</HeadlineMd>
+        <BodySm>
+          {isOnline ? 'Online — langsung tersimpan ke server.' : 'Offline — akan masuk antrian sync.'}
+        </BodySm>
+      </View>
+
+      {/* GPS status */}
+      <Card variant="action" style={styles.card}>
+        <View style={styles.gpsRow}>
+          <GpsIcon size={18} color={gpsFix ? '#16A34A' : '#94A3B8'} />
+          <Mono>{gpsStatusLabel(gpsFix)}</Mono>
+          <TouchableOpacity onPress={refreshGps} style={styles.gpsRefresh}>
+            <LabelSm style={{ color: '#1E40AF' }}>Perbarui</LabelSm>
+          </TouchableOpacity>
+        </View>
+        {gpsFix && (
+          <Mono style={styles.gpsCoords}>
+            {gpsFix.latitude.toFixed(5)}, {gpsFix.longitude.toFixed(5)}
+          </Mono>
+        )}
+      </Card>
+
+      {/* Main fields */}
+      <Card variant="outlined" style={styles.card}>
+        <Label style={styles.fieldLabel}>Salesman *</Label>
+        <TextInput style={styles.input} value={salesman} onChangeText={setSalesman} placeholder="Nama salesman" placeholderTextColor="#94A3B8" />
+
+        <Label style={styles.fieldLabel}>Produk</Label>
+        <TextInput style={styles.input} value={product} onChangeText={setProduct} placeholder="Nama produk" placeholderTextColor="#94A3B8" />
+
+        <Label style={styles.fieldLabel}>Periode * (YYYY-MM)</Label>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.periodScroll}>
+          {periodOptions.map((p) => (
+            <TouchableOpacity
+              key={p}
+              onPress={() => setPeriod(p)}
+              style={[styles.periodChip, period === p && styles.periodChipActive]}
+            >
+              <LabelSm style={{ color: period === p ? '#FFFFFF' : '#475569' }}>{p}</LabelSm>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+
+        <Label style={styles.fieldLabel}>Wilayah</Label>
+        <TextInput style={styles.input} value={wilayah} onChangeText={setWilayah} placeholder="Wilayah / territory" placeholderTextColor="#94A3B8" />
+
+        <Label style={styles.fieldLabel}>Insentif Total (Rp)</Label>
+        <TextInput
+          style={styles.input}
+          value={insentifTotal}
+          onChangeText={setInsentifTotal}
+          placeholder="0"
+          placeholderTextColor="#94A3B8"
+          keyboardType="numeric"
+        />
+
+        <Label style={styles.fieldLabel}>Jenis Dokumen</Label>
+        <View style={styles.kindRow}>
+          {(['sales', 'spv'] as const).map((k) => (
+            <TouchableOpacity
+              key={k}
+              onPress={() => setDocKind(k)}
+              style={[styles.kindChip, docKind === k && styles.kindChipActive]}
+            >
+              <LabelSm style={{ color: docKind === k ? '#FFFFFF' : '#475569' }}>{k.toUpperCase()}</LabelSm>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {/* Outlet link — ties this faktur to a fixed outlet for AR collection */}
+        {outlets.length > 0 && (
+          <>
+            <Label style={styles.fieldLabel}>Outlet (opsional — untuk penagihan AR):</Label>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.outletScroll}>
+              {outlets.map((o) => (
+                <TouchableOpacity
+                  key={o.id}
+                  onPress={() => setOutletId((prev) => (prev === o.id ? null : o.id))}
+                  style={[styles.outletChip, outletId === o.id && styles.outletChipActive]}
+                >
+                  <LabelSm style={{ color: outletId === o.id ? '#FFFFFF' : '#475569' }}>{o.name}</LabelSm>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </>
+        )}
+      </Card>
+
+      {/* Multi-unit SKU order items */}
+      {catalog.length > 0 && (
+        <>
+          <Title style={styles.sectionTitle}>Item Order (Multi-Unit)</Title>
+          <Card variant="outlined" style={styles.card} padding="sm">
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.productScroll}>
+              {catalog.map((b) => (
+                <TouchableOpacity
+                  key={b.id}
+                  onPress={() => toggleProduct(b.id)}
+                  style={[styles.productChip, orderItems.some((it) => it.productId === b.id) && styles.productChipActive]}
+                >
+                  <LabelSm style={{ color: orderItems.some((it) => it.productId === b.id) ? '#FFFFFF' : '#475569' }}>
+                    {b.name}
+                  </LabelSm>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
+            {orderItems.map((it) => {
+              const b = brandById(it.productId)!;
+              return (
+                <View key={it.productId} style={styles.itemCard}>
+                  <View style={styles.itemHeader}>
+                    <PackageIcon size={16} color="#1E40AF" />
+                    <Label>{b.name}</Label>
+                    <Mono style={styles.itemLineTotal}>{formatCurrency(lineTotal(b, it))}</Mono>
+                  </View>
+                  {([
+                    ['karton', 'Karton', b.priceKarton],
+                    ['box', 'Box', b.priceBox],
+                    ['pcs', 'PCS', b.pricePcs],
+                  ] as const).map(([unit, label, price]) => (
+                    <View key={unit} style={styles.stepperRow}>
+                      <Mono style={styles.stepperLabel}>
+                        {label} • {formatCurrency(price)}
+                      </Mono>
+                      <View style={styles.stepper}>
+                        <TouchableOpacity
+                          style={styles.stepperBtn}
+                          onPress={() => setQty(it.productId, unit, -1)}
+                        >
+                          <MinusIcon size={14} color="#111827" />
+                        </TouchableOpacity>
+                        <Mono style={styles.stepperQty}>{it[unit]}</Mono>
+                        <TouchableOpacity
+                          style={styles.stepperBtn}
+                          onPress={() => setQty(it.productId, unit, 1)}
+                        >
+                          <PlusIcon size={14} color="#111827" />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              );
+            })}
+
+            {orderItems.length > 0 && (
+              <View style={styles.orderTotalRow}>
+                <Label style={{ color: '#475569' }}>Total Order</Label>
+                <Title style={{ color: '#16A34A' }}>{formatCurrency(orderTotal)}</Title>
+              </View>
+            )}
+            {orderItems.length === 0 && (
+              <BodySm style={styles.productHint}>
+                Pilih produk di atas untuk menyusun order — total terhitung otomatis dari harga katalog.
+              </BodySm>
+            )}
+          </Card>
+        </>
+      )}
+
+      {/* Golongan rows */}
+      <Title style={styles.sectionTitle}>Golongan Produk</Title>
+      {golongan.map((g) => (
+        <Card key={g.key} variant="outlined" style={styles.card} padding="sm">
+          <TextInput
+            style={styles.input}
+            value={g.label}
+            onChangeText={(v) => setGolonganRow(g.key, { label: v })}
+            placeholder="Label golongan (mis. Gol A)"
+            placeholderTextColor="#94A3B8"
+          />
+          <View style={styles.golRowInputs}>
+            <TextInput
+              style={[styles.input, styles.golInput]}
+              value={g.target}
+              onChangeText={(v) => setGolonganRow(g.key, { target: v })}
+              placeholder="Target"
+              placeholderTextColor="#94A3B8"
+              keyboardType="numeric"
+            />
+            <TextInput
+              style={[styles.input, styles.golInput]}
+              value={g.achievement}
+              onChangeText={(v) => setGolonganRow(g.key, { achievement: v })}
+              placeholder="Achievement"
+              placeholderTextColor="#94A3B8"
+              keyboardType="numeric"
+            />
+            <TouchableOpacity
+              onPress={() => removeGolonganRow(g.key)}
+              style={styles.minusBtn}
+              disabled={golongan.length === 1}
+            >
+              <MinusIcon size={16} color="#DC2626" />
+            </TouchableOpacity>
+          </View>
+        </Card>
+      ))}
+      <TouchableOpacity onPress={addGolonganRow} style={styles.addRowBtn}>
+        <PlusIcon size={18} color="#111827" />
+        <Label>Tambah Golongan</Label>
+      </TouchableOpacity>
+
+      {/* Criteria */}
+      {criteria.length > 0 && (
+        <>
+          <Title style={styles.sectionTitle}>Kriteria</Title>
+          <Card variant="outlined" style={styles.card} padding="sm">
+            {criteria.map((c) => (
+              <View key={c.id} style={styles.criteriaRow}>
+                <View style={styles.criteriaLabel}>
+                  <BodySm numberOfLines={1}>{c.label}</BodySm>
+                  {c.targetUnit && <Mono>{c.targetUnit}</Mono>}
+                </View>
+                <TextInput
+                  style={[styles.input, styles.criteriaInput]}
+                  value={criteriaAch[c.id] ?? ''}
+                  onChangeText={(v) => setCriteriaAch((prev) => ({ ...prev, [c.id]: v }))}
+                  placeholder="Achievement"
+                  placeholderTextColor="#94A3B8"
+                  keyboardType="numeric"
+                />
+              </View>
+            ))}
+          </Card>
+        </>
+      )}
+
+      {/* Photo */}
+      <Title style={styles.sectionTitle}>Bukti Foto (opsional)</Title>
+      <Card variant="outlined" style={styles.card} padding="sm">
+        {photoUri ? (
+          <View style={styles.photoRow}>
+            <StatusBadge status="success" label="1 foto tersimpan di perangkat" />
+            <TouchableOpacity onPress={() => setPhotoUri(null)}>
+              <LabelSm style={{ color: '#DC2626' }}>Hapus</LabelSm>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <TouchableOpacity onPress={takePhoto} style={styles.photoBtn}>
+            <PackageIcon size={18} color="#1E40AF" />
+            <Body>Ambil foto dari kamera</Body>
+          </TouchableOpacity>
+        )}
+        <BodySm style={styles.photoNote}>
+          Foto disimpan lokal pada perangkat (upload server menyusul).
+        </BodySm>
+      </Card>
+
+      <Button
+        variant="with-icon"
+        size="lg"
+        fullWidth
+        loading={saving}
+        onPress={save}
+        icon={<ChevronRightIcon size={18} color="#FFFFFF" />}
+        style={styles.saveBtn}
+      >
+        Simpan Dokumen
+      </Button>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#F8FAFC' },
+  header: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 8, gap: 4 },
+  card: { marginHorizontal: 24, marginTop: 12, gap: 10 },
+  gpsRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  gpsRefresh: { marginLeft: 'auto' },
+  gpsCoords: { color: '#16A34A' },
+  fieldLabel: { color: '#475569', fontSize: 12 },
+  input: {
+    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
+    borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10,
+    fontSize: 14, color: '#111827',
+  },
+  periodScroll: { flexDirection: 'row' },
+  periodChip: {
+    borderRadius: 9999, paddingHorizontal: 12, paddingVertical: 6,
+    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
+    marginRight: 8,
+  },
+  periodChipActive: { backgroundColor: '#111827', borderColor: '#111827' },
+  kindRow: { flexDirection: 'row', gap: 8 },
+  kindChip: {
+    borderRadius: 9999, paddingHorizontal: 16, paddingVertical: 6,
+    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
+  },
+  kindChipActive: { backgroundColor: '#111827', borderColor: '#111827' },
+  outletScroll: { marginTop: 4 },
+  outletChip: {
+    borderRadius: 9999, paddingHorizontal: 14, paddingVertical: 7,
+    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
+    marginRight: 8,
+  },
+  outletChipActive: { backgroundColor: '#111827', borderColor: '#111827' },
+  productScroll: { marginTop: 4, marginBottom: 8 },
+  productChip: {
+    borderRadius: 9999, paddingHorizontal: 14, paddingVertical: 7,
+    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
+    marginRight: 8,
+  },
+  productChipActive: { backgroundColor: '#111827', borderColor: '#111827' },
+  itemCard: {
+    backgroundColor: '#F1F5F9', borderRadius: 12, padding: 12, gap: 8,
+    marginTop: 4,
+  },
+  itemHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  itemLineTotal: { marginLeft: 'auto', color: '#16A34A' },
+  stepperRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  stepperLabel: { color: '#475569', flex: 1 },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  stepperBtn: {
+    width: 28, height: 28, borderRadius: 14,
+    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
+    justifyContent: 'center', alignItems: 'center',
+  },
+  stepperQty: { minWidth: 24, textAlign: 'center', color: '#111827', fontWeight: '600', fontSize: 14 },
+  orderTotalRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingTop: 12, borderTopWidth: 1, borderTopColor: '#E2E8F0', marginTop: 8,
+  },
+  productHint: { marginTop: 8, color: '#475569' },
+  sectionTitle: { marginHorizontal: 24, marginTop: 24, marginBottom: 4 },
+  golRowInputs: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  golInput: { flex: 1 },
+  minusBtn: {
+    width: 36, height: 36, borderRadius: 18,
+    backgroundColor: '#FEF2F2', justifyContent: 'center', alignItems: 'center',
+  },
+  addRowBtn: {
+    marginHorizontal: 24, marginTop: 12,
+    flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8,
+  },
+  criteriaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
+  criteriaLabel: { flex: 1, gap: 2 },
+  criteriaInput: { width: 130 },
+  photoRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  photoBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
+  photoNote: { marginTop: 4 },
+  saveBtn: { marginHorizontal: 24, marginTop: 20, marginBottom: 32 },
+});
+
+export default OrderEntryScreen;
