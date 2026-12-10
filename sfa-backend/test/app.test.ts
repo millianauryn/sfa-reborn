@@ -81,6 +81,10 @@ test('login is rate limited after repeated failures', async () => {
   const blocked = await call('POST', '/api/auth/login', { body: { username: 'ratelimit1', password: 'wrong' } });
   expect(blocked.status).toBe(429);
   expect(blocked.json.error.code).toBe('RATE_LIMITED');
+  // Trailing-space variant shares the bucket (MariaDB PAD SPACE would
+  // authenticate it as the same user, so it must not get a fresh counter).
+  const variant = await call('POST', '/api/auth/login', { body: { username: 'ratelimit1 ', password: 'wrong' } });
+  expect(variant.status).toBe(429);
 });
 
 test('CORS allows only configured origins', async () => {
@@ -486,7 +490,12 @@ test('document GPS and check-ins feed /api/tracking with region/cabang filters',
   });
   expect(spoof.json.results[0].status).toBe('synced');
   const asSuper = await call('GET', '/api/tracking?salesman=super', { token: superToken });
-  expect(asSuper.json.points.some((p: any) => p.label === 'Spoof attempt')).toBe(true);
+  const spoofed = asSuper.json.points.find((p: any) => p.label === 'Spoof attempt');
+  expect(spoofed).toBeTruthy();
+  // Position attribution is session-derived too: super has no position, so the
+  // payload's positionId must not leak into branch/region resolution.
+  expect(spoofed.positionId).toBeNull();
+  expect(spoofed.branchName).toBeNull();
   const stillTracker = await call('GET', '/api/tracking?salesman=tracker', { token: superToken });
   expect(stillTracker.json.points.some((p: any) => p.label === 'Spoof attempt')).toBe(false);
 
@@ -566,6 +575,35 @@ test('tracking: isolated point far from every outlet resolves no outlet', async 
   const far = t.json.points.find((p: any) => p.label === 'Isolated point');
   expect(far).toBeTruthy();
   expect(far.outlet).toBeNull();
+});
+
+test('tracking: point with no outlet inside the padded bbox does not 500', async () => {
+  // Remote from every seeded outlet (>11 km pad): nearPoints is empty, so the
+  // nearest-outlet reduce finds nothing and the point must resolve to null.
+  // A dedicated user keeps the bbox tight around this single remote point.
+  db.insert(schema.users).values({
+    username: 'remoteuser', passwordHash: hashPassword('remote123'),
+    role: 'officer', active: true,
+  }).run();
+  const login = await call('POST', '/api/auth/login', {
+    body: { username: 'remoteuser', password: 'remote123' },
+  });
+  expect(login.status).toBe(200);
+  await call('POST', '/api/sync/batch', {
+    token: login.json.token,
+    body: {
+      deviceId: 'remote-test',
+      operations: [{
+        id: 'remote-1', entity: 'checkin', operation: 'create',
+        payload: { latitude: 0, longitude: 0, label: 'Remote point' },
+      }],
+    },
+  });
+  const t = await call('GET', '/api/tracking?salesman=remoteuser', { token: superToken });
+  expect(t.status).toBe(200);
+  const remote = t.json.points.find((p: any) => p.label === 'Remote point');
+  expect(remote).toBeTruthy();
+  expect(remote.outlet).toBeNull();
 });
 
 test('outlet registration, AR summary, and payment recording', async () => {

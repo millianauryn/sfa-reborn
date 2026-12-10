@@ -304,9 +304,10 @@ if (dbDialect === 'mariadb') {
   try { await mariadbPool.query('ALTER TABLE sync_queue ADD COLUMN server_id INT'); } catch { /* exists */ }
   // Idempotent replay guard: one synced row per client op id (NULLs allowed).
   try { await mariadbPool.query('CREATE UNIQUE INDEX idx_syncqueue_opid ON sync_queue (op_id)'); } catch { /* exists */ }
-  // Prune: synced audit rows older than 30 days (created_at is a 'YYYY-MM-DD HH:MM:SS'
-  // string, so lexicographic compare equals datetime compare).
-  try { await mariadbPool.query("DELETE FROM sync_queue WHERE status='synced' AND created_at < DATE_SUB(NOW(), INTERVAL 30 DAY)"); } catch { /* older schema */ }
+  // Prune: synced audit rows older than 30 days, EXCEPT idempotency keys
+  // (op_id rows) which must survive forever or an old retry double-applies.
+  // created_at is a 'YYYY-MM-DD HH:MM:SS' string, so lexicographic = datetime.
+  try { await mariadbPool.query("DELETE FROM sync_queue WHERE status='synced' AND op_id IS NULL AND created_at < DATE_SUB(NOW(), INTERVAL 30 DAY)"); } catch { /* older schema */ }
 
   db = drizzleMysql2(pool, { schema: mysqlSchema, mode: 'default' });
   schemaExport = mysqlSchema;
@@ -608,9 +609,10 @@ if (dbDialect === 'mariadb') {
   // Idempotent replay guard: one synced row per client op id (NULLs allowed).
   // After the ALTERs so existing DBs have the column first.
   sqlite.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_syncqueue_opid ON sync_queue(op_id)');
-  // Prune: synced audit rows older than 30 days (created_at is a 'YYYY-MM-DD HH:MM:SS'
-  // string, so lexicographic compare equals datetime compare).
-  try { sqlite.exec("DELETE FROM sync_queue WHERE status='synced' AND created_at < datetime('now','-30 days')"); } catch { /* older schema */ }
+  // Prune: synced audit rows older than 30 days, EXCEPT idempotency keys
+  // (op_id rows) which must survive forever or an old retry double-applies.
+  // created_at is a 'YYYY-MM-DD HH:MM:SS' string, so lexicographic = datetime.
+  try { sqlite.exec("DELETE FROM sync_queue WHERE status='synced' AND op_id IS NULL AND created_at < datetime('now','-30 days')"); } catch { /* older schema */ }
 
   db = drizzle(sqlite, { schema });
   schemaExport = schema;

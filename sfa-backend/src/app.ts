@@ -245,8 +245,16 @@ export const app = new Elysia()
       return { error: { code: 'VALIDATION_ERROR', message: 'Username dan password wajib diisi' } };
     }
 
-    const attemptKey = username.toLowerCase();
+    // Trim: MariaDB PAD SPACE collation authenticates 'admin ' as 'admin', so
+    // an untrimmed key would give every trailing-space variant a fresh bucket.
+    const attemptKey = username.trim().toLowerCase();
     const now = Date.now();
+    // Drop expired buckets so the map cannot grow with abandoned usernames.
+    if (loginAttempts.size > 1000) {
+      for (const [key, entry] of loginAttempts) {
+        if (entry.resetAt <= now) loginAttempts.delete(key);
+      }
+    }
     const attempt = loginAttempts.get(attemptKey);
     if (attempt && attempt.resetAt > now && attempt.count >= MAX_LOGIN_FAILURES) {
       set.status = 429;
@@ -678,6 +686,9 @@ export const app = new Elysia()
       return { error: { code: 'VALIDATION_ERROR', message: 'outletId dan amount (> 0) wajib' } };
     }
 
+    // shortcut: open-amount check is read-then-insert, not one transaction;
+    // concurrent payments can overpay a document. Wrap in a transaction if
+    // payments ever run concurrently.
     if (input.documentId != null) {
       const open = await documentOpenAmount(Number(input.documentId));
       if (open != null && amount > open) {
@@ -754,7 +765,9 @@ export const app = new Elysia()
           const d = distanceMeters(p.latitude, p.longitude, o.latitude, o.longitude);
           return !best || d < best.d ? { ...o, d } : best;
         }, null);
-        if (outlet && outlet.d > MAX_PLAUSIBLE_M) return null; // nothing plausibly nearby
+        // No outlet inside the padded bbox at all, or the nearest is too far:
+        // nothing plausibly nearby, so resolve to null (never deref a null).
+        if (!outlet || outlet.d > MAX_PLAUSIBLE_M) return null;
       }
       const distance = distanceMeters(p.latitude, p.longitude, outlet.latitude, outlet.longitude);
       return {
@@ -871,6 +884,12 @@ export const app = new Elysia()
         // Idempotency: a replay of an already-synced op id is answered from the
         // recorded result instead of running the write again (network retries
         // after a committed insert must not double-pay or double-create).
+        // shortcut: the replay key is global (unique index on op_id); a
+        // colliding id from another device returns that device's serverId.
+        // Scope by device_id if client ids ever stop being random.
+        // shortcut: the key is recorded after the insert, not in the same
+        // transaction; a crash between insert and record can still double-apply.
+        // Wrap both in a transaction if this ever matters.
         if (op.id) {
           const prior = await db.select().from(schema.syncQueue)
             .where(and(eq(schema.syncQueue.opId, String(op.id)), eq(schema.syncQueue.status, 'synced')))
@@ -914,7 +933,7 @@ export const app = new Elysia()
           if (p.gps && typeof p.gps.latitude === 'number' && typeof p.gps.longitude === 'number') {
             await recordLocationPoint(p.gps, {
               salesman: user.username,
-              positionId: user.positionId ?? p.positionId ?? null,
+              positionId: user.positionId ?? null,
               outletId: p.outletId ?? null,
               source: 'order',
               label: `DOC-${docId}`,
@@ -1004,7 +1023,7 @@ export const app = new Elysia()
             { latitude: p.latitude, longitude: p.longitude, accuracy: p.accuracy ?? null },
             {
               salesman: user.username,
-              positionId: user.positionId ?? p.positionId ?? null,
+              positionId: user.positionId ?? null,
               outletId: p.outletId ?? null,
               source: 'checkin',
               label: p.label ?? 'Check-in GPS',
