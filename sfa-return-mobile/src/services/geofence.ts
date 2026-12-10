@@ -6,10 +6,12 @@
 //   Istirahat toggled ON       → 'break'  stopwatch runs; visit/travel paused
 // Every transition is persisted to the local time_sessions SQLite table.
 import * as Location from 'expo-location';
+import { AppState } from 'react-native';
 import { create } from 'zustand';
 import { getLocalDb } from '../db/local';
 import { api } from '../utils/api';
 import { enqueue, loadQueue } from './offlineQueue';
+import { dayStartMs, sumTodayTotals } from './geofenceCore';
 
 export type GeofenceMode = 'travel' | 'visit' | 'break';
 
@@ -58,6 +60,10 @@ function haversineM(lat1: number, lon1: number, lat2: number, lon2: number): num
 }
 
 let watchSub: Location.LocationSubscription | null = null;
+let appStateSub: { remove: () => void } | null = null;
+// First GPS fix after start only establishes the mode: the segment between
+// startWatching and that fix was a guess (travel), never bill it.
+let firstFixPending = false;
 let outlets: OutletRef[] = [];
 let outletsLoaded = false;
 
@@ -160,7 +166,35 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
     if (!outletsLoaded) await loadOutlets();
     await flushUnsyncedSessions();
 
-    set({ watching: true, sessionStart: Date.now() });
+    // Rebuild today's totals from persisted sessions: the store is memory-only
+    // and an app kill would otherwise reset the stopwatches to zero.
+    const rebuilt = sumTodayTotals(
+      getLocalDb().getAllSync<TimeSessionRow>('SELECT * FROM time_sessions'),
+      dayStartMs(Date.now()),
+    );
+
+    firstFixPending = true;
+    set({
+      watching: true,
+      sessionStart: Date.now(),
+      todayTotals: rebuilt.todayTotals,
+      perOutletToday: rebuilt.perOutletToday,
+    });
+
+    // Persist the running session when the app goes to background (kill-safe),
+    // and do not bill the suspended interval after it comes back.
+    if (!appStateSub) {
+      appStateSub = AppState.addEventListener('change', (status) => {
+        const s = useGeofenceStore.getState();
+        if (!s.watching) return;
+        if (status === 'background') {
+          persistSession(s.mode, s.currentOutlet?.id ?? null, s.currentOutlet?.name ?? null, s.sessionStart, Date.now());
+          set({ sessionStart: Date.now() });
+        } else if (status === 'active') {
+          set({ sessionStart: Date.now() });
+        }
+      });
+    }
 
     watchSub = await Location.watchPositionAsync(
       {
@@ -173,6 +207,24 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
         const now = Date.now();
         const { latitude, longitude, accuracy } = pos.coords;
         state.lastAccuracy = accuracy ?? null;
+
+        // First fix: adopt the real mode, bill nothing for the guessed prefix.
+        if (firstFixPending) {
+          firstFixPending = false;
+          if (!state.istirahat) {
+            const near = nearestOutlet(latitude, longitude);
+            const inOutlet = near && near.distanceM <= OUTLET_RADIUS_M ? near.outlet : null;
+            set({
+              mode: inOutlet ? 'visit' : 'travel',
+              currentOutlet: inOutlet,
+              sessionStart: now,
+              lastAccuracy: accuracy ?? null,
+            });
+            return;
+          }
+          set({ sessionStart: now, lastAccuracy: accuracy ?? null });
+          return;
+        }
 
         // Break overrides everything: accumulate break time, ignore transitions.
         if (state.istirahat) {
@@ -258,6 +310,10 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
       watchSub.remove();
       watchSub = null;
     }
+    if (appStateSub) {
+      appStateSub.remove();
+      appStateSub = null;
+    }
     set({ watching: false });
   },
 
@@ -298,11 +354,4 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
 export function currentSessionMs(): number {
   const s = useGeofenceStore.getState();
   return Date.now() - s.sessionStart;
-}
-
-export async function getTodaySessions(): Promise<TimeSessionRow[]> {
-  const rows = getLocalDb().getAllSync<TimeSessionRow>(
-    'SELECT * FROM time_sessions ORDER BY started_at DESC LIMIT 200',
-  );
-  return rows;
 }
