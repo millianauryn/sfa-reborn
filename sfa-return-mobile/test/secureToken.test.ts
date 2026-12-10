@@ -58,6 +58,16 @@ describe('secureToken', () => {
     expect(legacy.data.get(AUTH_STORAGE_KEY)).not.toContain('tok-new');
   });
 
+  test('a failing secure write leaves the legacy token intact', async () => {
+    const legacy = memStorage({ [AUTH_STORAGE_KEY]: JSON.stringify({ user: USER, token: 'tok-old' }) });
+    const secure = memStorage();
+    secure.setItem = async () => { throw new Error('secure store unavailable'); };
+    await expect(restoreSession(secure, legacy)).rejects.toThrow();
+    // Token must be migrated before the legacy blob is stripped: otherwise a
+    // failed secure write destroys the only copy.
+    expect(legacy.data.get(AUTH_STORAGE_KEY)).toContain('tok-old');
+  });
+
   test('clearSession removes both stores', async () => {
     const legacy = memStorage({ [AUTH_STORAGE_KEY]: JSON.stringify({ user: USER }) });
     const secure = memStorage({ [TOKEN_STORAGE_KEY]: 'tok' });

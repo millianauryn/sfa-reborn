@@ -176,8 +176,24 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
         const s = useGeofenceStore.getState();
         if (!s.watching) return;
         if (status === 'background') {
-          persistSession(s.mode, s.currentOutlet?.id ?? null, s.currentOutlet?.name ?? null, s.sessionStart, Date.now());
-          set({ sessionStart: Date.now() });
+          const now = Date.now();
+          persistSession(s.mode, s.currentOutlet?.id ?? null, s.currentOutlet?.name ?? null, s.sessionStart, now);
+          // Add the segment to the in-memory totals too, then reset: otherwise
+          // the stopwatches under-count every backgrounded segment until the
+          // next app start rebuilds from SQLite.
+          set((st) => ({
+            sessionStart: now,
+            todayTotals: { ...st.todayTotals, [st.mode]: st.todayTotals[st.mode] + (now - st.sessionStart) },
+            perOutletToday: st.mode === 'visit' && st.currentOutlet
+              ? {
+                  ...st.perOutletToday,
+                  [st.currentOutlet.id]: {
+                    name: st.currentOutlet.name,
+                    ms: (st.perOutletToday[st.currentOutlet.id]?.ms ?? 0) + (now - st.sessionStart),
+                  },
+                }
+              : st.perOutletToday,
+          }));
         } else if (status === 'active') {
           set({ sessionStart: Date.now() });
         }
@@ -210,7 +226,9 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
             });
             return;
           }
-          set({ sessionStart: now, lastAccuracy: accuracy ?? null });
+          // Break already has its sessionStart from the toggle: keep it, the
+          // segment is real time and must not be dropped.
+          set({ lastAccuracy: accuracy ?? null });
           return;
         }
 

@@ -49,8 +49,10 @@ export async function restoreSession(secure: KVStorage, legacy: KVStorage): Prom
   const secureToken = await secure.getItem(TOKEN_STORAGE_KEY);
   const raw = await legacy.getItem(AUTH_STORAGE_KEY);
   const parsed = parseLegacySession(raw, secureToken != null);
-  if (parsed.legacyRewrite != null) await legacy.setItem(AUTH_STORAGE_KEY, parsed.legacyRewrite);
+  // Secure copy first: if the secure write fails, the legacy blob (the only
+  // other copy of the token) must still be intact for the next attempt.
   if (parsed.tokenToMigrate) await secure.setItem(TOKEN_STORAGE_KEY, parsed.tokenToMigrate);
+  if (parsed.legacyRewrite != null) await legacy.setItem(AUTH_STORAGE_KEY, parsed.legacyRewrite);
   const token = secureToken ?? parsed.tokenToMigrate;
   if (!token || !parsed.user) return null;
   return { user: parsed.user, token };
