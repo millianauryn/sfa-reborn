@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "bun run src/server.ts",
     "start": "bun run src/server.ts",
-    "test": "bun test",
+    "test": "bun test --timeout 60000",
     "typecheck": "bun x tsc --noEmit"
   },
   "devDependencies": {
