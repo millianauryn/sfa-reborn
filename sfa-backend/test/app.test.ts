@@ -579,6 +579,27 @@ test('outlet registration, AR summary, and payment recording', async () => {
   });
   expect(badPay.status).toBe(422);
 
+  // Overpayment against the document's open amount is rejected (open = 4M - 1.5M)
+  const over = await call('POST', '/api/payments', {
+    token: superToken,
+    body: { outletId, documentId: docId2, amount: 3_000_000, method: 'Tunai' },
+  });
+  expect(over.status).toBe(409);
+  expect(over.json.error.code).toBe('PAYMENT_EXCEEDS_OPEN');
+
+  // Exact open amount is accepted
+  const exact = await call('POST', '/api/payments', {
+    token: superToken,
+    body: { outletId, documentId: docId2, amount: 2_500_000, method: 'Tunai' },
+  });
+  expect(exact.status).toBe(201);
+
+  // Unallocated payment beyond outlet outstanding: AR floors at 0, never negative
+  await call('POST', '/api/payments', { token: superToken, body: { outletId, amount: 10_000_000, method: 'Tunai' } });
+  const floored = await call('GET', `/api/ar?outlet_id=${outletId}`, { token: superToken });
+  expect(floored.json.outstanding).toBe(0);
+  expect(floored.json.invoices[0].open).toBe(0);
+
   // AR requires outlet_id
   const noId = await call('GET', '/api/ar', { token: superToken });
   expect(noId.status).toBe(422);

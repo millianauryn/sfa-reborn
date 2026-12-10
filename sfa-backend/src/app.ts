@@ -183,6 +183,18 @@ function forbidden(set: { status?: number | string | undefined }) {
   return { error: { code: 'FORBIDDEN', message: 'Insufficient role' } };
 }
 
+/** Remaining payable amount on a document, or null when no cap applies (doc missing or no insentifTotal). */
+async function documentOpenAmount(documentId: number): Promise<number | null> {
+  const docs = await db.select().from(schema.incentiveDocuments)
+    .where(eq(schema.incentiveDocuments.id, documentId)).limit(1);
+  const doc = docs[0];
+  if (!doc || doc.insentifTotal == null) return null;
+  const pays = await db.select().from(schema.payments)
+    .where(eq(schema.payments.documentId, documentId)).all();
+  const paid = pays.reduce((sum: number, p: any) => sum + p.amount, 0);
+  return Math.max(0, doc.insentifTotal - paid);
+}
+
 export const app = new Elysia()
   .use(cors({
     // Allowlist only — reflecting any Origin with credentials lets any site
@@ -653,6 +665,14 @@ export const app = new Elysia()
       return { error: { code: 'VALIDATION_ERROR', message: 'outletId dan amount (> 0) wajib' } };
     }
 
+    if (input.documentId != null) {
+      const open = await documentOpenAmount(Number(input.documentId));
+      if (open != null && amount > open) {
+        set.status = 409;
+        return { error: { code: 'PAYMENT_EXCEEDS_OPEN', message: `Pembayaran melebihi sisa tagihan (${open})` } };
+      }
+    }
+
     const paymentId = await insertReturningId(schema.payments, {
       outletId: Number(input.outletId),
       documentId: input.documentId != null ? Number(input.documentId) : null,
@@ -922,6 +942,15 @@ export const app = new Elysia()
           const amount = Number(p.amount);
           if (p.outletId == null || !Number.isFinite(amount) || amount <= 0) {
             throw new Error('payload.outletId dan payload.amount (> 0) wajib');
+          }
+          if (p.documentId != null) {
+            const open = await documentOpenAmount(Number(p.documentId));
+            if (open != null && amount > open) {
+              // Conflict, not failure: retrying the same payload can never succeed.
+              await recordSyncOp(deviceId, user.id, 'create', 'payment', op.payload, 'failed');
+              results.push({ ...base, status: 'conflict', error: `amount melebihi sisa tagihan (${open})` });
+              continue;
+            }
           }
           const paymentId = await insertReturningId(schema.payments, {
             outletId: Number(p.outletId),
