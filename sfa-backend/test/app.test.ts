@@ -27,6 +27,7 @@ async function call(method: string, path: string, opts: { token?: string; body?:
 
 let superToken: string;
 let trackerPosId = 0;
+let trackerToken = '';
 
 beforeAll(async () => {
   ({ app } = await import('../src/app'));
@@ -413,9 +414,21 @@ test('document GPS and check-ins feed /api/tracking with region/cabang filters',
       .where(eq(schema.positions.name, 'TRACKER')).get()?.id,
   );
 
+  // A real tracker user: GPS attribution comes from the session, not the payload.
+  // Usernames are stored/looked up lowercase (login lowercases input).
+  db.insert(schema.users).values({
+    username: 'tracker', passwordHash: hashPassword('track123'),
+    role: 'officer', positionId: trackerPosId, active: true,
+  }).run();
+  const trackerLogin = await call('POST', '/api/auth/login', {
+    body: { username: 'tracker', password: 'track123' },
+  });
+  expect(trackerLogin.status).toBe(200);
+  trackerToken = trackerLogin.json.token;
+
   // 1) document create with GPS (source: order)
   const docBatch = await call('POST', '/api/sync/batch', {
-    token: superToken,
+    token: trackerToken,
     body: {
       deviceId: 'track-test',
       operations: [{
@@ -431,7 +444,7 @@ test('document GPS and check-ins feed /api/tracking with region/cabang filters',
 
   // 2) explicit check-in (source: checkin)
   const checkinBatch = await call('POST', '/api/sync/batch', {
-    token: superToken,
+    token: trackerToken,
     body: {
       deviceId: 'track-test',
       operations: [{
@@ -447,7 +460,7 @@ test('document GPS and check-ins feed /api/tracking with region/cabang filters',
   expect(all.status).toBe(200);
   expect(all.json.points.length).toBeGreaterThanOrEqual(2);
   const orderPoint = all.json.points.find((p: any) => p.source === 'order');
-  expect(orderPoint.salesman).toBe('TRACKER');
+  expect(orderPoint.salesman).toBe('tracker');
   expect(orderPoint.branchName).toBe('Cabang Test');
   expect(orderPoint.regionName).toBe('KSL Test');
   expect(Math.abs(orderPoint.latitude + 3.3186)).toBeLessThan(0.0001);
@@ -460,7 +473,24 @@ test('document GPS and check-ins feed /api/tracking with region/cabang filters',
   const bySales = await call('GET', '/api/tracking?salesman=NOBODY', { token: superToken });
   expect(bySales.json.points.length).toBe(0);
 
-  // 5) tracking requires auth
+  // 5) session wins over payload: super posting with salesman:'TRACKER' is recorded as super
+  const spoof = await call('POST', '/api/sync/batch', {
+    token: superToken,
+    body: {
+      deviceId: 'track-test',
+      operations: [{
+        id: 'trk-3', entity: 'checkin', operation: 'create',
+        payload: { latitude: -3.3195, longitude: 114.5955, salesman: 'TRACKER', positionId: trackerPosId, label: 'Spoof attempt' },
+      }],
+    },
+  });
+  expect(spoof.json.results[0].status).toBe('synced');
+  const asSuper = await call('GET', '/api/tracking?salesman=super', { token: superToken });
+  expect(asSuper.json.points.some((p: any) => p.label === 'Spoof attempt')).toBe(true);
+  const stillTracker = await call('GET', '/api/tracking?salesman=tracker', { token: superToken });
+  expect(stillTracker.json.points.some((p: any) => p.label === 'Spoof attempt')).toBe(false);
+
+  // 6) tracking requires auth
   const unauth = await call('GET', '/api/tracking');
   expect(unauth.status).toBe(401);
 });
@@ -482,7 +512,7 @@ test('outlets: fixed locations + visit radius evaluation', async () => {
   // Check-in ~15 m from Toko Sumber Rejeki (seeded id 1, same anchor coords) → in radius (no red)
   // and ~10 km away → out of radius (red + nearest outlet resolved)
   await call('POST', '/api/sync/batch', {
-    token: superToken,
+    token: trackerToken,
     body: {
       deviceId: 'radius-test',
       operations: [
@@ -504,7 +534,7 @@ test('outlets: fixed locations + visit radius evaluation', async () => {
     },
   });
 
-  const tracking = await call('GET', '/api/tracking?salesman=TRACKER', { token: superToken });
+  const tracking = await call('GET', '/api/tracking?salesman=tracker', { token: superToken });
   const rad1 = tracking.json.points.find((p: any) => p.label === 'Kunjungan dalam radius');
   const rad2 = tracking.json.points.find((p: any) => p.label === 'Input di luar radius');
 

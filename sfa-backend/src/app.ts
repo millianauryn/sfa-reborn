@@ -880,11 +880,12 @@ export const app = new Elysia()
           await insertGolonganRows(docId, p.golonganRows);
           await insertCriteriaRows(docId, p.criteriaRows);
 
-          // GPS captured with the document feeds the live map
+          // GPS captured with the document feeds the live map.
+          // Attribution comes from the session — payload salesman is advisory only.
           if (p.gps && typeof p.gps.latitude === 'number' && typeof p.gps.longitude === 'number') {
             await recordLocationPoint(p.gps, {
-              salesman: p.salesman ?? null,
-              positionId: p.positionId ?? null,
+              salesman: user.username,
+              positionId: user.positionId ?? p.positionId ?? null,
               outletId: p.outletId ?? null,
               source: 'order',
               label: `DOC-${docId}`,
@@ -973,8 +974,8 @@ export const app = new Elysia()
           await recordLocationPoint(
             { latitude: p.latitude, longitude: p.longitude, accuracy: p.accuracy ?? null },
             {
-              salesman: p.salesman ?? null,
-              positionId: p.positionId ?? null,
+              salesman: user.username,
+              positionId: user.positionId ?? p.positionId ?? null,
               outletId: p.outletId ?? null,
               source: 'checkin',
               label: p.label ?? 'Check-in GPS',
