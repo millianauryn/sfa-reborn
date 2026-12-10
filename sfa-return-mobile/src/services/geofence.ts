@@ -11,11 +11,9 @@ import { create } from 'zustand';
 import { getLocalDb } from '../db/local';
 import { api } from '../utils/api';
 import { enqueue, loadQueue } from './offlineQueue';
-import { dayStartMs, sumTodayTotals } from './geofenceCore';
+import { dayStartMs, haversineM, nextGeofenceState, OUTLET_RADIUS_M, sumTodayTotals } from './geofenceCore';
 
 export type GeofenceMode = 'travel' | 'visit' | 'break';
-
-const OUTLET_RADIUS_M = 50;
 
 interface OutletRef {
   id: number;
@@ -47,16 +45,6 @@ export interface GeofenceState {
   startWatching: () => Promise<void>;
   stopWatching: () => void;
   toggleIstirahat: () => void;
-}
-
-function haversineM(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const R = 6371000;
-  const rad = (d: number) => (d * Math.PI) / 180;
-  const dLat = rad(lat2 - lat1);
-  const dLon = rad(lon2 - lon1);
-  const a = Math.sin(dLat / 2) ** 2
-    + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(a));
 }
 
 let watchSub: Location.LocationSubscription | null = null;
@@ -227,75 +215,32 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
         }
 
         // Break overrides everything: accumulate break time, ignore transitions.
-        if (state.istirahat) {
-          if (state.mode !== 'break') {
-            // pause current session and switch into break mode
-            persistSession(state.mode, state.currentOutlet?.id ?? null, state.currentOutlet?.name ?? null, state.sessionStart, now);
-            set((s) => ({
-              mode: 'break',
-              currentOutlet: null,
-              sessionStart: now,
-              todayTotals: { ...s.todayTotals },
-            }));
-          }
-          set({ lastAccuracy: accuracy ?? null });
-          return;
+        // All transition decisions live in the pure core so they are unit-tested.
+        const transition = nextGeofenceState(
+          {
+            mode: state.mode,
+            currentOutlet: state.currentOutlet,
+            sessionStart: state.sessionStart,
+            istirahat: state.istirahat,
+            todayTotals: state.todayTotals,
+            perOutletToday: state.perOutletToday,
+          },
+          { latitude, longitude },
+          outlets,
+          now,
+        );
+        if (transition.persist) {
+          const p = transition.persist;
+          persistSession(p.type, p.outletId, p.outletName, p.startedAt, p.endedAt);
         }
-
-        // Leaving break mode: resume from current position semantics below.
-        const near = nearestOutlet(latitude, longitude);
-        const inOutlet = near && near.distanceM <= OUTLET_RADIUS_M ? near.outlet : null;
-
-        if (inOutlet) {
-          // Inside an outlet → visit mode for that outlet
-          const same = state.mode === 'visit' && state.currentOutlet?.id === inOutlet.id;
-          if (!same) {
-            if (state.mode !== 'break') {
-              persistSession(state.mode, state.currentOutlet?.id ?? null, state.currentOutlet?.name ?? null, state.sessionStart, now);
-              set((s) => ({
-                todayTotals: {
-                  ...s.todayTotals,
-                  [s.mode]: s.todayTotals[s.mode] + (now - s.sessionStart),
-                },
-                perOutletToday: s.mode === 'visit' && s.currentOutlet
-                  ? { ...s.perOutletToday, [s.currentOutlet.id]: { name: s.currentOutlet.name, ms: (s.perOutletToday[s.currentOutlet.id]?.ms ?? 0) + (now - s.sessionStart) } }
-                  : s.perOutletToday,
-              }));
-            }
-            set((s) => ({
-              mode: 'visit',
-              currentOutlet: inOutlet,
-              sessionStart: now,
-              lastAccuracy: accuracy ?? null,
-            }));
-          } else {
-            set({ lastAccuracy: accuracy ?? null });
-          }
-        } else {
-          // Outside every outlet → travel mode
-          if (state.mode !== 'travel') {
-            if (state.mode !== 'break') {
-              persistSession(state.mode, state.currentOutlet?.id ?? null, state.currentOutlet?.name ?? null, state.sessionStart, now);
-              set((s) => ({
-                todayTotals: {
-                  ...s.todayTotals,
-                  [s.mode]: s.todayTotals[s.mode] + (now - s.sessionStart),
-                },
-                perOutletToday: s.mode === 'visit' && s.currentOutlet
-                  ? { ...s.perOutletToday, [s.currentOutlet.id]: { name: s.currentOutlet.name, ms: (s.perOutletToday[s.currentOutlet.id]?.ms ?? 0) + (now - s.sessionStart) } }
-                  : s.perOutletToday,
-              }));
-            }
-            set((s) => ({
-              mode: 'travel',
-              currentOutlet: null,
-              sessionStart: now,
-              lastAccuracy: accuracy ?? null,
-            }));
-          } else {
-            set({ lastAccuracy: accuracy ?? null });
-          }
-        }
+        set({
+          mode: transition.next.mode,
+          currentOutlet: transition.next.currentOutlet,
+          sessionStart: transition.next.sessionStart,
+          todayTotals: transition.next.todayTotals,
+          perOutletToday: transition.next.perOutletToday,
+          lastAccuracy: accuracy ?? null,
+        });
       },
     );
   },

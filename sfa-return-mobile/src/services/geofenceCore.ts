@@ -19,6 +19,132 @@ export function dayStartMs(ms: number): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 }
 
+export const OUTLET_RADIUS_M = 50;
+
+export interface OutletLike {
+  id: number;
+  name: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface FixLike {
+  latitude: number;
+  longitude: number;
+}
+
+export interface GeofenceSnapshot {
+  mode: SessionMode;
+  currentOutlet: OutletLike | null;
+  sessionStart: number;
+  istirahat: boolean;
+  todayTotals: Record<SessionMode, number>;
+  perOutletToday: Record<number, { name: string; ms: number }>;
+}
+
+export interface PersistAction {
+  type: SessionMode;
+  outletId: number | null;
+  outletName: string | null;
+  startedAt: number;
+  endedAt: number;
+}
+
+export interface GeofenceTransition {
+  persist: PersistAction | null;
+  next: GeofenceSnapshot;
+}
+
+export function haversineM(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371000;
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(lat2 - lat1);
+  const dLon = rad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2
+    + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+function nearestOutlet(lat: number, lon: number, outlets: OutletLike[]): { outlet: OutletLike; distanceM: number } | null {
+  let best: { outlet: OutletLike; distanceM: number } | null = null;
+  for (const o of outlets) {
+    const d = haversineM(lat, lon, o.latitude, o.longitude);
+    if (!best || d < best.distanceM) best = { outlet: o, distanceM: d };
+  }
+  return best;
+}
+
+/**
+ * Pure geofence transition: given the current snapshot and a GPS fix, decide
+ * whether the running session must be persisted and what the next state is.
+ * Extracted verbatim from the watch callback so it is unit-testable.
+ */
+export function nextGeofenceState(
+  prev: GeofenceSnapshot,
+  fix: FixLike,
+  outlets: OutletLike[],
+  now: number,
+): GeofenceTransition {
+  const sessionOf = (): PersistAction => ({
+    type: prev.mode,
+    outletId: prev.currentOutlet?.id ?? null,
+    outletName: prev.currentOutlet?.name ?? null,
+    startedAt: prev.sessionStart,
+    endedAt: now,
+  });
+
+  const accumulate = (): Pick<GeofenceSnapshot, 'todayTotals' | 'perOutletToday'> => {
+    const elapsed = now - prev.sessionStart;
+    return {
+      todayTotals: { ...prev.todayTotals, [prev.mode]: prev.todayTotals[prev.mode] + elapsed },
+      perOutletToday: prev.mode === 'visit' && prev.currentOutlet
+        ? {
+            ...prev.perOutletToday,
+            [prev.currentOutlet.id]: {
+              name: prev.currentOutlet.name,
+              ms: (prev.perOutletToday[prev.currentOutlet.id]?.ms ?? 0) + elapsed,
+            },
+          }
+        : prev.perOutletToday,
+    };
+  };
+
+  // Break overrides everything: accumulate break time, ignore transitions.
+  if (prev.istirahat) {
+    if (prev.mode !== 'break') {
+      return {
+        persist: sessionOf(),
+        next: { ...prev, mode: 'break', currentOutlet: null, sessionStart: now },
+      };
+    }
+    return { persist: null, next: prev };
+  }
+
+  const near = nearestOutlet(fix.latitude, fix.longitude, outlets);
+  const inOutlet = near && near.distanceM <= OUTLET_RADIUS_M ? near.outlet : null;
+
+  if (inOutlet) {
+    const same = prev.mode === 'visit' && prev.currentOutlet?.id === inOutlet.id;
+    if (same) return { persist: null, next: prev };
+    const persist = prev.mode !== 'break' ? sessionOf() : null;
+    const totals = prev.mode !== 'break' ? accumulate() : {};
+    return {
+      persist,
+      next: { ...prev, ...totals, mode: 'visit', currentOutlet: inOutlet, sessionStart: now },
+    };
+  }
+
+  if (prev.mode !== 'travel') {
+    const persist = prev.mode !== 'break' ? sessionOf() : null;
+    const totals = prev.mode !== 'break' ? accumulate() : {};
+    return {
+      persist,
+      next: { ...prev, ...totals, mode: 'travel', currentOutlet: null, sessionStart: now },
+    };
+  }
+  return { persist: null, next: prev };
+}
+
 /**
  * Rebuild today's stopwatch totals from persisted time_sessions rows.
  * Only rows that STARTED today count (a session crossing midnight stays on
