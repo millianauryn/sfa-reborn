@@ -14,11 +14,11 @@ Sibling projects (this monorepo): `../sfa-web` (admin dashboard) and
 ```bash
 bun install
 
-# 1. Start the server
-bun run dev            # listens on http://localhost:3001 (or $PORT)
+# 1. Start the server (PORT=3003 matches the sfa-web dev proxy)
+PORT=3003 bun run dev   # listens on http://localhost:3003 (default 3001 when PORT is unset)
 
 # 2. Seed the dev database (once)
-curl -X POST http://localhost:3001/api/seed
+curl -X POST http://localhost:3003/api/seed
 # → creates superadmin (password from SUPERADMIN_PASSWORD env, dev fallback: super123)
 ```
 
