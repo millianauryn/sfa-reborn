@@ -265,6 +265,8 @@ export const syncQueue = sqliteTable('sync_queue', {
   status: text('status', { enum: ['pending', 'synced', 'failed'] }).notNull().default('pending'),
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
   syncedAt: text('synced_at'),
+  opId: text('op_id'),           // client op id — unique when set (idempotent replays)
+  serverId: integer('server_id'),
 });
 
 // (sql import at top of file — used by .default(sql`CURRENT_TIMESTAMP`))

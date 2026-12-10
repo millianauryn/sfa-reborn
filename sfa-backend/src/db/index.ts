@@ -213,7 +213,9 @@ if (dbDialect === 'mariadb') {
       payload TEXT NOT NULL,
       status VARCHAR(16) NOT NULL DEFAULT 'pending',
       created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      synced_at VARCHAR(64)
+      synced_at VARCHAR(64),
+      op_id VARCHAR(128),
+      server_id INT
     );
     CREATE TABLE IF NOT EXISTS location_points (
       id INT AUTO_INCREMENT PRIMARY KEY,
@@ -298,6 +300,10 @@ if (dbDialect === 'mariadb') {
   }
   try { await mariadbPool.query('ALTER TABLE incentive_documents ADD COLUMN outlet_id INT'); } catch { /* exists */ }
   try { await mariadbPool.query('ALTER TABLE location_points ADD COLUMN outlet_id INT'); } catch { /* exists */ }
+  try { await mariadbPool.query('ALTER TABLE sync_queue ADD COLUMN op_id VARCHAR(128)'); } catch { /* exists */ }
+  try { await mariadbPool.query('ALTER TABLE sync_queue ADD COLUMN server_id INT'); } catch { /* exists */ }
+  // Idempotent replay guard: one synced row per client op id (NULLs allowed).
+  try { await mariadbPool.query('CREATE UNIQUE INDEX idx_syncqueue_opid ON sync_queue (op_id)'); } catch { /* exists */ }
 
   db = drizzleMysql2(pool, { schema: mysqlSchema, mode: 'default' });
   schemaExport = mysqlSchema;
@@ -550,7 +556,9 @@ if (dbDialect === 'mariadb') {
       payload TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'synced', 'failed')),
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      synced_at TEXT
+      synced_at TEXT,
+      op_id TEXT,
+      server_id INTEGER
     );
 
     CREATE TABLE IF NOT EXISTS time_sessions (
@@ -592,6 +600,11 @@ if (dbDialect === 'mariadb') {
   }
   try { sqlite.exec('ALTER TABLE incentive_documents ADD COLUMN outlet_id INTEGER'); } catch { /* exists */ }
   try { sqlite.exec('ALTER TABLE location_points ADD COLUMN outlet_id INTEGER'); } catch { /* exists */ }
+  try { sqlite.exec('ALTER TABLE sync_queue ADD COLUMN op_id TEXT'); } catch { /* exists */ }
+  try { sqlite.exec('ALTER TABLE sync_queue ADD COLUMN server_id INTEGER'); } catch { /* exists */ }
+  // Idempotent replay guard: one synced row per client op id (NULLs allowed).
+  // After the ALTERs so existing DBs have the column first.
+  sqlite.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_syncqueue_opid ON sync_queue(op_id)');
 
   db = drizzle(sqlite, { schema });
   schemaExport = schema;

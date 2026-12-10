@@ -264,4 +264,6 @@ export const syncQueue = mysqlTable('sync_queue', {
   status: varchar('status', { length: 16 }).notNull().default('pending'),
   createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
   syncedAt: varchar('synced_at', { length: 64 }),
+  opId: varchar('op_id', { length: 128 }), // client op id — unique when set (idempotent replays)
+  serverId: int('server_id'),
 });

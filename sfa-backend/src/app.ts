@@ -157,6 +157,7 @@ async function recordLocationPoint(gps: { latitude: number; longitude: number; a
 async function recordSyncOp(
   deviceId: string, userId: number, operation: 'create' | 'update' | 'delete', entity: string,
   payload: unknown, status: 'synced' | 'failed',
+  opId?: string, serverId?: number,
 ): Promise<void> {
   await db.insert(schema.syncQueue).values({
     deviceId,
@@ -166,6 +167,9 @@ async function recordSyncOp(
     payload: JSON.stringify(payload ?? {}),
     status,
     syncedAt: new Date().toISOString(),
+    // Only synced ops carry the client op id: it is the unique replay key.
+    opId: status === 'synced' && opId ? opId : null,
+    serverId: status === 'synced' && serverId != null ? serverId : null,
   });
 }
 
@@ -815,6 +819,22 @@ export const app = new Elysia()
     for (const op of operations) {
       const base = { id: op.id, entity: op.entity, operation: op.operation };
       try {
+        // Idempotency: a replay of an already-synced op id is answered from the
+        // recorded result instead of running the write again (network retries
+        // after a committed insert must not double-pay or double-create).
+        if (op.id) {
+          const prior = await db.select().from(schema.syncQueue)
+            .where(and(eq(schema.syncQueue.opId, String(op.id)), eq(schema.syncQueue.status, 'synced')))
+            .limit(1);
+          if (prior.length > 0) {
+            results.push({
+              ...base, status: 'synced',
+              serverId: prior[0].serverId ?? undefined,
+              skipped: true,
+            });
+            continue;
+          }
+        }
         if (op.entity === 'document' && op.operation === 'create') {
           const p = op.payload ?? {};
           if (!p.period || !p.formatId) throw new Error('payload.period dan payload.formatId wajib');
@@ -851,7 +871,7 @@ export const app = new Elysia()
             });
           }
 
-          await recordSyncOp(deviceId, user.id, 'create', 'document', op.payload, 'synced');
+          await recordSyncOp(deviceId, user.id, 'create', 'document', op.payload, 'synced', op.id ? String(op.id) : undefined, docId);
           results.push({ ...base, status: 'synced', serverId: docId });
         } else if (op.entity === 'document' && op.operation === 'update') {
           const p = op.payload ?? {};
@@ -875,7 +895,7 @@ export const app = new Elysia()
           await replaceGolonganRows(docId, p.golonganRows);
           await replaceCriteriaRows(docId, p.criteriaRows);
 
-          await recordSyncOp(deviceId, user.id, 'update', 'document', op.payload, 'synced');
+          await recordSyncOp(deviceId, user.id, 'update', 'document', op.payload, 'synced', op.id ? String(op.id) : undefined, docId);
           results.push({ ...base, status: 'synced', serverId: docId });
         } else if (op.entity === 'outlet' && op.operation === 'create') {
           const p = op.payload ?? {};
@@ -895,7 +915,7 @@ export const app = new Elysia()
             isActive: 1,
           });
           await audit(user.id, 'outlet.create', 'outlet', outletId, null, { name: p.name });
-          await recordSyncOp(deviceId, user.id, 'create', 'outlet', op.payload, 'synced');
+          await recordSyncOp(deviceId, user.id, 'create', 'outlet', op.payload, 'synced', op.id ? String(op.id) : undefined, outletId);
           results.push({ ...base, status: 'synced', serverId: outletId });
         } else if (op.entity === 'payment' && op.operation === 'create') {
           const p = op.payload ?? {};
@@ -914,7 +934,7 @@ export const app = new Elysia()
           await audit(user.id, 'payment.create', 'payment', paymentId, null, {
             outletId: p.outletId, amount,
           });
-          await recordSyncOp(deviceId, user.id, 'create', 'payment', op.payload, 'synced');
+          await recordSyncOp(deviceId, user.id, 'create', 'payment', op.payload, 'synced', op.id ? String(op.id) : undefined, paymentId);
           results.push({ ...base, status: 'synced', serverId: paymentId });
         } else if (op.entity === 'checkin' && op.operation === 'create') {
           const p = op.payload ?? {};
@@ -931,7 +951,7 @@ export const app = new Elysia()
               label: p.label ?? 'Check-in GPS',
             },
           );
-          await recordSyncOp(deviceId, user.id, 'create', 'checkin', op.payload, 'synced');
+          await recordSyncOp(deviceId, user.id, 'create', 'checkin', op.payload, 'synced', op.id ? String(op.id) : undefined);
           results.push({ ...base, status: 'synced' });
         } else if (op.entity === 'time_session' && op.operation === 'create') {
           const p = op.payload ?? {};
@@ -960,7 +980,7 @@ export const app = new Elysia()
           } else {
             await db.insert(schema.timeSessions).values({ id: String(p.id), ...row });
           }
-          await recordSyncOp(deviceId, user.id, 'create', 'time_session', op.payload, 'synced');
+          await recordSyncOp(deviceId, user.id, 'create', 'time_session', op.payload, 'synced', op.id ? String(op.id) : undefined);
           results.push({ ...base, status: 'synced' });
         } else {
           throw new Error(`Unsupported entity/operation: ${String(op.entity)}/${String(op.operation)}`);

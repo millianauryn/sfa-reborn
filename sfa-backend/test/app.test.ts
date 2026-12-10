@@ -331,6 +331,27 @@ test('sync/batch requires operations', async () => {
   expect(res.status).toBe(422);
 });
 
+test('sync/batch replaying the same op id does not duplicate the payment', async () => {
+  const op = {
+    id: 'idem-pay-1', entity: 'payment', operation: 'create',
+    payload: { outletId: 1, amount: 250_000, method: 'Tunai' },
+  };
+  const first = await call('POST', '/api/sync/batch', {
+    token: superToken, body: { deviceId: 'idem-test', operations: [op] },
+  });
+  expect(first.json.results[0].status).toBe('synced');
+
+  const replay = await call('POST', '/api/sync/batch', {
+    token: superToken, body: { deviceId: 'idem-test', operations: [op] },
+  });
+  expect(replay.json.results[0].status).toBe('synced');
+  expect(replay.json.results[0].serverId).toBe(first.json.results[0].serverId);
+
+  const dupes = db.select().from(schema.payments)
+    .where(eq(schema.payments.amount, 250_000)).all();
+  expect(dupes.length).toBe(1);
+});
+
 // ============ Time Sessions (geofence stopwatch) ============
 
 test('sync/batch upserts time_session rows and time-sessions reporting aggregates them', async () => {
