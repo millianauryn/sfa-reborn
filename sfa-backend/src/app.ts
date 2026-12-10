@@ -17,6 +17,12 @@ const LOGIN_WINDOW_MS = 60_000;
 const MAX_LOGIN_FAILURES = 5;
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
 
+// CORS allowlist: dev web servers plus anything named in CORS_ORIGINS.
+const ALLOWED_ORIGINS = new Set(
+  (process.env.CORS_ORIGINS || 'http://localhost:5174,http://localhost:5173')
+    .split(',').map((s) => s.trim()).filter(Boolean),
+);
+
 // Role policy:
 //   observer  → read-only
 //   officer   → create/update/finalize/delete documents
@@ -174,7 +180,12 @@ function forbidden(set: { status?: number | string | undefined }) {
 }
 
 export const app = new Elysia()
-  .use(cors({ origin: true, credentials: true }))
+  .use(cors({
+    // Allowlist only — reflecting any Origin with credentials lets any site
+    // read authenticated responses. Override per environment with CORS_ORIGINS.
+    origin: (request) => ALLOWED_ORIGINS.has(request.headers.get('Origin') ?? ''),
+    credentials: true,
+  }))
   .onBeforeHandle(async ({ request, set }) => {
     const path = new URL(request.url).pathname;
 
@@ -234,7 +245,8 @@ export const app = new Elysia()
     const { token, tokenHash, expiresAt } = createToken();
     await db.insert(schema.sessions).values({ tokenHash, userId: user.id, expiresAt }).run();
 
-    set.headers['Set-Cookie'] = `session_token=${token}; HttpOnly; Path=/; Max-Age=86400; SameSite=Lax`;
+    const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+    set.headers['Set-Cookie'] = `session_token=${token}; HttpOnly; Path=/; Max-Age=86400; SameSite=Lax${secure}`;
     await audit(user.id, 'auth.login', 'user', user.id);
     // Token is also returned in the body so non-browser clients (mobile) can use Bearer auth.
     return { user: await publicUser(user), token };

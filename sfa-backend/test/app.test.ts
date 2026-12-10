@@ -82,6 +82,33 @@ test('login is rate limited after repeated failures', async () => {
   expect(blocked.json.error.code).toBe('RATE_LIMITED');
 });
 
+test('CORS allows only configured origins', async () => {
+  const evil = await app.handle(new Request('http://localhost/api/health', {
+    headers: { Origin: 'https://evil.example' },
+  }));
+  expect(evil.headers.get('access-control-allow-origin')).toBeNull();
+
+  const allowed = await app.handle(new Request('http://localhost/api/health', {
+    headers: { Origin: 'http://localhost:5174' },
+  }));
+  expect(allowed.headers.get('access-control-allow-origin')).toBe('http://localhost:5174');
+});
+
+test('login cookie carries Secure flag in production', async () => {
+  process.env.NODE_ENV = 'production';
+  try {
+    const res = await app.handle(new Request('http://localhost/api/auth/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ username: 'super', password: 'super123' }),
+    }));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('set-cookie') ?? '').toContain('Secure');
+  } finally {
+    process.env.NODE_ENV = 'test';
+  }
+});
+
 test('expired session is rejected and purged', async () => {
   const token = 'expired-token-for-test';
   db.insert(schema.sessions).values({
