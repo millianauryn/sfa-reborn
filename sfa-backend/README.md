@@ -24,8 +24,11 @@ curl -X POST http://localhost:3003/api/seed
 
 Copy `.env.example` to `.env` to override `PORT`, `DATABASE_PATH`, `DB_DRIVER`,
 `DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME`, `NODE_ENV`,
-`SUPERADMIN_PASSWORD`. In `NODE_ENV=production` the server refuses to boot
-without `SUPERADMIN_PASSWORD`, and `/api/seed` requires a superadmin session.
+`SUPERADMIN_PASSWORD`, `CORS_ORIGINS` (comma-separated allowlist; dev default
+`http://localhost:5174,http://localhost:5173` — set the real web origin in
+production or credentialed browser requests fail). In `NODE_ENV=production`
+the server refuses to boot without `SUPERADMIN_PASSWORD`, and `/api/seed`
+requires a superadmin session.
 
 ### MariaDB (production driver)
 
