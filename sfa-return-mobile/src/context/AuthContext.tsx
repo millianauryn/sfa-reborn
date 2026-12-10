@@ -1,9 +1,21 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
 import { useAuthStore, type User } from '../stores';
 import { api, setAuthToken, getAuthToken, type LoginResponse } from '../utils/api';
+import {
+  clearSession,
+  restoreSession,
+  saveSession,
+  type KVStorage,
+} from '../services/secureToken';
 
-const AUTH_STORAGE_KEY = 'sfa_auth_session';
+// expo-secure-store adapter: the auth token lives here, never in AsyncStorage.
+const secureStore: KVStorage = {
+  getItem: (key) => SecureStore.getItemAsync(key),
+  setItem: (key, value) => SecureStore.setItemAsync(key, value),
+  removeItem: (key) => SecureStore.deleteItemAsync(key),
+};
 
 interface MeResponse { user: User }
 
@@ -32,21 +44,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const restore = async () => {
       try {
-        const raw = await AsyncStorage.getItem(AUTH_STORAGE_KEY);
-        if (raw) {
-          const stored = JSON.parse(raw) as { user: User; token: string };
-          if (stored.token && stored.user) {
-            setAuthToken(stored.token);
-            storeLogin(stored.user, stored.token);
-            try {
-              const me = await api.get<MeResponse>('/auth/me');
-              if (me.user) updateUser(me.user);
-            } catch {
-              // Token expired/revoked — drop the local session.
-              await AsyncStorage.removeItem(AUTH_STORAGE_KEY);
-              setAuthToken(null);
-              storeLogout();
-            }
+        const restored = await restoreSession(secureStore, AsyncStorage);
+        if (restored) {
+          setAuthToken(restored.token);
+          storeLogin(restored.user, restored.token);
+          try {
+            const me = await api.get<MeResponse>('/auth/me');
+            if (me.user) updateUser(me.user);
+          } catch {
+            // Token expired/revoked — drop the local session.
+            await clearSession(secureStore, AsyncStorage);
+            setAuthToken(null);
+            storeLogout();
           }
         }
       } catch {
@@ -66,10 +75,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     setAuthToken(response.token);
     storeLogin(response.user, response.token);
-    await AsyncStorage.setItem(
-      AUTH_STORAGE_KEY,
-      JSON.stringify({ user: response.user, token: response.token }),
-    );
+    await saveSession(secureStore, AsyncStorage, response.user, response.token);
   };
 
   const logout = async () => {
@@ -80,7 +86,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setAuthToken(null);
       storeLogout();
-      await AsyncStorage.removeItem(AUTH_STORAGE_KEY);
+      await clearSession(secureStore, AsyncStorage);
     }
   };
 
@@ -92,7 +98,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (error) {
       storeLogout();
       setAuthToken(null);
-      await AsyncStorage.removeItem(AUTH_STORAGE_KEY);
+      await clearSession(secureStore, AsyncStorage);
       throw error;
     }
   };
