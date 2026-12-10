@@ -195,6 +195,19 @@ async function documentOpenAmount(documentId: number): Promise<number | null> {
   return Math.max(0, doc.insentifTotal - paid);
 }
 
+// Cached branch/region name maps: the live map polls every few seconds and
+// these change almost never. 30s TTL bounds staleness for admin renames.
+let nameMapsCache: { at: number; branches: Map<number, string>; regions: Map<number, string> } | null = null;
+const NAME_MAPS_TTL_MS = 30_000;
+async function getNameMaps() {
+  const cached = nameMapsCache;
+  if (cached && Date.now() - cached.at < NAME_MAPS_TTL_MS) return cached;
+  const branches = new Map<number, string>((await db.select().from(schema.branches)).map((b: any) => [b.id, b.name]));
+  const regions = new Map<number, string>((await db.select().from(schema.regions)).map((r: any) => [r.id, r.name]));
+  nameMapsCache = { at: Date.now(), branches, regions };
+  return nameMapsCache;
+}
+
 export const app = new Elysia()
   .use(cors({
     // Allowlist only — reflecting any Origin with credentials lets any site
@@ -712,20 +725,36 @@ export const app = new Elysia()
     const filtered = conditions.length > 0 ? base.where(and(...conditions)) : base;
     const points = await filtered.orderBy(desc(schema.locationPoints.id)).limit(limit);
 
-    const branchNames = new Map((await db.select().from(schema.branches)).map((b: any) => [b.id, b.name]));
-    const regionNames = new Map((await db.select().from(schema.regions)).map((r: any) => [r.id, r.name]));
+    const { branches: branchNames, regions: regionNames } = await getNameMaps();
     const allOutlets = (await db.select().from(schema.outlets)).filter((o: any) => o.isActive === 1);
+
+    // Bounding box of the returned points, padded — outlets far outside it can
+    // never be the plausible nearest for any point on this response.
+    // shortcut: 0.1° (~11 km) pad, points >11 km from every outlet resolve no
+    // outlet; raise the pad or add a spatial index if data spans denser areas.
+    const PAD_DEG = 0.1;
+    const MAX_PLAUSIBLE_M = 11_200;
+    let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+    for (const p of points) {
+      if (p.latitude < minLat) minLat = p.latitude;
+      if (p.latitude > maxLat) maxLat = p.latitude;
+      if (p.longitude < minLon) minLon = p.longitude;
+      if (p.longitude > maxLon) maxLon = p.longitude;
+    }
+    const nearPoints = allOutlets.filter((o: any) =>
+      o.latitude >= minLat - PAD_DEG && o.latitude <= maxLat + PAD_DEG
+      && o.longitude >= minLon - PAD_DEG && o.longitude <= maxLon + PAD_DEG);
 
     const resolveOutlet = (p: any) => {
       if (allOutlets.length === 0) return null;
-      // Explicit link first; otherwise the nearest active outlet
+      // Explicit link first; otherwise the nearest active outlet near the points
       let outlet = p.outletId != null ? allOutlets.find((o: any) => o.id === Number(p.outletId)) : undefined;
       if (!outlet) {
-        outlet = allOutlets.reduce((best: any, o: any) => {
+        outlet = nearPoints.reduce((best: any, o: any) => {
           const d = distanceMeters(p.latitude, p.longitude, o.latitude, o.longitude);
           return !best || d < best.d ? { ...o, d } : best;
         }, null);
-        if (outlet && outlet.d > 100_000) return null; // nothing plausibly nearby
+        if (outlet && outlet.d > MAX_PLAUSIBLE_M) return null; // nothing plausibly nearby
       }
       const distance = distanceMeters(p.latitude, p.longitude, outlet.latitude, outlet.longitude);
       return {

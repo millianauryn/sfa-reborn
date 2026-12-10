@@ -548,6 +548,26 @@ test('outlets: fixed locations + visit radius evaluation', async () => {
   expect(rad2.outlet.distanceM).toBeGreaterThan(50);
 });
 
+test('tracking: isolated point far from every outlet resolves no outlet', async () => {
+  // ~15 km north of the seeded cluster: old code linked it to the nearest
+  // outlet anyway (<=100 km guard); the bbox filter must not invent a
+  // wrong-cluster link either — no plausible outlet in range means null.
+  await call('POST', '/api/sync/batch', {
+    token: trackerToken,
+    body: {
+      deviceId: 'far-test',
+      operations: [{
+        id: 'far-1', entity: 'checkin', operation: 'create',
+        payload: { latitude: -3.1762, longitude: 114.5918, positionId: trackerPosId, label: 'Isolated point' },
+      }],
+    },
+  });
+  const t = await call('GET', '/api/tracking?salesman=tracker', { token: superToken });
+  const far = t.json.points.find((p: any) => p.label === 'Isolated point');
+  expect(far).toBeTruthy();
+  expect(far.outlet).toBeNull();
+});
+
 test('outlet registration, AR summary, and payment recording', async () => {
   // 1) POST /api/outlets (officer+; observer forbidden)
   const created = await call('POST', '/api/outlets', {
