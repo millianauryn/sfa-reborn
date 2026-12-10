@@ -3,9 +3,14 @@ import type { User } from '../stores';
 
 // Android emulator reaches the host machine via 10.0.2.2.
 // Backend dev port: 3003 (sfa-backend, PORT env).
+// Release builds must get their API origin from EXPO_PUBLIC_API_URL at build
+// time (e.g. EXPO_PUBLIC_API_URL=https://api.example.com/api eas build ...).
 const API_BASE_URL = __DEV__
   ? 'http://10.0.2.2:3003/api'
-  : 'https://api.yourdomain.com/api';
+  : (process.env.EXPO_PUBLIC_API_URL ?? '');
+if (!__DEV__ && !API_BASE_URL) {
+  throw new Error('EXPO_PUBLIC_API_URL is required in release builds');
+}
 
 // Bearer token set by AuthContext on login/restore — more reliable than
 // cookie jars in React Native, and the backend accepts either.
