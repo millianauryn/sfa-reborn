@@ -10,6 +10,13 @@ import { extractToken, getSessionUser, audit, hasRole, type Role } from './sessi
 
 const IS_PROD = process.env.NODE_ENV === 'production';
 
+// Login rate limit: 5 failed attempts per username per 60s window, then 429.
+// Keyed by username only (tests have no client IP); a locked-out victim waits
+// at most one window, so the lockout DoS window stays small.
+const LOGIN_WINDOW_MS = 60_000;
+const MAX_LOGIN_FAILURES = 5;
+const loginAttempts = new Map<string, { count: number; resetAt: number }>();
+
 // Role policy:
 //   observer  → read-only
 //   officer   → create/update/finalize/delete documents
@@ -198,15 +205,31 @@ export const app = new Elysia()
       return { error: { code: 'VALIDATION_ERROR', message: 'Username dan password wajib diisi' } };
     }
 
+    const attemptKey = username.toLowerCase();
+    const now = Date.now();
+    const attempt = loginAttempts.get(attemptKey);
+    if (attempt && attempt.resetAt > now && attempt.count >= MAX_LOGIN_FAILURES) {
+      set.status = 429;
+      return { error: { code: 'RATE_LIMITED', message: 'Terlalu banyak percobaan login, coba lagi nanti' } };
+    }
+
     const users = await db.select().from(schema.users)
-      .where(eq(schema.users.username, username.toLowerCase())).limit(1);
+      .where(eq(schema.users.username, attemptKey)).limit(1);
     const user = users[0];
 
     if (!user || !user.active || !verifyPassword(password, user.passwordHash)) {
-      await audit(0, 'auth.login.failed', 'user', username.toLowerCase());
+      const current = loginAttempts.get(attemptKey);
+      if (!current || current.resetAt <= now) {
+        loginAttempts.set(attemptKey, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+      } else {
+        current.count += 1;
+      }
+      await audit(0, 'auth.login.failed', 'user', attemptKey);
       set.status = 401;
       return { error: { code: 'AUTH_INVALID', message: 'Invalid credentials' } };
     }
+
+    loginAttempts.delete(attemptKey);
 
     const { token, tokenHash, expiresAt } = createToken();
     await db.insert(schema.sessions).values({ tokenHash, userId: user.id, expiresAt }).run();

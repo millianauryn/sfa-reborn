@@ -72,6 +72,16 @@ test('login returns user and token; /api/auth/me works with Bearer', async () =>
   expect(me.json.user.username).toBe('super');
 });
 
+test('login is rate limited after repeated failures', async () => {
+  for (let i = 0; i < 5; i++) {
+    const res = await call('POST', '/api/auth/login', { body: { username: 'ratelimit1', password: 'wrong' } });
+    expect(res.status).toBe(401);
+  }
+  const blocked = await call('POST', '/api/auth/login', { body: { username: 'ratelimit1', password: 'wrong' } });
+  expect(blocked.status).toBe(429);
+  expect(blocked.json.error.code).toBe('RATE_LIMITED');
+});
+
 test('expired session is rejected and purged', async () => {
   const token = 'expired-token-for-test';
   db.insert(schema.sessions).values({
