@@ -3,6 +3,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from '../utils/api';
 import { getLocalDb } from '../db/local';
+import { classifyResults } from './syncResults';
 
 const DEVICE_KEY = 'sfa_device_id';
 const LAST_SYNC_KEY = 'sfa_last_sync';
@@ -133,31 +134,15 @@ export async function drainQueue(): Promise<SyncOutcome | null> {
     })),
   });
 
-  const byId = new Map((res.results ?? []).map((r) => [r.id, r]));
-  const syncedIds: string[] = [];
-  let synced = 0;
-  let failed = 0;
-  let conflicts = 0;
+  const classified = classifyResults(batch, res.results ?? []);
+  const { remove: removedIds, synced, failed, conflicts } = classified;
 
-  for (const op of batch) {
-    const result = byId.get(op.id);
-    if (!result || result.status === 'synced') {
-      synced += 1;
-      syncedIds.push(op.id);
-    } else if (result.status === 'conflict') {
-      conflicts += 1;
-      syncedIds.push(op.id); // remove conflicts too — they will never succeed
-    } else {
-      failed += 1; // stays queued for retry
-    }
-  }
-
-  await removeOps(syncedIds);
+  await removeOps(removedIds);
 
   // Time sessions are upserted server-side by id — mark local rows synced so
   // app restarts don't re-queue them.
   for (const op of batch) {
-    if (op.entity === 'time_session' && syncedIds.includes(op.id)) {
+    if (op.entity === 'time_session' && removedIds.includes(op.id)) {
       try {
         getLocalDb().runSync('UPDATE time_sessions SET synced = 1 WHERE id = ?', [String(op.payload?.id ?? '')]);
       } catch { /* non-critical */ }
