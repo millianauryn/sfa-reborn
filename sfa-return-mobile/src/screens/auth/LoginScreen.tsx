@@ -39,8 +39,13 @@ export function LoginScreen() {
   };
 
   return (
+    // Android relies on windowSoftInputMode="adjustResize" (set in the
+    // manifest) so the ScrollView shrinks and scrolls naturally behind the
+    // keyboard. Adding a KeyboardAvoidingView 'height' on top of it
+    // double-compensates and pins the content — keyboard up, no scroll.
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      enabled={Platform.OS === 'ios'}
       style={styles.container}
     >
       <ScrollView
@@ -137,7 +142,8 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
-    paddingBottom: 24,
+    // breathing room so the status pill clears the keyboard when scrolled
+    paddingBottom: 48,
   },
   watermarkContainer: {
     position: 'relative',
