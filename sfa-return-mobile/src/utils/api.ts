@@ -5,8 +5,10 @@ import type { User } from '../stores';
 // Backend dev port: 3003 (sfa-backend, PORT env).
 // Release builds must get their API origin from EXPO_PUBLIC_API_URL at build
 // time (e.g. EXPO_PUBLIC_API_URL=https://api.example.com/api eas build ...).
+// Dev can target a physical device: EXPO_PUBLIC_API_URL=http://localhost:3003/api
+// with `adb reverse tcp:3003 tcp:3003` (emulator default stays 10.0.2.2).
 const API_BASE_URL = __DEV__
-  ? 'http://10.0.2.2:3003/api'
+  ? (process.env.EXPO_PUBLIC_API_URL ?? 'http://10.0.2.2:3003/api')
   : (process.env.EXPO_PUBLIC_API_URL ?? '');
 if (!__DEV__ && !API_BASE_URL) {
   throw new Error('EXPO_PUBLIC_API_URL is required in release builds');
