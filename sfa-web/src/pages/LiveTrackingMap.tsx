@@ -97,6 +97,12 @@ export default function LiveTrackingMap() {
   const [regionId, setRegionId] = useState('all');
   const [branchId, setBranchId] = useState('all');
   const [salesman, setSalesman] = useState('all');
+  // Playback (rekam jejak): one salesman, replayed along his GPS points
+  const [playbackName, setPlaybackName] = useState<string | null>(null);
+  const [playbackDate, setPlaybackDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [playIndex, setPlayIndex] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(1);
 
   const { data: master } = useQuery<MasterData>({
     queryKey: ['master-data'],
@@ -133,6 +139,32 @@ export default function LiveTrackingMap() {
     refetchInterval: 30_000,
   });
 
+  // Playback points: all GPS points of the selected salesman on the chosen date,
+  // chronological (API returns newest-first).
+  const { data: playbackData } = useQuery<TrackingResponse>({
+    queryKey: ['tracking-playback', playbackName],
+    queryFn: () => api.get(`/api/tracking?salesman=${encodeURIComponent(playbackName ?? '')}&limit=1000`),
+    enabled: !!playbackName,
+  });
+  const playbackPoints = useMemo(() => {
+    const all = playbackData?.points ?? [];
+    return all
+      .filter((p) => p.createdAt.slice(0, 10) === playbackDate)
+      .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+  }, [playbackData, playbackDate]);
+
+  useEffect(() => { setPlayIndex(0); setPlaying(false); }, [playbackName, playbackDate]);
+  useEffect(() => {
+    if (!playing || playbackPoints.length === 0) return;
+    const t = setInterval(() => {
+      setPlayIndex((i) => {
+        if (i >= playbackPoints.length - 1) { setPlaying(false); return i; }
+        return i + 1;
+      });
+    }, 800 / speed);
+    return () => clearInterval(t);
+  }, [playing, playbackPoints.length, speed]);
+
   const points = tracking?.points ?? [];
 
   // Live status per salesman from today's latest geofence session.
@@ -160,9 +192,12 @@ export default function LiveTrackingMap() {
   }, [sessionsData, docsData, todayStr]);
 
   // ONE unique marker per salesman: their latest GPS point only. No trails.
+  // The salesman filter is also applied client-side so a stale server response
+  // can never render other reps after one is selected.
   const salesmen = useMemo(() => {
     const latestByName = new Map<string, TrackPoint>();
     for (const p of points) {
+      if (salesman !== 'all' && p.salesman !== salesman) continue;
       const key = p.salesman ?? '(tanpa salesman)';
       const prev = latestByName.get(key);
       if (!prev || new Date(p.createdAt).getTime() > new Date(prev.createdAt).getTime()) {
@@ -170,13 +205,17 @@ export default function LiveTrackingMap() {
       }
     }
     return Array.from(latestByName.entries());
-  }, [points]);
+  }, [points, salesman]);
 
   const regions = master?.regions ?? [];
   const branches = (master?.branches ?? [])
     .filter((b) => regionId === 'all' || String(b.regionId) === regionId);
-  const salesOptions = Array.from(new Set(points.map((p) => p.salesman ?? '')))
-    .filter(Boolean);
+  // Stable option list (positions + any salesman seen in points), so selecting
+  // one rep never collapses the dropdown.
+  const salesOptions = Array.from(new Set([
+    ...(positions?.positions ?? []).map((p) => p.name),
+    ...points.map((p) => p.salesman ?? ''),
+  ])).filter(Boolean);
 
   return (
     <main className="flex-1 relative bg-map-ground overflow-hidden">
@@ -185,7 +224,7 @@ export default function LiveTrackingMap() {
         <select
           aria-label="Filter by Region"
           value={regionId}
-          onChange={(e) => { setRegionId(e.target.value); setBranchId('all'); }}
+          onChange={(e) => { setRegionId(e.target.value); setBranchId('all'); setSalesman('all'); }}
           className="rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1.5 px-3 focus:border-obsidian-charcoal focus:ring-0"
         >
           <option value="all">All Regions</option>
@@ -195,7 +234,7 @@ export default function LiveTrackingMap() {
         <select
           aria-label="Filter by Cabang"
           value={branchId}
-          onChange={(e) => setBranchId(e.target.value)}
+          onChange={(e) => { setBranchId(e.target.value); setSalesman('all'); }}
           className="rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1.5 px-3 focus:border-obsidian-charcoal focus:ring-0"
         >
           <option value="all">All Cabang</option>
@@ -265,6 +304,7 @@ export default function LiveTrackingMap() {
 
           {/* ONE unique live marker per salesman — latest GPS point + current status */}
           {salesmen.map(([name, latest]) => {
+            if (playbackName === name) return null; // replaced by playback marker
             const statusKey = statusBySalesman.get(name) ?? 'offline';
             const meta = STATUS_META[statusKey];
             return (
@@ -312,6 +352,18 @@ export default function LiveTrackingMap() {
                       {latest.label ?? latest.source} • {formatDate(latest.createdAt)}<br />
                       {latest.branchName ?? '-'} • {latest.regionName ?? '-'}<br />
                       GPS ±{Math.round(latest.accuracy ?? 0)}m
+                      <button
+                        type="button"
+                        onClick={() => { setPlaybackName(name); setPlaybackDate(latest.createdAt.slice(0, 10)); }}
+                        style={{
+                          marginTop: 8, width: '100%', padding: '6px 12px', borderRadius: 9999,
+                          backgroundColor: '#111827', color: '#84CC16', fontWeight: 600, fontSize: 12,
+                          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+                        }}
+                      >
+                        <Icon name="play_circle" size={14} />
+                        Playback Rekam Jejak
+                      </button>
                     </div>
                   </MarkerPopup>
                 </MapMarker>
@@ -319,9 +371,139 @@ export default function LiveTrackingMap() {
             );
           })}
 
-          <FitBounds points={salesmen.map(([, p]) => p)} />
+          {/* Playback trail + moving marker */}
+          {playbackName && playbackPoints.length > 0 && (
+            <>
+              {playIndex > 0 && (
+                <MapGeoJSON
+                  id="playback-trail"
+                  data={{
+                    type: 'Feature',
+                    geometry: {
+                      type: 'LineString',
+                      coordinates: playbackPoints.slice(0, playIndex + 1).map((p) => [p.longitude, p.latitude] as [number, number]),
+                    },
+                    properties: {},
+                  }}
+                  linePaint={{
+                    'line-color': '#111827',
+                    'line-width': 3,
+                    'line-dasharray': [2, 8],
+                    'line-opacity': 0.9,
+                  }}
+                  fillPaint={false}
+                />
+              )}
+              {playbackPoints[playIndex] && (
+                <MapMarker
+                  longitude={playbackPoints[playIndex].longitude}
+                  latitude={playbackPoints[playIndex].latitude}
+                >
+                  <MarkerContent>
+                    <div className="relative" style={{ width: 38, height: 38 }}>
+                      <span className="absolute inset-0 flex items-center justify-center rounded-full bg-pure-white font-headline font-bold"
+                        style={{
+                          border: '3px solid #DC2626',
+                          boxShadow: '0 3px 8px rgba(17,24,39,.35)',
+                          fontSize: 14,
+                          color: '#111827',
+                          fontFamily: 'Source Sans 3, sans-serif',
+                        }}>
+                        {initialsOf(playbackName)}
+                      </span>
+                      <span className="absolute flex items-center justify-center rounded-full text-white"
+                        style={{ right: -4, bottom: -4, width: 17, height: 17, backgroundColor: '#DC2626', border: '2px solid #FFFFFF' }}>
+                        <Icon name="play_arrow" size={10} />
+                      </span>
+                    </div>
+                  </MarkerContent>
+                  <MarkerLabel position="bottom">
+                    {`${playbackName} • ${new Date(playbackPoints[playIndex].createdAt).toLocaleTimeString('id-ID', { hour12: false })}`}
+                  </MarkerLabel>
+                </MapMarker>
+              )}
+            </>
+          )}
+
+          <FitBounds points={playbackName ? playbackPoints : salesmen.map(([, p]) => p)} />
         </MapView>
       </div>
+
+      {/* Playback control panel (rekam jejak) */}
+      {playbackName && (
+        <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-[500] bg-pure-white border border-light-outline-variant rounded-xl px-4 py-3 hud-shadow flex flex-col gap-2 w-[min(680px,92%)]">
+          <div className="flex items-center gap-3 flex-wrap">
+            <button
+              type="button"
+              aria-label={playing ? 'Pause playback' : 'Putar playback'}
+              disabled={playbackPoints.length === 0}
+              onClick={() => {
+                if (!playing && playIndex >= playbackPoints.length - 1) setPlayIndex(0);
+                setPlaying((p) => !p);
+              }}
+              className="w-9 h-9 rounded-full bg-obsidian-charcoal text-electric-lime flex items-center justify-center shrink-0 disabled:opacity-40"
+            >
+              <Icon name={playing ? 'pause' : 'play_arrow'} size={18} />
+            </button>
+            <div className="flex flex-col min-w-0">
+              <span className="font-title text-title-md text-light-on-surface truncate">Playback — {playbackName}</span>
+              <span className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant">
+                {playbackPoints[playIndex]
+                  ? `${formatDate(playbackPoints[playIndex].createdAt)} • ${playbackPoints[playIndex].label ?? playbackPoints[playIndex].source} • GPS ±${Math.round(playbackPoints[playIndex].accuracy ?? 0)}m`
+                  : 'Tidak ada titik GPS pada tanggal ini'}
+              </span>
+            </div>
+            <input
+              aria-label="Tanggal playback"
+              type="date"
+              value={playbackDate}
+              onChange={(e) => setPlaybackDate(e.target.value)}
+              className="ml-auto rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1.5 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
+            />
+            <button
+              type="button"
+              aria-label="Tutup playback"
+              onClick={() => { setPlaybackName(null); setPlaying(false); }}
+              className="w-8 h-8 rounded-full bg-map-ground border border-light-outline-variant flex items-center justify-center text-light-on-surface-variant hover:text-light-on-surface shrink-0"
+            >
+              <Icon name="close" size={16} />
+            </button>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">
+              {playbackPoints[0] ? new Date(playbackPoints[0].createdAt).toLocaleTimeString('id-ID', { hour12: false }) : '--:--:--'}
+            </span>
+            <input
+              aria-label="Scrubber playback"
+              type="range"
+              min={0}
+              max={Math.max(playbackPoints.length - 1, 0)}
+              value={Math.min(playIndex, Math.max(playbackPoints.length - 1, 0))}
+              onChange={(e) => { setPlaying(false); setPlayIndex(Number(e.target.value)); }}
+              className="flex-1 accent-[#111827]"
+            />
+            <span className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">
+              {playbackPoints.length > 0
+                ? `${playIndex + 1}/${playbackPoints.length} • ${new Date(playbackPoints[playbackPoints.length - 1].createdAt).toLocaleTimeString('id-ID', { hour12: false })}`
+                : '0/0'}
+            </span>
+            <div className="flex gap-1">
+              {[1, 2, 4].map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => setSpeed(s)}
+                  className={`px-2 py-0.5 rounded-full font-label text-label-sm tabular-nums ${
+                    speed === s ? 'bg-obsidian-charcoal text-on-obsidian-charcoal' : 'bg-map-ground text-light-on-surface-variant'
+                  }`}
+                >
+                  {s}x
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Empty / no data overlay */}
       {salesmen.length === 0 && (
