@@ -88,12 +88,12 @@ export default function Layout() {
   const territories = ['All Territories', ...(master?.branches ?? []).map((b) => b.name)];
 
   return (
-    <div className="min-h-screen w-full flex bg-cool-alabaster text-light-on-surface font-body antialiased">
+    <div className="h-screen w-full flex overflow-hidden bg-cool-alabaster text-light-on-surface font-body antialiased">
       {/* Sidebar */}
       <aside
         data-collapsed={collapsed}
         id="app-sidebar"
-        className={`relative shrink-0 min-h-screen bg-obsidian-charcoal text-on-obsidian-charcoal flex flex-col justify-between py-4 px-3 select-none transition-[width,padding] duration-200 ease-out ${
+        className={`relative shrink-0 h-full overflow-y-auto bg-obsidian-charcoal text-on-obsidian-charcoal flex flex-col justify-between py-4 px-3 select-none transition-[width,padding] duration-200 ease-out ${
           collapsed ? 'w-[72px] px-2.5' : 'w-sidebar-width'
         }`}
       >
@@ -180,7 +180,7 @@ export default function Layout() {
       </aside>
 
       {/* Main column */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0">
         {/* Top header */}
         <header className="h-header-height shrink-0 bg-pure-white border-b border-light-outline-variant px-6 flex items-center justify-between gap-4 z-20">
           <div className="flex items-center gap-3">
@@ -235,7 +235,10 @@ export default function Layout() {
           </div>
         </header>
 
-        <Outlet />
+        {/* Scrollable content only — sidebar + top header stay fixed */}
+        <div className="flex-1 min-h-0 overflow-y-auto flex flex-col">
+          <Outlet />
+        </div>
       </div>
     </div>
   );
