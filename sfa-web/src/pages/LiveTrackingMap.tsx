@@ -1,11 +1,19 @@
-import { Fragment, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { MapContainer, TileLayer, Marker, Polyline, Popup, useMap, Circle } from 'react-leaflet';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
-import { Icon } from '../components/Icon';
+import {
+  Map as MapView,
+  MapControls,
+  MapMarker,
+  MarkerContent,
+  MarkerLabel,
+  MarkerPopup,
+  MapGeoJSON,
+  useMap,
+} from '@/components/ui/map';
+import type { LngLatBoundsLike } from 'maplibre-gl';
 import { api } from '../api';
-import { formatDate, type MasterData } from '../types';
+import { formatDate, type MasterData, type DocumentRow } from '../types';
+import { Icon } from '../components/Icon';
 
 interface TrackPoint {
   id: number;
@@ -23,45 +31,65 @@ interface TrackPoint {
 }
 interface TrackingResponse { points: TrackPoint[]; total: number }
 interface PositionsResponse { positions: Array<{ id: number; name: string; branchId: number | null }> }
+interface TimeSessionLite {
+  salesman: string | null;
+  type: string; // visit | travel | break
+  startedAt: string | number;
+  endedAt: string | number | null;
+}
 
-const MARKER_COLORS = ['#2563EB', '#D97706', '#7C3AED', '#0F766E', '#BE185D', '#B45309'];
+type LiveStatusKey = 'order' | 'visit' | 'jalan' | 'istirahat' | 'offline';
+const STATUS_META: Record<LiveStatusKey, { label: string; color: string; icon: string }> = {
+  order: { label: 'Order', color: '#16A34A', icon: 'receipt_long' },
+  visit: { label: 'Visit', color: '#2563EB', icon: 'location_on' },
+  jalan: { label: 'Jalan', color: '#D97706', icon: 'directions_car' },
+  istirahat: { label: 'Istirahat', color: '#7C3AED', icon: 'local_cafe' },
+  offline: { label: 'Offline', color: '#94A3B8', icon: 'location_off' },
+};
 
 const initialsOf = (name: string) =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('') || 'S';
 
-// Profile-picture marker for a sales rep (initials avatar; pulse ring when live/latest)
-const avatarIcon = (name: string, color: string, isLatest: boolean) => L.divIcon({
-  className: '',
-  html: `<div style="position:relative;width:34px;height:34px">
-    ${isLatest ? `<span style="position:absolute;inset:-7px;border-radius:50%;background:${color}40;animation:tpulse 2.4s ease-out infinite"></span>` : ''}
-    <span style="position:absolute;inset:0;border-radius:50%;background:#FFFFFF;border:2.5px solid ${color};box-shadow:0 3px 8px rgba(17,24,39,.35);display:flex;align-items:center;justify-content:center;font-family:'Source Sans 3',sans-serif;font-weight:700;font-size:13px;color:#111827;letter-spacing:-0.2px">${initialsOf(name)}</span>
-    ${isLatest ? `<span style="position:absolute;right:-2px;bottom:-2px;width:11px;height:11px;border-radius:50%;background:#84CC16;border:2px solid #FFFFFF"></span>` : ''}
-  </div>`,
-  iconSize: [34, 34],
-  iconAnchor: [17, 17],
-});
-
-// Fixed cabang office marker — architectural block style per the design language
-const branchIcon = () => L.divIcon({
-  className: '',
-  html: `<div style="position:relative;width:26px;height:26px">
-    <span style="position:absolute;left:3px;top:3px;width:20px;height:16px;background:#111827;border-radius:4px;box-shadow:0 2px 6px rgba(17,24,39,.35)"></span>
-    <span style="position:absolute;left:8px;top:8px;width:4px;height:4px;background:#84CC16;border-radius:1px;box-shadow:10px 0 0 #84CC16,10px 5px 0 #84CC16,0 5px 0 #84CC16"></span>
-  </div>`,
-  iconSize: [26, 26],
-  iconAnchor: [13, 13],
-});
-
-// Fit the map to the visible points whenever the filter changes
-function FitBounds({ points }: { points: TrackPoint[] }) {
-  const map = useMap();
-  const bounds = useMemo(
-    () => (points.length > 1 ? L.latLngBounds(points.map((p) => [p.latitude, p.longitude] as [number, number])) : null),
-    [points],
-  );
-  if (bounds) {
-    setTimeout(() => map.fitBounds(bounds, { padding: [48, 48], maxZoom: 15 }), 0);
+// Approximate a geodesic circle as a GeoJSON polygon ring (lng/lat points).
+function circleRing(lng: number, lat: number, radiusM: number, steps = 48): [number, number][] {
+  const earthR = 6371000;
+  const d = radiusM / earthR;
+  const latRad = (lat * Math.PI) / 180;
+  const lngRad = (lng * Math.PI) / 180;
+  const pts: [number, number][] = [];
+  for (let i = 0; i <= steps; i++) {
+    const bearing = (i / steps) * 2 * Math.PI;
+    const lat2 = Math.asin(
+      Math.sin(latRad) * Math.cos(d) + Math.cos(latRad) * Math.sin(d) * Math.cos(bearing),
+    );
+    const lng2 = lngRad + Math.atan2(
+      Math.sin(bearing) * Math.sin(d) * Math.cos(latRad),
+      Math.cos(d) - Math.sin(latRad) * Math.sin(lat2),
+    );
+    pts.push([(lng2 * 180) / Math.PI, (lat2 * 180) / Math.PI]);
   }
+  return pts;
+}
+
+// Fit the viewport to the latest markers whenever the filtered set changes.
+function FitBounds({ points }: { points: TrackPoint[] }) {
+  const { map, isLoaded } = useMap();
+  const bounds: LngLatBoundsLike | null = useMemo(() => {
+    if (!map || !isLoaded || points.length <= 1) return null;
+    const lngs = points.map((p) => p.longitude);
+    const lats = points.map((p) => p.latitude);
+    return [
+      [Math.min(...lngs), Math.min(...lats)],
+      [Math.max(...lngs), Math.max(...lats)],
+    ] as LngLatBoundsLike;
+  }, [map, isLoaded, points]);
+
+  useEffect(() => {
+    if (bounds && map) {
+      map.fitBounds(bounds, { padding: 48, maxZoom: 15, duration: 600 });
+    }
+  }, [bounds, map]);
+
   return null;
 }
 
@@ -81,6 +109,18 @@ export default function LiveTrackingMap() {
     staleTime: 600_000,
   });
 
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const { data: sessionsData } = useQuery<{ sessions: TimeSessionLite[] }>({
+    queryKey: ['time-sessions-live', todayStr],
+    queryFn: () => api.get(`/api/tracking/time-sessions?date=${todayStr}`),
+    refetchInterval: 30_000,
+  });
+  const { data: docsData } = useQuery<{ documents: DocumentRow[] }>({
+    queryKey: ['documents'],
+    queryFn: () => api.get('/api/documents?limit=500'),
+    staleTime: 60_000,
+  });
+
   const params = new URLSearchParams();
   if (regionId !== 'all') params.set('region_id', regionId);
   if (branchId !== 'all') params.set('branch_id', branchId);
@@ -95,26 +135,41 @@ export default function LiveTrackingMap() {
 
   const points = tracking?.points ?? [];
 
-  // Group by salesman: latest point marker + trail of recent points
+  // Live status per salesman from today's latest geofence session.
+  // visit + has today's document = Order; visit alone = Visit.
+  const statusBySalesman = useMemo(() => {
+    const map = new Map<string, LiveStatusKey>();
+    const sessions = sessionsData?.sessions ?? [];
+    const docsToday = (docsData?.documents ?? []).filter((d) =>
+      new Date(d.updatedAt).toISOString().slice(0, 10) === todayStr);
+    const salesWithDoc = new Set(docsToday.map((d) => d.salesman).filter(Boolean));
+    const latestByName = new Map<string, TimeSessionLite>();
+    for (const s of sessions) {
+      const name = s.salesman ?? '';
+      const prev = latestByName.get(name);
+      if (!prev || new Date(s.startedAt).getTime() > new Date(prev.startedAt).getTime()) {
+        latestByName.set(name, s);
+      }
+    }
+    for (const [name, s] of latestByName) {
+      if (s.type === 'break') map.set(name, 'istirahat');
+      else if (s.type === 'travel') map.set(name, 'jalan');
+      else if (s.type === 'visit') map.set(name, salesWithDoc.has(name) ? 'order' : 'visit');
+    }
+    return map;
+  }, [sessionsData, docsData, todayStr]);
+
+  // ONE unique marker per salesman: their latest GPS point only. No trails.
   const salesmen = useMemo(() => {
-    const bySales = new Map<string, { color: string; latest: TrackPoint; trail: TrackPoint[] }>();
-    let colorIdx = 0;
+    const latestByName = new Map<string, TrackPoint>();
     for (const p of points) {
       const key = p.salesman ?? '(tanpa salesman)';
-      if (!bySales.has(key)) {
-        bySales.set(key, {
-          color: MARKER_COLORS[colorIdx % MARKER_COLORS.length],
-          latest: p,
-          trail: [],
-        });
-        colorIdx += 1;
+      const prev = latestByName.get(key);
+      if (!prev || new Date(p.createdAt).getTime() > new Date(prev.createdAt).getTime()) {
+        latestByName.set(key, p);
       }
-      bySales.get(key)!.trail.push(p);
     }
-    for (const entry of bySales.values()) {
-      entry.trail.reverse(); // points come newest-first; trail wants oldest→newest
-    }
-    return Array.from(bySales.entries());
+    return Array.from(latestByName.entries());
   }, [points]);
 
   const regions = master?.regions ?? [];
@@ -158,101 +213,118 @@ export default function LiveTrackingMap() {
             .map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
 
-        <div className="inline-flex items-center gap-2 pl-2 border-l border-light-outline-variant">
-          <span className="w-2 h-2 rounded-full bg-electric-lime lime-glow shrink-0" />
-          <span className="font-label text-label-md text-light-on-surface whitespace-nowrap tabular-nums">
-            {points.length} titik • live 30s
+        {/* Status legend */}
+        <div className="inline-flex items-center gap-2.5 pl-3 border-l border-light-outline-variant">
+          {(Object.keys(STATUS_META) as LiveStatusKey[]).filter((k) => k !== 'offline').map((k) => (
+            <span key={k} className="inline-flex items-center gap-1 font-label text-label-sm text-light-on-surface-variant whitespace-nowrap">
+              <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: STATUS_META[k].color }} />
+              {STATUS_META[k].label}
+            </span>
+          ))}
+          <span className="font-label text-label-md text-light-on-surface whitespace-nowrap tabular-nums pl-1">
+            {salesmen.length} sales live • 30s
           </span>
         </div>
       </div>
 
-      {/* The 2D map — real OpenStreetMap coordinates */}
-      <MapContainer
-        center={[-3.3186, 114.5944]} // Banjarmasin default
-        zoom={12}
-        className="absolute inset-0 z-0"
-        scrollWheelZoom
-      >
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
+      {/* The 2D map — MapLibre via mapcn, real coordinates, CARTO streets */}
+      <div className="absolute inset-0 z-0">
+        <MapView
+          center={[114.5944, -3.3186]} // [lng, lat] — Banjarmasin default
+          zoom={12}
+          minZoom={3}
+          maxZoom={18}
+          theme="light"
+          className="absolute inset-0"
+          scrollZoom
+        >
+          <MapControls position="bottom-right" showZoom showCompass showLocate showFullscreen />
 
-        {/* Fixed cabang office locations */}
-        {(master?.branches ?? [])
-          .filter((b) => b.latitude != null && b.longitude != null)
-          .filter((b) => regionId === 'all' || String(b.regionId) === regionId)
-          .filter((b) => branchId === 'all' || String(b.id) === branchId)
-          .map((b) => (
-            <Marker
-              key={`branch-${b.id}`}
-              position={[b.latitude!, b.longitude!]}
-              icon={branchIcon()}
-              zIndexOffset={-100}
-            >
-              <Popup>
-                <div style={{ fontFamily: 'Source Sans 3, sans-serif' }}>
-                  <strong>{b.name}</strong><br />
-                  {b.city ?? '-'} • {b.code ?? '-'}<br />
-                  <span style={{ color: '#475569' }}>Lokasi cabang (tetap)</span>
-                </div>
-              </Popup>
-            </Marker>
-          ))}
-
-        {salesmen.map(([name, entry]) => (
-          <Fragment key={name}>
-            {/* accuracy circle on the latest point */}
-            {entry.latest.accuracy != null && entry.latest.accuracy > 0 && (
-              <Circle
-                center={[entry.latest.latitude, entry.latest.longitude]}
-                radius={entry.latest.accuracy}
-                pathOptions={{ color: entry.color, fillColor: entry.color, fillOpacity: 0.08, weight: 1 }}
-              />
-            )}
-            {/* movement trail (oldest → newest) */}
-            {entry.trail.length > 1 && (
-              <Polyline
-                positions={entry.trail.map((p) => [p.latitude, p.longitude] as [number, number])}
-                pathOptions={{ color: entry.color, weight: 3, dashArray: '2 10', opacity: 0.85 }}
-              />
-            )}
-            {/* latest marker — live phone position */}
-            <Marker position={[entry.latest.latitude, entry.latest.longitude]} icon={avatarIcon(name, entry.color, true)}>
-              <Popup>
-                <div style={{ fontFamily: 'Source Sans 3, sans-serif' }}>
-                  <strong style={{ color: entry.color }}>{name}</strong><br />
-                  {entry.latest.label ?? entry.latest.source} • {formatDate(entry.latest.createdAt)}<br />
-                  {entry.latest.branchName ?? '-'} • {entry.latest.regionName ?? '-'}<br />
-                  GPS ±{Math.round(entry.latest.accuracy ?? 0)}m • {entry.trail.length} titik
-                </div>
-              </Popup>
-            </Marker>
-            {/* earlier points as faint dots */}
-            {entry.trail.slice(0, -1).map((p) => (
-              <Marker
-                key={p.id}
-                position={[p.latitude, p.longitude]}
-                icon={avatarIcon(name, entry.color, false)}
-                opacity={0.6}
-              >
-                <Popup>
-                  <div style={{ fontFamily: 'Source Sans 3, sans-serif' }}>
-                    <strong style={{ color: entry.color }}>{name}</strong><br />
-                    {p.label ?? p.source} • {formatDate(p.createdAt)}<br />
-                    GPS ±{Math.round(p.accuracy ?? 0)}m
+          {/* Fixed kantor (cabang office) locations */}
+          {(master?.branches ?? [])
+            .filter((b) => b.latitude != null && b.longitude != null)
+            .filter((b) => regionId === 'all' || String(b.regionId) === regionId)
+            .filter((b) => branchId === 'all' || String(b.id) === branchId)
+            .map((b) => (
+              <MapMarker key={`branch-${b.id}`} longitude={b.longitude!} latitude={b.latitude!}>
+                <MarkerContent>
+                  <div style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: '#111827', border: '2px solid white', boxShadow: '0 3px 8px rgba(17,24,39,.35)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Icon name="storefront" size={17} className="text-electric-lime" />
                   </div>
-                </Popup>
-              </Marker>
+                </MarkerContent>
+                <MarkerLabel position="bottom">{`Kantor • ${b.name}`}</MarkerLabel>
+                <MarkerPopup closeButton>
+                  <div style={{ fontFamily: 'Source Sans 3, sans-serif' }}>
+                    <strong>Kantor {b.name}</strong><br />
+                    {b.city ?? '-'} • {b.code ?? '-'}<br />
+                    <span style={{ color: '#475569' }}>Lokasi kantor cabang (tetap)</span>
+                  </div>
+                </MarkerPopup>
+              </MapMarker>
             ))}
-          </Fragment>
-        ))}
 
-        <FitBounds points={points} />
-      </MapContainer>
+          {/* ONE unique live marker per salesman — latest GPS point + current status */}
+          {salesmen.map(([name, latest]) => {
+            const statusKey = statusBySalesman.get(name) ?? 'offline';
+            const meta = STATUS_META[statusKey];
+            return (
+              <div key={name}>
+                {latest.accuracy != null && latest.accuracy > 0 && (
+                  <MapGeoJSON
+                    id={`acc-${latest.id}`}
+                    data={{
+                      type: 'Feature',
+                      geometry: {
+                        type: 'Polygon',
+                        coordinates: [circleRing(latest.longitude, latest.latitude, latest.accuracy)],
+                      },
+                      properties: {},
+                    }}
+                    fillPaint={{ 'fill-color': meta.color, 'fill-opacity': 0.08 }}
+                    linePaint={false}
+                  />
+                )}
+                <MapMarker longitude={latest.longitude} latitude={latest.latitude}>
+                  <MarkerContent>
+                    <div className="relative" style={{ width: 38, height: 38 }}>
+                      <span className="absolute inset-0 flex items-center justify-center rounded-full bg-pure-white font-headline font-bold"
+                        style={{
+                          border: `3px solid ${meta.color}`,
+                          boxShadow: '0 3px 8px rgba(17,24,39,.35)',
+                          fontSize: 14,
+                          color: '#111827',
+                          letterSpacing: '-0.2px',
+                          fontFamily: 'Source Sans 3, sans-serif',
+                        }}>
+                        {initialsOf(name)}
+                      </span>
+                      <span className="absolute flex items-center justify-center rounded-full text-white"
+                        style={{ right: -4, bottom: -4, width: 17, height: 17, backgroundColor: meta.color, border: '2px solid #FFFFFF' }}>
+                        <Icon name={meta.icon} size={10} />
+                      </span>
+                    </div>
+                  </MarkerContent>
+                  <MarkerLabel position="bottom">{`${name} • ${meta.label}`}</MarkerLabel>
+                  <MarkerPopup closeButton>
+                    <div style={{ fontFamily: 'Source Sans 3, sans-serif' }}>
+                      <strong style={{ color: meta.color }}>{name}</strong>{' '}
+                      <span style={{ color: meta.color, fontWeight: 600 }}>{meta.label}</span><br />
+                      {latest.label ?? latest.source} • {formatDate(latest.createdAt)}<br />
+                      {latest.branchName ?? '-'} • {latest.regionName ?? '-'}<br />
+                      GPS ±{Math.round(latest.accuracy ?? 0)}m
+                    </div>
+                  </MarkerPopup>
+                </MapMarker>
+              </div>
+            );
+          })}
+
+          <FitBounds points={salesmen.map(([, p]) => p)} />
+        </MapView>
+      </div>
 
       {/* Empty / no data overlay */}
-      {points.length === 0 && (
+      {salesmen.length === 0 && (
         <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-[500] bg-pure-white border border-light-outline-variant rounded-full px-5 py-2.5 hud-shadow flex items-center gap-2">
           <Icon name="location_searching" size={16} className="text-light-on-surface-variant" />
           <span className="font-body text-body-sm text-light-on-surface-variant whitespace-nowrap">
