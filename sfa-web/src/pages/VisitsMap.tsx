@@ -11,7 +11,7 @@ import { formatIDR, formatDate, type DocumentRow, type MasterData } from '../typ
 // order summaries when a document matches; otherwise an honest dash.
 
 interface TimeSession {
-  id: number;
+  id: number | string;
   salesman: string | null;
   type: string; // visit | travel | break
   outletId: number | null;
@@ -34,9 +34,7 @@ interface OutletRow {
   phone: string | null; branchId: number | null; latitude: number | null; longitude: number | null;
 }
 interface DocumentsResponse { documents: DocumentRow[]; total: number }
-interface PositionsResponse { positions: Array<{ id: number; name: string; positionType: string }> }
-
-type Tanda = 'all' | 'live' | 'paused' | 'continued' | 'completed' | 'break';
+interface PositionsResponse { positions: Array<{ id: number; name: string; positionType: string; branchId: number | null }> }
 
 const fmtClock = (v: string | number | null | undefined): string => {
   if (v == null) return '—';
@@ -76,16 +74,15 @@ interface VisitRow {
 }
 
 export default function VisitsMap() {
-  const [dateRange, setDateRange] = useState<'today' | '7d' | 'mtd'>('today');
-  const [salesman, setSalesman] = useState('all');
-  const [territory, setTerritory] = useState('all');
-  const [search, setSearch] = useState('');
-  const [tanda, setTanda] = useState<Tanda>('all');
-  const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [verified, setVerified] = useState<Set<number>>(new Set());
-
   const todayStr = new Date().toISOString().slice(0, 10);
-  const rangeDays = dateRange === 'today' ? 0 : dateRange === '7d' ? 6 : 30;
+  const [startDate, setStartDate] = useState(todayStr);
+  const [endDate, setEndDate] = useState(todayStr);
+  const [regionId, setRegionId] = useState('all');
+  const [branchId, setBranchId] = useState('all');
+  const [salesman, setSalesman] = useState('all');
+  const [search, setSearch] = useState('');
+  const [selectedId, setSelectedId] = useState<number | string | null>(null);
+  const [verified, setVerified] = useState<Set<number | string>>(new Set());
 
   const { data: sessionsData } = useQuery<TimeSessionsResponse>({
     queryKey: ['time-sessions', salesman],
@@ -113,14 +110,28 @@ export default function VisitsMap() {
     staleTime: 600_000,
   });
 
-  const salesOptions = (positions?.positions ?? [])
-    .filter((p) => p.positionType === 'SALES')
-    .map((p) => p.name);
+  // Cascading filter options: Region -> Cabang (in region) -> Sales (in cabang)
+  const regionOptions = master?.regions ?? [];
+  const branchOptions = (master?.branches ?? []).filter(
+    (b) => regionId === 'all' || String(b.regionId) === regionId,
+  );
+  const salesOptions = useMemo(() => {
+    const fromPositions = (positions?.positions ?? [])
+      .filter((p) => p.positionType === 'SALES')
+      .filter((p) => branchId === 'all' || String(p.branchId) === branchId)
+      .map((p) => p.name);
+    const fromSessions = Array.from(new Set((sessionsData?.sessions ?? []).map((s) => s.salesman).filter(Boolean) as string[]))
+      .filter((name) => {
+        if (branchId === 'all') return true;
+        const pos = (positions?.positions ?? []).find((p) => p.name === name);
+        return !pos || String(pos.branchId) === branchId;
+      });
+    return Array.from(new Set([...fromPositions, ...fromSessions]));
+  }, [positions, sessionsData, branchId]);
 
   const rows = useMemo<VisitRow[]>(() => {
     const all = sessionsData?.sessions ?? [];
-    const cutoff = new Date(`${todayStr}T00:00:00`).getTime() - rangeDays * 86_400_000;
-    const inRange = all.filter((s) => new Date(s.date).getTime() >= cutoff);
+    const inRange = all.filter((s) => s.date >= startDate && s.date <= endDate);
 
     const outletsById = new Map((outletsData?.outlets ?? []).map((o) => [o.id, o]));
     const branchNames = new Map((master?.branches ?? []).map((b) => [b.id, b.name]));
@@ -185,42 +196,22 @@ export default function VisitsMap() {
         };
       })
       .sort((a, b) => new Date(b.session.startedAt).getTime() - new Date(a.session.startedAt).getTime());
-  }, [sessionsData, outletsData, master, docsData, rangeDays, todayStr]);
+  }, [sessionsData, outletsData, master, docsData, startDate, endDate]);
 
   const filtered = rows.filter((r) => {
-    if (territory !== 'all' && r.territory !== territory) return false;
-    if (tanda !== 'all' && !r.tanda.includes(tanda)) return false;
+    // Cascading: region (via outlet branch) -> cabang -> salesman (session query already filters salesman)
+    if (branchId !== 'all' && String(r.outlet?.branchId ?? '') !== branchId) return false;
+    if (regionId !== 'all') {
+      const regionOfRow = (master?.branches ?? []).find((b) => b.id === r.outlet?.branchId)?.regionId;
+      if (String(regionOfRow ?? '') !== regionId) return false;
+    }
     const q = search.trim().toLowerCase();
     if (q && !String(r.session.outletId ?? '').includes(q) && !(r.session.outletName ?? '').toLowerCase().includes(q)) return false;
     return true;
   });
 
-  const totals = sessionsData?.totals;
   const liveCount = rows.filter((r) => r.tanda.includes('live')).length;
-  const pausedCount = rows.filter((r) => r.tanda.includes('paused')).length;
-  const completedDocs = (docsData?.documents ?? []).filter((d) => d.status === 'Final').length;
-  const breakSales = totals?.bySalesman.filter((s) => s.break > 0).length ?? 0;
-  const avgBreakMs = (totals?.bySalesman.length ?? 0) > 0 && breakSales > 0
-    ? totals!.bySalesman.reduce((a, s) => a + s.break, 0) / breakSales
-    : 0;
-
-  const territories = Array.from(new Set(rows.map((r) => r.territory).filter((t) => t && t !== '-')));
   const selected = filtered.find((r) => r.session.id === selectedId) ?? filtered[0];
-
-  const tandaBtn = (value: Tanda, label: string) => (
-    <button
-      key={value}
-      type="button"
-      onClick={() => setTanda(value)}
-      className={`px-3 py-1 rounded-full font-label text-label-sm whitespace-nowrap ${
-        tanda === value
-          ? 'bg-obsidian-charcoal text-on-obsidian-charcoal'
-          : 'bg-cool-alabaster border border-light-outline-variant text-light-on-surface hover:bg-map-ground'
-      }`}
-    >
-      {label}
-    </button>
-  );
 
   return (
     <main className="flex-1 p-5 flex flex-col gap-4 min-w-0">
@@ -237,54 +228,64 @@ export default function VisitsMap() {
         </span>
       </div>
 
-      {/* Summary strip */}
-      <section aria-label="Ringkasan Status Kunjungan" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <article className="bg-pure-white rounded-lg border border-light-outline-variant px-4 py-3 flex flex-col gap-1">
-          <div className="flex items-center justify-between gap-2">
+      {/* Summary strip — active visits only */}
+      <section aria-label="Ringkasan Status Kunjungan">
+        <article className="bg-pure-white rounded-lg border border-light-outline-variant px-4 py-3 flex items-center justify-between gap-2 max-w-sm">
+          <div className="flex flex-col gap-1">
             <span className="font-label text-label-sm text-light-on-surface-variant">Sedang Kunjungan (Active Visit)</span>
-            <span className="w-2.5 h-2.5 rounded-full bg-gps-verified animate-pulse shrink-0" />
+            <p className="font-headline text-headline-md text-light-on-surface tabular-nums">{liveCount} Sales di Outlet</p>
           </div>
-          <p className="font-headline text-headline-md text-light-on-surface tabular-nums">{liveCount} Sales di Outlet</p>
-        </article>
-        <article className="bg-pure-white rounded-lg border border-light-outline-variant px-4 py-3 flex flex-col gap-1">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-label text-label-sm text-light-on-surface-variant">Kunjungan Di-Pause (Skipped)</span>
-            <Icon name="pause_circle" size={16} className="text-on-warm-amber" />
-          </div>
-          <p className="font-headline text-headline-md text-on-warm-amber tabular-nums">{pausedCount} Outlet Menunggu Lanjut</p>
-        </article>
-        <article className="bg-pure-white rounded-lg border border-light-outline-variant px-4 py-3 flex flex-col gap-1">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-label text-label-sm text-light-on-surface-variant">Selesai Kunjungan (Completed)</span>
-            <Icon name="check_circle" size={16} className="text-on-gps-verified" />
-          </div>
-          <p className="font-headline text-headline-md text-light-on-surface tabular-nums">{completedDocs} Order • {rows.length} Kunjungan Tercatat</p>
-        </article>
-        <article className="bg-pure-white rounded-lg border border-light-outline-variant px-4 py-3 flex flex-col gap-1">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-label text-label-sm text-light-on-surface-variant">Sales Sedang Istirahat (Break)</span>
-            <Icon name="local_cafe" size={16} className="text-enterprise-blue" />
-          </div>
-          <p className="font-headline text-headline-md text-enterprise-blue tabular-nums">
-            {breakSales} Sales • Avg {fmtDur(avgBreakMs)}
-          </p>
+          <span className="w-2.5 h-2.5 rounded-full bg-gps-verified animate-pulse shrink-0" />
         </article>
       </section>
 
-      {/* Filter card */}
-      <section aria-label="Filter Kunjungan & Tanda Kunjungan" className="bg-pure-white border border-light-outline-variant rounded-md p-3.5 flex flex-col gap-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+      {/* Filter card — date from/to, then cascading Region -> Cabang -> Sales */}
+      <section aria-label="Filter Kunjungan" className="bg-pure-white border border-light-outline-variant rounded-md p-3.5 flex flex-col gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
           <div className="flex flex-col gap-1">
-            <label htmlFor="filter-date-range" className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Date Range</label>
+            <label htmlFor="filter-date-from" className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Tanggal Dari</label>
+            <input
+              id="filter-date-from"
+              type="date"
+              value={startDate}
+              max={endDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1.5 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="filter-date-to" className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Tanggal Sampai</label>
+            <input
+              id="filter-date-to"
+              type="date"
+              value={endDate}
+              min={startDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1.5 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="filter-region" className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Region</label>
             <select
-              id="filter-date-range"
-              value={dateRange}
-              onChange={(e) => setDateRange(e.target.value as 'today' | '7d' | 'mtd')}
+              id="filter-region"
+              value={regionId}
+              onChange={(e) => { setRegionId(e.target.value); setBranchId('all'); setSalesman('all'); }}
               className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1.5 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
             >
-              <option value="today">Hari Ini</option>
-              <option value="7d">7 Hari Terakhir</option>
-              <option value="mtd">December 2026 (MTD)</option>
+              <option value="all">Semua Region</option>
+              {regionOptions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+            </select>
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="filter-branch" className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Cabang</label>
+            <select
+              id="filter-branch"
+              value={branchId}
+              onChange={(e) => { setBranchId(e.target.value); setSalesman('all'); }}
+              className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1.5 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
+            >
+              <option value="all">Semua Cabang</option>
+              {branchOptions.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
           </div>
           <div className="flex flex-col gap-1">
@@ -297,18 +298,6 @@ export default function VisitsMap() {
             >
               <option value="all">Semua Sales Rep</option>
               {salesOptions.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-          </div>
-          <div className="flex flex-col gap-1">
-            <label htmlFor="filter-territory" className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Territory</label>
-            <select
-              id="filter-territory"
-              value={territory}
-              onChange={(e) => setTerritory(e.target.value)}
-              className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1.5 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
-            >
-              <option value="all">Semua Territory</option>
-              {territories.map((t) => <option key={t} value={t}>{t}</option>)}
             </select>
           </div>
           <div className="flex flex-col gap-1">
@@ -327,15 +316,6 @@ export default function VisitsMap() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-light-outline-variant" role="tablist" aria-label="Filter Tanda Kunjungan">
-          <span className="font-label text-label-sm text-light-on-surface-variant mr-1">Tanda Kunjungan:</span>
-          {tandaBtn('all', 'Semua')}
-          {tandaBtn('live', '● Sedang Visit')}
-          {tandaBtn('paused', '⏸ Di-Pause')}
-          {tandaBtn('continued', '▶ Lanjut Visit (Back)')}
-          {tandaBtn('completed', '✓ Selesai')}
-          {tandaBtn('break', '☕ Istirahat')}
-        </div>
       </section>
 
       {/* Table + inspector */}
