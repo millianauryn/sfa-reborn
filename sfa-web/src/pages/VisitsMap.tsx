@@ -1,6 +1,9 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import {
+  Map as MapView, MapControls, MapMarker, MarkerContent, MarkerPopup, MapGeoJSON, useMap,
+} from '@/components/ui/map';
+import type { LngLatBoundsLike } from 'maplibre-gl';
 import { Icon } from '../components/Icon';
 import { api } from '../api';
 import { formatIDR, formatDate, type DocumentRow, type MasterData } from '../types';
@@ -34,6 +37,64 @@ interface OutletRow {
   phone: string | null; branchId: number | null; latitude: number | null; longitude: number | null;
 }
 interface DocumentsResponse { documents: DocumentRow[]; total: number }
+interface TrackPointLite {
+  id: number;
+  salesman: string | null;
+  latitude: number;
+  longitude: number;
+  accuracy: number | null;
+  source: string;
+  label: string | null;
+  createdAt: string;
+  outlet: { id: number; name: string; latitude: number; longitude: number; distanceM: number; inRadius: boolean } | null;
+}
+interface TrackingResponse { points: TrackPointLite[]; total: number }
+
+const OUTLET_RADIUS_M = 50;
+
+function haversineM(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371000;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a = Math.sin(dLat / 2) ** 2
+    + Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
+  return Math.round(2 * R * Math.asin(Math.sqrt(a)));
+}
+
+function circleRing(lng: number, lat: number, radiusM: number, steps = 48): [number, number][] {
+  const earthR = 6371000;
+  const d = radiusM / earthR;
+  const latRad = (lat * Math.PI) / 180;
+  const lngRad = (lng * Math.PI) / 180;
+  const pts: [number, number][] = [];
+  for (let i = 0; i <= steps; i++) {
+    const bearing = (i / steps) * 2 * Math.PI;
+    const lat2 = Math.asin(Math.sin(latRad) * Math.cos(d) + Math.cos(latRad) * Math.sin(d) * Math.cos(bearing));
+    const lng2 = lngRad + Math.atan2(
+      Math.sin(bearing) * Math.sin(d) * Math.cos(latRad),
+      Math.cos(d) - Math.sin(latRad) * Math.sin(lat2),
+    );
+    pts.push([(lng2 * 180) / Math.PI, (lat2 * 180) / Math.PI]);
+  }
+  return pts;
+}
+
+// Fit the GPS popup map to outlet + input point
+function FitBoth({ coords }: { coords: [number, number][] }) {
+  const { map, isLoaded } = useMap();
+  useEffect(() => {
+    if (!map || !isLoaded || coords.length === 0) return;
+    const lngs = coords.map((c) => c[0]);
+    const lats = coords.map((c) => c[1]);
+    const bounds: LngLatBoundsLike = [
+      [Math.min(...lngs), Math.min(...lats)],
+      [Math.max(...lngs), Math.max(...lats)],
+    ] as LngLatBoundsLike;
+    const t = setTimeout(() => map.fitBounds(bounds, { padding: 64, maxZoom: 17, duration: 600 }), 100);
+    return () => clearTimeout(t);
+  }, [map, isLoaded, coords]);
+  return null;
+}
 interface PositionsResponse { positions: Array<{ id: number; name: string; positionType: string; branchId: number | null }> }
 
 const fmtClock = (v: string | number | null | undefined): string => {
@@ -82,7 +143,7 @@ export default function VisitsMap() {
   const [salesman, setSalesman] = useState('all');
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<number | string | null>(null);
-  const [verified, setVerified] = useState<Set<number | string>>(new Set());
+  const [gpsRow, setGpsRow] = useState<VisitRow | null>(null);
 
   const { data: sessionsData } = useQuery<TimeSessionsResponse>({
     queryKey: ['time-sessions', salesman],
@@ -108,6 +169,12 @@ export default function VisitsMap() {
     queryKey: ['positions'],
     queryFn: () => api.get('/api/positions'),
     staleTime: 600_000,
+  });
+  // GPS popup: salesman's tracking points, matched to the selected visit
+  const { data: gpsTracking } = useQuery<TrackingResponse>({
+    queryKey: ['tracking-gps', gpsRow?.session.salesman],
+    queryFn: () => api.get(`/api/tracking?salesman=${encodeURIComponent(gpsRow?.session.salesman ?? '')}`),
+    enabled: !!gpsRow?.session.salesman,
   });
 
   // Cascading filter options: Region -> Cabang (in region) -> Sales (in cabang)
@@ -352,13 +419,14 @@ export default function VisitsMap() {
                     >
                       <td className="py-2 pl-3 pr-1.5 align-top">
                         <div className="flex items-center gap-1.5">
-                          <Link
-                            to="/live-map"
-                            title="Buka GPS Pin"
+                          <button
+                            type="button"
+                            title="Buka Peta GPS"
+                            onClick={(e) => { e.stopPropagation(); setGpsRow(r); }}
                             className="w-5 h-5 rounded-full bg-obsidian-charcoal text-electric-lime inline-flex items-center justify-center shrink-0"
                           >
                             <Icon name="location_on" size={12} />
-                          </Link>
+                          </button>
                           <span className="font-body text-body-sm text-light-on-surface whitespace-nowrap">{r.territory}</span>
                         </div>
                       </td>
@@ -450,79 +518,188 @@ export default function VisitsMap() {
           </div>
         </section>
 
-        {/* Inspector card */}
-        {selected && (
-          <aside className="w-full xl:w-80 shrink-0 bg-pure-white border border-light-outline-variant rounded-xl p-5 flex flex-col gap-3.5 xl:sticky xl:top-5">
-            <div className="flex flex-col gap-0.5">
-              <h2 className="font-label text-label-md text-light-on-surface-variant">
-                Outlet ID: {selected.session.outletId ?? '-'} • {selected.session.outletName ?? selected.outlet?.name ?? '-'}
-              </h2>
-              <p className="font-body text-body-sm text-light-on-surface-variant">
-                {selected.session.salesman ?? '-'} • {selected.territory}
-              </p>
+        {/* GPS popup — independent map: outlet vs sales input point */}
+        {gpsRow && (() => {
+          const outlet = gpsRow.outlet;
+          const points = gpsTracking?.points ?? [];
+          const startMs = new Date(gpsRow.session.startedAt as any).getTime();
+          const sameOutlet = points.filter((p) => p.outlet?.id === gpsRow.session.outletId);
+          const pool = sameOutlet.length > 0 ? sameOutlet : points;
+          const inputPoint = pool.length > 0
+            ? pool.reduce((best, p) =>
+                Math.abs(new Date(p.createdAt).getTime() - startMs) < Math.abs(new Date(best.createdAt).getTime() - startMs) ? p : best,
+                pool[0])
+            : undefined;
+          const distM = outlet && inputPoint
+            ? haversineM(outlet.latitude ?? 0, outlet.longitude ?? 0, inputPoint.latitude, inputPoint.longitude)
+            : null;
+          const inRadius = distM != null && distM <= OUTLET_RADIUS_M;
+          const coords: [number, number][] = [];
+          if (outlet?.latitude != null && outlet?.longitude != null) coords.push([outlet.longitude, outlet.latitude]);
+          if (inputPoint) coords.push([inputPoint.longitude, inputPoint.latitude]);
+          const outletName = gpsRow.session.outletName ?? outlet?.name ?? 'Outlet';
+          return (
+            <div className="fixed inset-0 z-50 bg-obsidian-charcoal/60 flex items-center justify-center p-4" onClick={() => setGpsRow(null)}>
+              <div
+                className="bg-pure-white rounded-xl w-full max-w-3xl overflow-hidden hud-shadow"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-start justify-between gap-3 p-5 pb-3">
+                  <div className="flex flex-col gap-1">
+                    <h2 className="font-headline text-headline-md text-light-on-surface">
+                      {outletName} — Peta GPS Kunjungan
+                    </h2>
+                    <p className="font-body text-body-sm text-light-on-surface-variant">
+                      {gpsRow.session.salesman ?? '-'} • Start {fmtClock(gpsRow.session.startedAt)}
+                      {inputPoint ? ` • Input ${formatDate(inputPoint.createdAt)}` : ''}
+                    </p>
+                    {distM != null ? (
+                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-label text-label-sm w-fit tabular-nums ${
+                        inRadius ? 'bg-gps-verified text-on-gps-verified' : 'bg-crimson-red text-on-crimson-red'
+                      }`}>
+                        <Icon name={inRadius ? 'verified' : 'error'} size={14} />
+                        {inRadius
+                          ? `Dalam radius outlet • ${distM} m`
+                          : `Di luar radius outlet • ${distM} m > ${OUTLET_RADIUS_M} m`}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-label text-label-sm w-fit bg-warm-amber-soft text-on-warm-amber">
+                        <Icon name="location_off" size={14} />
+                        Titik input GPS tidak ditemukan untuk kunjungan ini
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Tutup peta GPS"
+                    onClick={() => setGpsRow(null)}
+                    className="w-8 h-8 rounded-full bg-map-ground border border-light-outline-variant flex items-center justify-center text-light-on-surface-variant hover:text-light-on-surface shrink-0"
+                  >
+                    <Icon name="close" size={18} />
+                  </button>
+                </div>
+
+                <div className="relative h-[420px] w-full">
+                  <MapView
+                    center={coords[0] ?? [114.5944, -3.3186]}
+                    zoom={15}
+                    minZoom={3}
+                    maxZoom={19}
+                    theme="light"
+                    className="absolute inset-0"
+                    scrollZoom
+                  >
+                    <MapControls position="bottom-right" showZoom showCompass showLocate showFullscreen />
+
+                    {/* Radius circle around outlet */}
+                    {outlet?.latitude != null && outlet?.longitude != null && (
+                      <MapGeoJSON
+                        id="outlet-radius"
+                        data={{
+                          type: 'Feature',
+                          geometry: { type: 'Polygon', coordinates: [circleRing(outlet.longitude, outlet.latitude, OUTLET_RADIUS_M)] },
+                          properties: {},
+                        }}
+                        fillPaint={{ 'fill-color': '#16A34A', 'fill-opacity': 0.10 }}
+                        linePaint={{ 'line-color': '#16A34A', 'line-width': 1.5, 'line-dasharray': [4, 3] }}
+                      />
+                    )}
+
+                    {/* Deviation line: input point -> outlet (only when outside radius) */}
+                    {inputPoint && outlet?.latitude != null && outlet?.longitude != null && distM != null && !inRadius && (
+                      <MapGeoJSON
+                        id="deviation-line"
+                        data={{
+                          type: 'Feature',
+                          geometry: {
+                            type: 'LineString',
+                            coordinates: [
+                              [inputPoint.longitude, inputPoint.latitude],
+                              [outlet.longitude, outlet.latitude],
+                            ],
+                          },
+                          properties: {},
+                        }}
+                        linePaint={{ 'line-color': '#DC2626', 'line-width': 2.5, 'line-dasharray': [6, 8], 'line-opacity': 0.9 }}
+                        fillPaint={false}
+                      />
+                    )}
+
+                    {/* Accuracy circle on input point */}
+                    {inputPoint && inputPoint.accuracy != null && inputPoint.accuracy > 0 && (
+                      <MapGeoJSON
+                        id="input-accuracy"
+                        data={{
+                          type: 'Feature',
+                          geometry: { type: 'Polygon', coordinates: [circleRing(inputPoint.longitude, inputPoint.latitude, inputPoint.accuracy)] },
+                          properties: {},
+                        }}
+                        fillPaint={{ 'fill-color': inRadius ? '#16A34A' : '#DC2626', 'fill-opacity': 0.08 }}
+                        linePaint={false}
+                      />
+                    )}
+
+                    {/* Outlet marker (fixed) */}
+                    {outlet?.latitude != null && outlet?.longitude != null && (
+                      <MapMarker longitude={outlet.longitude} latitude={outlet.latitude}>
+                        <MarkerContent>
+                          <div style={{ width: 30, height: 30, borderRadius: '50%', backgroundColor: '#16A34A', border: '2.5px solid white', boxShadow: '0 3px 8px rgba(17,24,39,.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white' }}>
+                            <Icon name="storefront" size={16} />
+                          </div>
+                        </MarkerContent>
+                        <MarkerPopup closeButton>
+                          <div style={{ fontFamily: 'Source Sans 3, sans-serif' }}>
+                            <strong style={{ color: '#16A34A' }}>{outletName}</strong><br />
+                            Lokasi outlet (tetap) • radius {OUTLET_RADIUS_M} m<br />
+                            <span style={{ color: '#475569' }}>{outlet.address ?? ''}{outlet.city ? `, ${outlet.city}` : ''}</span>
+                          </div>
+                        </MarkerPopup>
+                      </MapMarker>
+                    )}
+
+                    {/* Sales input marker */}
+                    {inputPoint && (
+                      <MapMarker longitude={inputPoint.longitude} latitude={inputPoint.latitude}>
+                        <MarkerContent>
+                          <div style={{ width: 30, height: 30, borderRadius: '50%', backgroundColor: inRadius ? '#111827' : '#DC2626', border: '2.5px solid white', boxShadow: '0 3px 8px rgba(17,24,39,.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white' }}>
+                            <Icon name={inRadius ? 'person_pin_circle' : 'flag'} size={16} />
+                          </div>
+                        </MarkerContent>
+                        <MarkerPopup closeButton>
+                          <div style={{ fontFamily: 'Source Sans 3, sans-serif' }}>
+                            <strong style={{ color: inRadius ? '#16A34A' : '#DC2626' }}>
+                              Input {gpsRow.session.salesman ?? '-'}
+                            </strong><br />
+                            {inputPoint.label ?? inputPoint.source} • {formatDate(inputPoint.createdAt)}<br />
+                            GPS ±{Math.round(inputPoint.accuracy ?? 0)}m
+                            {distM != null ? ` • ${distM} m dari outlet` : ''}
+                          </div>
+                        </MarkerPopup>
+                      </MapMarker>
+                    )}
+
+                    <FitBoth coords={coords} />
+                  </MapView>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-4 px-5 py-3 border-t border-light-outline-variant">
+                  <span className="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface-variant">
+                    <span className="w-3 h-3 rounded-full bg-gps-verified border border-white shadow" /> Outlet (tetap)
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface-variant">
+                    <span className="w-3 h-3 rounded-full bg-obsidian-charcoal border border-white shadow" /> Input sales — dalam radius
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface-variant">
+                    <span className="w-3 h-3 rounded-full bg-crimson-red border border-white shadow" /> Input sales — di luar radius
+                  </span>
+                  <span className="ml-auto font-mono text-mono-sm tabular-nums text-light-on-surface-variant">
+                    {distM != null ? `Jarak input→outlet: ${distM} m` : ''}
+                  </span>
+                </div>
+              </div>
             </div>
-
-            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-label text-label-sm w-fit ${
-              selected.primaryTanda === 'paused' ? 'bg-warm-amber text-on-warm-amber' : 'bg-gps-verified text-on-gps-verified'
-            }`}>
-              <Icon name="verified" size={14} />
-              <span className="tabular-nums">
-                {TANDA_META[selected.primaryTanda].label.replace(/^[●⏸▶✓]\s*/, '')}
-                {selected.tanda.includes('break') ? ` • Istirahat ${fmtDur(selected.breakMs)}` : ''}
-              </span>
-            </span>
-
-            <div className="rounded-lg bg-map-ground p-3 border border-light-outline-variant flex flex-col gap-1.5">
-              <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Timeline</span>
-              <p className="font-mono text-mono-sm tabular-nums text-light-on-surface">
-                Start {fmtClock(selected.session.startedAt)}
-                {selected.backAt != null ? ` → Back ${fmtClock(selected.backAt)}` : ''}
-                {selected.session.endedAt != null ? ` → End ${fmtClock(selected.session.endedAt)}` : ' → Live...'}
-              </p>
-              <p className="font-body text-body-sm text-light-on-surface-variant">
-                Minute per Outlet {fmtDur(selected.minuteOutletMs)} • Travel {fmtDur(selected.travelMs)} • Pause {fmtDur(selected.pauseMs)}
-              </p>
-            </div>
-
-            {selected.outlet?.address && (
-              <div className="rounded-lg bg-map-ground p-3 border border-light-outline-variant flex flex-col gap-1">
-                <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Alamat Outlet</span>
-                <p className="font-body text-body-sm text-light-on-surface">
-                  {selected.outlet.address}{selected.outlet.city ? `, ${selected.outlet.city}` : ''}
-                  {selected.outlet.phone ? ` • ${selected.outlet.phone}` : ''}
-                </p>
-              </div>
-            )}
-
-            {selected.doc ? (
-              <div className="rounded-lg bg-map-ground p-3 border border-light-outline-variant flex flex-col gap-1">
-                <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Isi Orderan</span>
-                <p className="font-body text-body-sm text-light-on-surface">
-                  {selected.doc.product ?? '-'} • {formatIDR(selected.doc.insentifTotal)} • {selected.doc.status}
-                </p>
-                <p className="font-body text-body-sm text-light-on-surface-variant">
-                  Dokumen terakhir diperbarui {formatDate(selected.doc.updatedAt)}
-                </p>
-              </div>
-            ) : (
-              <div className="rounded-lg bg-map-ground p-3 border border-light-outline-variant flex flex-col gap-1">
-                <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Foto / Orderan</span>
-                <p className="font-body text-body-sm text-light-on-surface-variant">
-                  Belum ada dokumen order untuk kunjungan ini. Foto verifikasi tampil setelah endpoint upload tersedia.
-                </p>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setVerified((prev) => new Set(prev).add(selected.session.id))}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal font-label text-label-lg hover:bg-sidebar-hover transition-colors duration-state-change ease-state-change"
-            >
-              <Icon name="verified" size={16} className="text-electric-lime" />
-              <span>{verified.has(selected.session.id) ? 'Audit Verified ✓' : 'Verify Audit'}</span>
-            </button>
-          </aside>
-        )}
+          );
+        })()}
       </div>
     </main>
   );
