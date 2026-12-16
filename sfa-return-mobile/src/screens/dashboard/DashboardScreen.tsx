@@ -18,7 +18,7 @@ import { Typography, HeadlineMd, Title, Body, BodySm, Label, LabelSm, Mono } fro
 import {
   ForwardIcon, ChevronRightIcon, PlayIcon, CalendarIcon,
   TargetIcon, PackageIcon, DollarIcon, ClockIcon, MapPinIcon, MapWatermark,
-  MapIcon, SyncIcon,
+  SyncIcon,
 } from '../../components/Icons';
 import { useOfflineStore, useDocumentsStore, useMasterDataStore } from '../../stores';
 import { useGeofenceStore } from '../../services/geofence';
@@ -278,7 +278,6 @@ export function DashboardScreen() {
           </View>
           <View style={styles.menuGrid}>
             {[
-              { label: 'Route Map', screen: 'Map', icon: <MapIcon size={24} color="#84CC16" />, bg: '#293040', primary: true },
               { label: 'Input Order', screen: 'OrderEntry', icon: <PackageIcon size={24} color="#1E40AF" />, bg: '#EFF6FF' },
               { label: 'Katalog', screen: 'ProductCatalog', icon: <PackageIcon size={24} color="#111827" />, bg: '#F1F5F9' },
               { label: 'Penagihan AR', screen: 'ArCollection', icon: <DollarIcon size={24} color="#16A34A" />, bg: '#F6FFF1' },
@@ -289,10 +288,7 @@ export function DashboardScreen() {
             ].map((item) => (
               <TouchableOpacity
                 key={item.label}
-                style={[
-                  styles.menuBtn,
-                  item.primary ? styles.menuBtnPrimary : styles.menuBtnSecondary,
-                ]}
+                style={styles.menuBtn}
                 onPress={() => navigation.navigate(item.screen)}
               >
                 <View style={[styles.menuIcon, { backgroundColor: item.bg }]}>
@@ -300,7 +296,7 @@ export function DashboardScreen() {
                 </View>
                 <LabelSm
                   style={{
-                    color: item.primary ? '#FFFFFF' : '#111827',
+                    color: '#111827',
                     textAlign: 'center',
                   }}
                 >
@@ -440,10 +436,6 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', gap: 6,
     paddingVertical: 16, paddingHorizontal: 8,
     borderRadius: 12,
-  },
-  menuBtnPrimary: { backgroundColor: '#111827' },
-  menuBtnSecondary: {
-    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
   },
   menuIcon: {
     width: 36, height: 36, borderRadius: 8,

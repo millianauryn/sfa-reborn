@@ -1,35 +1,121 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Icon } from '../components/Icon';
 import { api } from '../api';
 import { formatDate, type UserRow } from '../types';
 
 const roleBadge: Record<string, { bg: string; text: string }> = {
   superadmin: { bg: 'bg-obsidian-charcoal', text: 'text-electric-lime' },
+  admin: { bg: 'bg-enterprise-blue', text: 'text-on-obsidian-charcoal' },
+  supervisor: { bg: 'bg-warm-amber', text: 'text-on-warm-amber' },
+  direksi: { bg: 'bg-royal-cobalt', text: 'text-on-obsidian-charcoal' },
+  sales: { bg: 'bg-gps-verified', text: 'text-on-gps-verified' },
   officer: { bg: 'bg-enterprise-blue', text: 'text-on-obsidian-charcoal' },
   observer: { bg: 'bg-warm-amber-soft', text: 'text-on-warm-amber' },
 };
 
-// The permission matrix documents what the backend actually enforces today
-// (src/app.ts role guards) — one row per module area.
-const MODULES: Array<{ module: string; icon: string; observer: string; officer: string; superadmin: string }> = [
-  { module: 'Dashboard & Analytics', icon: 'space_dashboard', observer: 'Read', officer: 'Read', superadmin: 'Read' },
-  { module: 'Documents — Create/Update', icon: 'receipt_long', observer: '—', officer: 'Full', superadmin: 'Full' },
-  { module: 'Documents — Finalize/Delete', icon: 'verified', observer: '—', officer: 'Full', superadmin: 'Full' },
-  { module: 'Mobile Sync Batch', icon: 'cloud_sync', observer: '—', officer: 'Full', superadmin: 'Full' },
-  { module: 'Users & Audit Logs', icon: 'admin_panel_settings', observer: '—', officer: '—', superadmin: 'Full' },
-  { module: 'Master Data', icon: 'inventory_2', observer: 'Read', officer: 'Read', superadmin: 'Read' },
+const ROLES = [
+  { value: 'superadmin', label: 'Super Admin', desc: 'Akses penuh sistem' },
+  { value: 'admin', label: 'Admin', desc: 'Manajemen data master & akun' },
+  { value: 'supervisor', label: 'Supervisor', desc: 'Kelola dokumen & sync mobile' },
+  { value: 'direksi', label: 'Direksi', desc: 'Akses baca (read-only)' },
+  { value: 'sales', label: 'Sales (Mobile)', desc: 'Pengguna aplikasi mobile' },
+  { value: 'officer', label: 'Officer', desc: 'Legacy role — seperti supervisor' },
+  { value: 'observer', label: 'Observer', desc: 'Hanya baca (read-only)' },
 ];
+
+const MODULES: Array<{ module: string; icon: string; perRole: Record<string, string> }> = [
+  { module: 'Dashboard & Analytics', icon: 'space_dashboard',
+    perRole: { superadmin: 'Full', admin: 'Full', supervisor: 'Read', sales: 'Read', direksi: 'Read', officer: 'Read', observer: 'Read' } },
+  { module: 'Documents — Create/Update', icon: 'receipt_long',
+    perRole: { superadmin: 'Full', admin: 'Full', supervisor: 'Full', sales: 'Create', direksi: '—', officer: 'Full', observer: '—' } },
+  { module: 'Documents — Finalize/Delete', icon: 'verified',
+    perRole: { superadmin: 'Full', admin: 'Full', supervisor: 'Full', sales: '—', direksi: '—', officer: 'Full', observer: '—' } },
+  { module: 'Mobile Sync Batch', icon: 'cloud_sync',
+    perRole: { superadmin: 'Full', admin: 'Full', supervisor: 'Full', sales: 'Full', direksi: '—', officer: 'Full', observer: '—' } },
+  { module: 'Users & Audit Logs', icon: 'admin_panel_settings',
+    perRole: { superadmin: 'Full', admin: 'Full', supervisor: '—', sales: '—', direksi: '—', officer: '—', observer: '—' } },
+  { module: 'Master Data (CRUD)', icon: 'inventory_2',
+    perRole: { superadmin: 'Full', admin: 'Full', supervisor: 'Read', sales: '—', direksi: 'Read', officer: 'Read', observer: 'Read' } },
+  { module: 'Reports & Export', icon: 'bar_chart',
+    perRole: { superadmin: 'Full', admin: 'Full', supervisor: 'Read', sales: '—', direksi: 'Read', officer: 'Read', observer: 'Read' } },
+];
+
+interface NewUserForm {
+  username: string;
+  password: string;
+  role: string;
+  salesCode: string;
+  positionId: number | null;
+}
 
 export default function UsersRBAC() {
   const [selected, setSelected] = useState<number | null>(null);
+  const [showModal, setShowModal] = useState(false);
+  const [editing, setEditing] = useState<UserRow | null>(null);
+  const [form, setForm] = useState<NewUserForm>({
+    username: '', password: '', role: 'sales', salesCode: '', positionId: null,
+  });
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const queryClient = useQueryClient();
+
   const { data } = useQuery<{ users: UserRow[] }>({
     queryKey: ['users'],
     queryFn: () => api.get('/api/users'),
   });
 
+  const createMutation = useMutation({
+    mutationFn: (user: NewUserForm) => api.post('/api/users', user),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+      setShowModal(false);
+      setForm({ username: '', password: '', role: 'sales', salesCode: '', positionId: null });
+    },
+    onError: (err: any) => setError(err?.message ?? 'Gagal membuat akun'),
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: ({ id, data }: { id: number; data: Partial<NewUserForm> }) =>
+      api.patch(`/api/users/${id}`, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+      setEditing(null);
+    },
+    onError: (err: any) => setError(err?.message ?? 'Gagal memperbarui akun'),
+  });
+
+  const openCreate = () => {
+    setForm({ username: '', password: '', role: 'sales', salesCode: '', positionId: null });
+    setEditing(null);
+    setError(null);
+    setShowModal(true);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.username.trim() || !form.password || !form.role) {
+      setError('Username, password, dan role wajib diisi');
+      return;
+    }
+    if (form.password.length < 8) {
+      setError('Password minimal 8 karakter');
+      return;
+    }
+    setSaving(true);
+    try {
+      if (editing) {
+        const { password, ...rest } = form;
+        await updateMutation.mutateAsync({ id: editing.id, data: rest });
+      } else {
+        await createMutation.mutateAsync(form);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const users = data?.users ?? [];
-  const selectedUser = users.find((u) => u.id === selected);
 
   return (
     <main className="flex-1 p-6 flex flex-col gap-5">
@@ -37,9 +123,17 @@ export default function UsersRBAC() {
         <div className="flex flex-col gap-0.5">
           <h1 className="font-headline text-headline-lg text-light-on-surface">Users &amp; Granular RBAC Permissions</h1>
           <p className="font-body text-body-sm text-light-on-surface-variant">
-            Manage admin accounts, territory scopes, dan module-level operational permissions
+            Kelola akun admin, supervisor, sales (mobile), direksi, dan supervisi role-based access
           </p>
         </div>
+        <button
+          type="button"
+          onClick={openCreate}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal font-label text-label-lg hover:bg-sidebar-hover transition-colors duration-state-change ease-state-change"
+        >
+          <Icon name="person_add" size={18} />
+          <span>Tambah Akun</span>
+        </button>
       </div>
 
       <section aria-label="User Accounts and Permission Matrix" className="grid grid-cols-1 lg:grid-cols-[45fr_55fr] gap-5 items-start">
@@ -73,7 +167,7 @@ export default function UsersRBAC() {
                     </div>
                     <div className="flex flex-col min-w-0">
                       <span className="font-title text-title-md text-light-on-surface whitespace-nowrap">{u.username}</span>
-                      <span className="font-mono text-mono-sm text-light-on-surface-variant">
+                      <span className="font-mono text-mono-sm text-light-on-surface-variant truncate">
                         Dibuat {formatDate(u.createdAt)}
                       </span>
                     </div>
@@ -97,7 +191,7 @@ export default function UsersRBAC() {
             ))}
             {users.length === 0 && (
               <p className="font-body text-body-sm text-light-on-surface-variant py-6 text-center">
-                Belum ada akun (atau role Anda bukan superadmin).
+                Belum ada akun.
               </p>
             )}
           </div>
@@ -107,7 +201,7 @@ export default function UsersRBAC() {
         <div className="bg-pure-white rounded-lg border border-light-outline-variant p-5 flex flex-col gap-4">
           <div className="flex flex-col gap-0.5">
             <h2 className="font-headline text-headline-md text-light-on-surface">
-              Matriks Permission{selectedUser ? ` — ${selectedUser.username}` : ''}
+              Matriks Permission{selected ? ` — ${users.find(u => u.id === selected)?.username}` : ''}
             </h2>
             <p className="font-body text-body-sm text-light-on-surface-variant">
               Di-enforce langsung oleh role guard di backend (src/app.ts)
@@ -119,9 +213,9 @@ export default function UsersRBAC() {
               <thead>
                 <tr className="border-b border-light-outline-variant text-light-on-surface-variant">
                   <th className="py-2.5 pr-4 font-label text-label-sm uppercase tracking-wider">Modul</th>
-                  <th className="py-2.5 px-4 font-label text-label-sm uppercase tracking-wider">Observer</th>
-                  <th className="py-2.5 px-4 font-label text-label-sm uppercase tracking-wider">Officer</th>
-                  <th className="py-2.5 pl-4 font-label text-label-sm uppercase tracking-wider">Super Admin</th>
+                  {ROLES.map((r) => (
+                    <th key={r.value} className="py-2.5 px-4 font-label text-label-sm uppercase tracking-wider">{r.label}</th>
+                  ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-light-outline-variant">
@@ -133,17 +227,21 @@ export default function UsersRBAC() {
                         {m.module}
                       </span>
                     </td>
-                    {[m.observer, m.officer, m.superadmin].map((perm, i) => (
-                      <td key={i} className="py-3 px-4">
-                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full font-label text-label-sm whitespace-nowrap ${
-                          perm === 'Full' ? 'bg-gps-verified-soft text-on-gps-verified border border-gps-verified'
-                          : perm === 'Read' ? 'bg-map-ground text-light-on-surface-variant border border-light-outline-variant'
-                          : 'bg-crimson-red-soft text-crimson-red border border-crimson-red'
-                        }`}>
-                          {perm}
-                        </span>
-                      </td>
-                    ))}
+                    {ROLES.map((r) => {
+                      const perm = m.perRole[r.value] ?? '—';
+                      const permClass =
+                        perm === 'Full' ? 'bg-gps-verified-soft text-on-gps-verified border border-gps-verified'
+                        : perm === 'Read' ? 'bg-map-ground text-light-on-surface-variant border border-light-outline-variant'
+                        : perm === 'Create' ? 'bg-electric-lime-soft text-on-electric-lime border border-electric-lime'
+                        : 'bg-crimson-red-soft text-crimson-red border border-crimson-red';
+                      return (
+                        <td key={r.value} className="py-3 px-4">
+                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full font-label text-label-sm whitespace-nowrap ${permClass}`}>
+                            {perm}
+                          </span>
+                        </td>
+                      )
+                    })}
                   </tr>
                 ))}
               </tbody>
@@ -151,10 +249,121 @@ export default function UsersRBAC() {
           </div>
 
           <p className="font-body text-body-sm text-light-on-surface-variant">
-            shortcut: pembuatan/pengeditan akun dilakukan di database oleh admin sistem.
+            Buat &amp; edit akun via tombol "Tambah Akun" di atas. Role sales = user mobile; direksi = read-only.
+          </p>
+    <p className="font-body text-body-sm text-light-on-surface-variant">
+            Buat &amp; edit akun via tombol "Tambah Akun" di atas. Role sales = user mobile; direksi = read-only.
           </p>
         </div>
       </section>
+
+      {/* Create/Edit Modal */}
+      {showModal && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50" onClick={() => { if (!editing && !showModal) setShowModal(false); }}>
+          <div className="bg-pure-white rounded-lg p-6 w-full max-w-md mx-4 max-h-[80vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-5">
+              <h2 className="font-headline text-headline-md text-light-on-surface">
+                {editing ? 'Edit Akun' : 'Tambah Akun Baru'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => { setShowModal(false); setEditing(null); setError(null); }}
+                className="text-light-on-surface-variant hover:text-light-on-surface"
+              >
+                <Icon name="close" size={24} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+              {error && (
+                <div className="rounded-md bg-crimson-red-soft px-3 py-2 text-crimson-red text-body-sm">
+                  {error}
+                </div>
+              )}
+
+              <div className="flex flex-col gap-2">
+                <label className="font-label text-label-sm text-light-on-surface">Username <span className="text-crimson-red">*</span></label>
+                <input
+                  type="text"
+                  value={form.username}
+                  onChange={(e) => setForm({ ...form, username: e.target.value })}
+                  placeholder="username"
+                  className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant px-3 py-2 text-body-md text-light-on-surface outline-none focus:border-obsidian-charcoal"
+                  disabled={!!editing}
+                  required
+                />
+              </div>
+
+              {!editing && (
+                <div className="flex flex-col gap-2">
+                  <label className="font-label text-label-sm text-light-on-surface">Password <span className="text-crimson-red">*</span></label>
+                  <input
+                    type="password"
+                    value={form.password}
+                    onChange={(e) => setForm({ ...form, password: e.target.value })}
+                    placeholder="minimal 8 karakter"
+                    className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant px-3 py-2 text-body-md text-light-on-surface outline-none focus:border-obsidian-charcoal"
+                    required
+                    minLength={8}
+                  />
+                </div>
+              )}
+
+              <div className="flex flex-col gap-2">
+                <label className="font-label text-label-sm text-light-on-surface">Role <span className="text-crimson-red">*</span></label>
+                <select
+                  value={form.role}
+                  onChange={(e) => setForm({ ...form, role: e.target.value })}
+                  className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant px-3 py-2 text-body-md text-light-on-surface outline-none focus:border-obsidian-charcoal"
+                >
+                  {ROLES.map((r) => (
+                    <option key={r.value} value={r.value}>{r.label} — {r.desc}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <label className="font-label text-label-sm text-light-on-surface">Sales Code</label>
+                <input
+                  type="text"
+                  value={form.salesCode}
+                  onChange={(e) => setForm({ ...form, salesCode: e.target.value })}
+                  placeholder="SLS-001 (opsional)"
+                  className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant px-3 py-2 text-body-md text-light-on-surface outline-none focus:border-obsidian-charcoal"
+                />
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <label className="font-label text-label-sm text-light-on-surface">Position ID (opsional)</label>
+                <input
+                  type="number"
+                  value={form.positionId ?? ''}
+                  onChange={(e) => setForm({ ...form, positionId: e.target.value ? Number(e.target.value) : null })}
+                  placeholder="ID posisi sales"
+                  className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant px-3 py-2 text-body-md text-light-on-surface outline-none focus:border-obsidian-charcoal"
+                />
+              </div>
+
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => { setShowModal(false); setEditing(null); setError(null); }}
+                  className="flex-1 px-4 py-2.5 rounded-full border border-light-outline-variant font-label text-label-lg text-light-on-surface hover:bg-map-ground"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="flex-1 px-4 py-2.5 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal font-label text-label-lg hover:bg-sidebar-hover disabled:opacity-50"
+                >
+                  {saving ? 'Menyimpan...' : (editing ? 'Simpan Perubahan' : 'Buat Akun')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

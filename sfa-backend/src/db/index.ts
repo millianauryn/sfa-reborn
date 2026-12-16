@@ -326,7 +326,7 @@ if (dbDialect === 'mariadb') {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       username TEXT NOT NULL UNIQUE,
       password_hash TEXT NOT NULL,
-      role TEXT NOT NULL CHECK (role IN ('superadmin', 'officer', 'observer')),
+      role TEXT NOT NULL CHECK (role IN ('superadmin', 'admin', 'supervisor', 'direksi', 'sales', 'officer', 'observer')),
       sales_code TEXT,
       position_id INTEGER,
       avatar_key TEXT,

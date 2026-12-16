@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -7,7 +7,11 @@ import {
   Platform,
   StyleSheet,
   TouchableOpacity,
+  Keyboard,
+  type ScrollViewInstance,
+  type TextInputInstance,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { Button } from '../../components/Button';
 import { InputField } from '../../components/InputField';
@@ -21,6 +25,29 @@ export function LoginScreen() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const passwordRef = useRef<TextInputInstance>(null);
+  const keyboardOpen = keyboardHeight > 0;
+
+  // Keyboard membuka: simpan tingginya untuk padding bawah + ubah alignment
+  // konten dari tengah ke atas supaya halaman bisa di-scroll.
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', (e) =>
+      setKeyboardHeight(e.endCoordinates.height),
+    );
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardHeight(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+
+  // Input yang difokuskan tetap terlihat di atas keyboard.
+  const scrollToInput = () => {
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 150);
+  };
 
   const onSubmit = async () => {
     setError(null);
@@ -39,103 +66,125 @@ export function LoginScreen() {
   };
 
   return (
-    // Android relies on windowSoftInputMode="adjustResize" (set in the
-    // manifest) so the ScrollView shrinks and scrolls naturally behind the
-    // keyboard. Adding a KeyboardAvoidingView 'height' on top of it
-    // double-compensates and pins the content — keyboard up, no scroll.
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      enabled={Platform.OS === 'ios'}
-      style={styles.container}
-    >
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
+    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      {/* Android memakai windowSoftInputMode="adjustResize" (manifest), jadi
+          cabang Android KAV tidak perlu kompensasi tambahan. iOS butuh
+          'padding'. Satu-satunya scroll owner adalah ScrollView di bawah. */}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={styles.container}
       >
-        {/* Top: City Grid Watermark + Brand */}
-        <View style={styles.watermarkContainer}>
-          <View style={styles.watermarkAbsolute} pointerEvents="none">
-            <CityGridWatermark width={390} height={256} />
-          </View>
-
-          <View style={styles.brandSection}>
-            <View style={styles.logoContainer}>
-              <LogoIcon size={56} color="#FFFFFF" />
+        <ScrollView
+          ref={scrollRef}
+          contentContainerStyle={[
+            styles.scrollContent,
+            keyboardOpen
+              ? {
+                  justifyContent: 'flex-start',
+                  paddingBottom: 48 + keyboardHeight,
+                }
+              : null,
+          ]}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+        >
+          {/* Top: City Grid Watermark + Brand */}
+          <View style={styles.watermarkContainer}>
+            <View style={styles.watermarkAbsolute} pointerEvents="none">
+              <CityGridWatermark width={390} height={256} />
             </View>
-            <Text style={styles.brandTitle}>SFA Return</Text>
-            <Text style={styles.brandSubtitle}>Field Sales Automation</Text>
+
+            <View style={styles.brandSection}>
+              <View style={styles.logoContainer}>
+                <LogoIcon size={56} color="#FFFFFF" />
+              </View>
+              <Text style={styles.brandTitle}>SFA Return</Text>
+              <Text style={styles.brandSubtitle}>Field Sales Automation</Text>
+            </View>
           </View>
-        </View>
 
-        {/* Center: Login Form Card */}
-        <View style={styles.formContainer}>
-          <View style={styles.formCard}>
-            <InputField
-              label="Email"
-              value={username}
-              onChangeText={setUsername}
-              placeholder="budi@sfa.com"
-              inputMode="email"
-              autoComplete="email"
-              autoCapitalize="none"
-            />
+          {/* Center: Login Form Card */}
+          <View style={[styles.formContainer, keyboardOpen && styles.formContainerTop]}>
+            <View style={styles.formCard}>
+              <InputField
+                label="Email"
+                value={username}
+                onChangeText={setUsername}
+                placeholder="budi@sfa.com"
+                inputMode="email"
+                autoComplete="email"
+                autoCapitalize="none"
+                returnKeyType="next"
+                blurOnSubmit={false}
+                onSubmitEditing={() => passwordRef.current?.focus()}
+                onFocus={scrollToInput}
+              />
 
-            <View style={styles.passwordGap} />
+              <View style={styles.passwordGap} />
 
-            <InputField
-              label="Kata Sandi"
-              value={password}
-              onChangeText={setPassword}
-              placeholder="Masukkan kata sandi"
-              secureTextEntry={!showPassword}
-              autoComplete="current-password"
-              icon={
-                showPassword ? (
-                  <EyeOnIcon size={20} color="#475569" />
-                ) : (
-                  <EyeOffIcon size={20} color="#475569" />
-                )
-              }
-              iconPosition="right"
-              onIconPress={() => setShowPassword((v) => !v)}
-            />
-
-            <View style={styles.buttonContainer}>
-              <Button
-                variant="with-icon"
-                size="lg"
-                fullWidth
-                loading={isLoading}
-                onPress={onSubmit}
-                icon={<ForwardIcon size={20} color="#111827" />}
+              <InputField
+                ref={passwordRef}
+                label="Kata Sandi"
+                value={password}
+                onChangeText={setPassword}
+                placeholder="Masukkan kata sandi"
+                secureTextEntry={!showPassword}
+                autoComplete="current-password"
+                returnKeyType="done"
+                onSubmitEditing={() => void onSubmit()}
+                onFocus={scrollToInput}
+                icon={
+                  showPassword ? (
+                    <EyeOnIcon size={20} color="#475569" />
+                  ) : (
+                    <EyeOffIcon size={20} color="#475569" />
+                  )
+                }
                 iconPosition="right"
-              >
-                Masuk ke Aplikasi
-              </Button>
+                onIconPress={() => setShowPassword((v) => !v)}
+              />
+
+              <View style={styles.buttonContainer}>
+                <Button
+                  variant="with-icon"
+                  size="lg"
+                  fullWidth
+                  loading={isLoading}
+                  onPress={onSubmit}
+                  icon={<ForwardIcon size={20} color="#111827" />}
+                  iconPosition="right"
+                >
+                  Masuk ke Aplikasi
+                </Button>
+              </View>
             </View>
           </View>
-        </View>
 
-        {/* Bottom: Status Pill */}
-        <View style={styles.statusContainer}>
-          <View style={styles.statusPill}>
-            <View style={styles.statusDot} />
-            <Mono>Offline JWT Token Ready • SQLite</Mono>
+          {/* Bottom: Status Pill */}
+          <View style={styles.statusContainer}>
+            <View style={styles.statusPill}>
+              <View style={styles.statusDot} />
+              <Mono>Offline JWT Token Ready • SQLite</Mono>
+            </View>
           </View>
-        </View>
 
-        {error ? (
-          <View style={styles.errorContainer}>
-            <BodySm style={styles.errorText}>{error}</BodySm>
-          </View>
-        ) : null}
-      </ScrollView>
-    </KeyboardAvoidingView>
+          {error ? (
+            <View style={styles.errorContainer}>
+              <BodySm style={styles.errorText}>{error}</BodySm>
+            </View>
+          ) : null}
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+  },
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC',
@@ -201,6 +250,9 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     flex: 1,
     justifyContent: 'center',
+  },
+  formContainerTop: {
+    justifyContent: 'flex-start',
   },
   formCard: {
     backgroundColor: '#FFFFFF',

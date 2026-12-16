@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { db, schema } from './db';
 import { hashToken } from './auth';
 
-export type Role = 'superadmin' | 'officer' | 'observer';
+export type Role = 'superadmin' | 'admin' | 'supervisor' | 'direksi' | 'sales' | 'officer' | 'observer';
 
 export interface SessionUser {
   id: number;

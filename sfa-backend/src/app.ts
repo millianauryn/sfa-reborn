@@ -27,8 +27,14 @@ const ALLOWED_ORIGINS = new Set(
 //   observer  → read-only
 //   officer   → create/update/finalize/delete documents
 //   superadmin → everything (users list, production seed)
-const DOC_MUTATION_ROLES: Role[] = ['superadmin', 'officer'];
-const ADMIN_ROLES: Role[] = ['superadmin'];
+// Role policy:
+//   superadmin / admin → full management (master data CRUD, user accounts, documents)
+//   supervisor        → document mutations + mobile sync (web read/edit on docs)
+//   sales             → mobile-app user: sync documents + GPS check-ins
+//   officer (legacy)  → same as supervisor
+//   direksi / observer → read-only
+const DOC_MUTATION_ROLES: Role[] = ['superadmin', 'admin', 'supervisor', 'sales', 'officer'];
+const ADMIN_ROLES: Role[] = ['superadmin', 'admin'];
 
 async function publicUser(user: typeof schema.users.$inferSelect) {
   const branches = await db.select().from(schema.userBranches)
@@ -183,6 +189,60 @@ function forbidden(set: { status?: number | string | undefined }) {
   return { error: { code: 'FORBIDDEN', message: 'Insufficient role' } };
 }
 
+// Master-data entity registry for the web inline-editing CRUD: writable
+// fields per entity, all admin-gated. childCheck refuses deletes with children.
+const MASTER_ENTITIES: Record<string, {
+  table: any;
+  fields: string[];
+  childCheck?: { table: any; column: string; message: string };
+  enumCheck?: { field: string; values: string[] };
+}> = {
+  divisions: { table: schema.divisions, fields: ['name', 'code', 'isActive'] },
+  principals: {
+    table: schema.principals, fields: ['name', 'code', 'address', 'divisionId', 'isActive'],
+    childCheck: { table: schema.brands, column: 'principalId', message: 'Principal masih memiliki brand' },
+  },
+  brands: { table: schema.brands, fields: ['name', 'principalId', 'isActive'] },
+  regions: {
+    table: schema.regions, fields: ['name', 'isActive'],
+    childCheck: { table: schema.branches, column: 'regionId', message: 'Region masih memiliki cabang' },
+  },
+  branches: {
+    table: schema.branches, fields: ['name', 'code', 'address', 'city', 'regionId', 'isActive'],
+    childCheck: { table: schema.positions, column: 'branchId', message: 'Cabang masih memiliki posisi sales' },
+  },
+  positions: {
+    table: schema.positions, fields: ['name', 'salesCode', 'positionType', 'joinDate', 'parentPositionId', 'branchId', 'active'],
+    enumCheck: { field: 'positionType', values: ['BM', 'SPV', 'SALES'] },
+  },
+};
+
+function sanitizeMasterValues(
+  entity: { fields: string[]; enumCheck?: { field: string; values: string[] } },
+  input: Record<string, any>,
+  { requireName }: { requireName: boolean },
+): Record<string, unknown> | string {
+  const values: Record<string, unknown> = {};
+  for (const field of entity.fields) {
+    if (input[field] === undefined) continue;
+    const value = input[field];
+    if (field === 'name') {
+      if (requireName && !String(value ?? '').trim()) return 'name wajib diisi';
+      values[field] = String(value).trim();
+    } else if (['divisionId', 'principalId', 'regionId', 'branchId', 'parentPositionId'].includes(field)) {
+      values[field] = value === null || value === '' ? null : Number(value);
+    } else {
+      values[field] = value === null || value === '' ? null : String(value);
+    }
+  }
+  if (entity.enumCheck && values[entity.enumCheck.field] !== undefined) {
+    if (!entity.enumCheck.values.includes(String(values[entity.enumCheck.field]))) {
+      return `${entity.enumCheck.field} harus salah satu dari: ${entity.enumCheck.values.join(', ')}`;
+    }
+  }
+  return values;
+}
+
 /** Remaining payable amount on a document, or null when no cap applies (doc missing or no insentifTotal). */
 async function documentOpenAmount(documentId: number): Promise<number | null> {
   const docs = await db.select().from(schema.incentiveDocuments)
@@ -236,7 +296,6 @@ export const app = new Elysia()
     service: 'sfa-return-backend',
     timestamp: new Date().toISOString(),
   }))
-
   // ============ Auth ============
   .post('/api/auth/login', async ({ body, set }) => {
     const { username, password } = body as { username: string; password: string };
@@ -499,6 +558,97 @@ export const app = new Elysia()
     return { divisions, principals, brands, regions, branches };
   })
 
+  .post('/api/master-data/:entity', async ({ params, body, set, request }) => {
+    const actor = await getSessionUser(request);
+    if (!actor) return unauthorized(set);
+    if (!hasRole(actor, ADMIN_ROLES)) return forbidden(set);
+
+    const entity = MASTER_ENTITIES[String(params.entity)];
+    if (!entity) {
+      set.status = 404;
+      return { error: { code: 'NOT_FOUND', message: 'Entity master data tidak dikenal' } };
+    }
+
+    const values = sanitizeMasterValues(entity, body as Record<string, any>, { requireName: true });
+    if (typeof values === 'string') {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: values } };
+    }
+
+    try {
+      const id = await insertReturningId(entity.table, values);
+      await audit(actor.id, `master.create.${String(params.entity)}`, String(params.entity), id, null, values);
+      set.status = 201;
+      return { id };
+    } catch (err: any) {
+      const message = err?.message ?? String(err);
+      set.status = message.match(/UNIQUE|Duplicate/i) ? 409 : 500;
+      return { error: { code: set.status === 409 ? 'CONFLICT' : 'INTERNAL', message: message.match(/UNIQUE|Duplicate/i) ? 'Nama sudah digunakan' : message } };
+    }
+  })
+
+  .patch('/api/master-data/:entity/:id', async ({ params, body, set, request }) => {
+    const actor = await getSessionUser(request);
+    if (!actor) return unauthorized(set);
+    if (!hasRole(actor, ADMIN_ROLES)) return forbidden(set);
+
+    const entity = MASTER_ENTITIES[String(params.entity)];
+    if (!entity) {
+      set.status = 404;
+      return { error: { code: 'NOT_FOUND', message: 'Entity master data tidak dikenal' } };
+    }
+    const id = Number(params.id);
+
+    const values = sanitizeMasterValues(entity, body as Record<string, any>, { requireName: false });
+    if (typeof values === 'string') {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: values } };
+    }
+    if (Object.keys(values).length === 0) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'Tidak ada field yang dikirim' } };
+    }
+
+    try {
+      await db.update(entity.table).set(values)
+        .where(eq(entity.table.id, id)).run();
+      await audit(actor.id, `master.update.${String(params.entity)}`, String(params.entity), id, null, values);
+      return { success: true };
+    } catch (err: any) {
+      const message = err?.message ?? String(err);
+      set.status = message.match(/UNIQUE|Duplicate/i) ? 409 : 500;
+      return { error: { code: set.status === 409 ? 'CONFLICT' : 'INTERNAL', message: message.match(/UNIQUE|Duplicate/i) ? 'Nama sudah digunakan' : message } };
+    }
+  })
+
+  .delete('/api/master-data/:entity/:id', async ({ params, set, request }) => {
+    const actor = await getSessionUser(request);
+    if (!actor) return unauthorized(set);
+    if (!hasRole(actor, ADMIN_ROLES)) return forbidden(set);
+
+    const entityName = String(params.entity);
+    const entity = MASTER_ENTITIES[entityName];
+    if (!entity) {
+      set.status = 404;
+      return { error: { code: 'NOT_FOUND', message: 'Entity master data tidak dikenal' } };
+    }
+    const id = Number(params.id);
+
+    if (entity.childCheck) {
+      const children = await db.select({ count: sql<number>`count(*)` })
+        .from(entity.childCheck.table)
+        .where(eq(entity.childCheck.table[entity.childCheck.column], id));
+      if ((children[0] as any)?.count > 0) {
+        set.status = 409;
+        return { error: { code: 'CONFLICT', message: entity.childCheck.message } };
+      }
+    }
+
+    await db.delete(entity.table).where(eq(entity.table.id, id)).run();
+    await audit(actor.id, `master.delete.${entityName}`, entityName, id);
+    return { success: true };
+  })
+
   .get('/api/positions', async () => {
     const positions = await db.select().from(schema.positions).orderBy(asc(schema.positions.name)).all();
     return { positions };
@@ -518,6 +668,110 @@ export const app = new Elysia()
 
     const users = await db.select().from(schema.users).all();
     return { users: users.map((u: any) => ({ ...u, passwordHash: undefined })) };
+  })
+
+  // ============ User Management (web account CRUD) ============
+  .post('/api/users', async ({ body, set, request }) => {
+    const actor = await getSessionUser(request);
+    if (!actor) return unauthorized(set);
+    if (!hasRole(actor, ADMIN_ROLES)) return forbidden(set);
+
+    const input = body as Record<string, any>;
+    const username = String(input.username ?? '').trim().toLowerCase();
+    const password = String(input.password ?? '');
+    const role = String(input.role ?? '');
+    const VALID_ROLES = ['superadmin', 'admin', 'supervisor', 'direksi', 'sales', 'officer', 'observer'];
+
+    if (!username || !password || !role) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'username, password, dan role wajib diisi' } };
+    }
+    if (!VALID_ROLES.includes(role)) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: `role harus salah satu dari: ${VALID_ROLES.join(', ')}` } };
+    }
+    if (password.length < 8) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'password minimal 8 karakter' } };
+    }
+
+    const existing = await db.select().from(schema.users)
+      .where(eq(schema.users.username, username)).limit(1);
+    if (existing.length > 0) {
+      set.status = 409;
+      return { error: { code: 'CONFLICT', message: 'Username sudah terdaftar' } };
+    }
+
+    const id = await insertReturningId(schema.users, {
+      username,
+      passwordHash: hashPassword(password),
+      role,
+      salesCode: input.salesCode ? String(input.salesCode).trim() : null,
+      positionId: input.positionId ? Number(input.positionId) : null,
+      active: true,
+    });
+
+    await audit(actor.id, 'user.create', 'user', id, null, { username, role });
+    set.status = 201;
+    const created = await db.select().from(schema.users)
+      .where(eq(schema.users.id, id)).limit(1);
+    return { user: { ...created[0], passwordHash: undefined } };
+  })
+
+  .patch('/api/users/:id', async ({ params, body, set, request }) => {
+    const actor = await getSessionUser(request);
+    if (!actor) return unauthorized(set);
+    if (!hasRole(actor, ADMIN_ROLES)) return forbidden(set);
+
+    const id = Number(params.id);
+    const input = body as Record<string, any>;
+    const VALID_ROLES = ['superadmin', 'admin', 'supervisor', 'direksi', 'sales', 'officer', 'observer'];
+
+    const rows = await db.select().from(schema.users)
+      .where(eq(schema.users.id, id)).limit(1);
+    const target = rows[0];
+    if (!target) {
+      set.status = 404;
+      return { error: { code: 'NOT_FOUND', message: 'User tidak ditemukan' } };
+    }
+    // Only a superadmin may edit another superadmin
+    if (target.role === 'superadmin' && actor.role !== 'superadmin') {
+      set.status = 403;
+      return { error: { code: 'FORBIDDEN', message: 'Hanya superadmin dapat mengubah akun superadmin' } };
+    }
+    // Cannot deactivate or demote yourself
+    if (target.id === actor.id && (input.active === false || (input.role && input.role !== 'superadmin'))) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'Tidak dapat menonaktifkan/menurunkan role akun sendiri' } };
+    }
+
+    const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+    if (input.role !== undefined) {
+      if (!VALID_ROLES.includes(input.role)) {
+        set.status = 422;
+        return { error: { code: 'VALIDATION_ERROR', message: `role harus salah satu dari: ${VALID_ROLES.join(', ')}` } };
+      }
+      updates.role = input.role;
+    }
+    if (input.active !== undefined) updates.active = Boolean(input.active);
+    if (input.salesCode !== undefined) updates.salesCode = input.salesCode ? String(input.salesCode).trim() : null;
+    if (input.positionId !== undefined) updates.positionId = input.positionId ? Number(input.positionId) : null;
+    if (input.password !== undefined) {
+      if (String(input.password).length < 8) {
+        set.status = 422;
+        return { error: { code: 'VALIDATION_ERROR', message: 'password minimal 8 karakter' } };
+      }
+      updates.passwordHash = hashPassword(String(input.password));
+    }
+
+    await db.update(schema.users).set(updates).where(eq(schema.users.id, id)).run();
+    await audit(actor.id, 'user.update', 'user', id,
+      { role: target.role, active: target.active },
+      { role: updates.role ?? target.role, active: updates.active ?? target.active });
+
+    const updated = await db.select().from(schema.users)
+      .where(eq(schema.users.id, id)).limit(1);
+    return { user: { ...updated[0], passwordHash: undefined } };
   })
 
   .get('/api/audit-logs', async ({ set, request }) => {

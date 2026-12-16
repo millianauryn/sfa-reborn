@@ -14,7 +14,6 @@ import { DocumentsScreen } from '../screens/documents/DocumentsScreen';
 import { DocumentDetailScreen } from '../screens/documents/DocumentDetailScreen';
 import { SpvDocumentScreen } from '../screens/documents/SpvDocumentScreen';
 import { MasterDataScreen } from '../screens/master/MasterDataScreen';
-import { MapScreen } from '../screens/map/MapScreen';
 import { OrdersScreen } from '../screens/orders/OrdersScreen';
 import { OrderEntryScreen } from '../screens/orders/OrderEntryScreen';
 import { SyncScreen } from '../screens/sync/SyncScreen';
@@ -26,7 +25,7 @@ import { ArCollectionScreen } from '../screens/ar/ArCollectionScreen';
 import { ProductCatalogScreen } from '../screens/catalog/ProductCatalogScreen';
 
 // Icons
-import { DashboardIcon, MapIcon, OrdersIcon, SyncIcon } from '../components/Icons';
+import { DashboardIcon, OrdersIcon, SyncIcon } from '../components/Icons';
 
 const Tab = createBottomTabNavigator();
 const AuthStack = createStackNavigator();
@@ -110,16 +109,7 @@ function MainTabNavigator() {
           ),
         }}
       />
-      <Tab.Screen
-        name="Map"
-        component={MapScreen}
-        options={{
-          tabBarLabel: 'Map',
-          tabBarIcon: ({ focused, color }) => (
-            <MapIcon size={20} color={color} filled={focused} />
-          ),
-        }}
-      />
+
       <Tab.Screen
         name="Orders"
         component={OrdersStack}

@@ -8,7 +8,7 @@ export const users = sqliteTable('users', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   username: text('username').notNull().unique(),
   passwordHash: text('password_hash').notNull(),
-  role: text('role', { enum: ['superadmin', 'officer', 'observer'] }).notNull(),
+  role: text('role', { enum: ['superadmin', 'admin', 'supervisor', 'direksi', 'sales', 'officer', 'observer'] }).notNull(),
   salesCode: text('sales_code'),
   positionId: integer('position_id'),
   avatarKey: text('avatar_key'),

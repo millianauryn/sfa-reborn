@@ -18,15 +18,6 @@ export const DashboardIcon: React.FC<IconProps> = ({ size = 24, color = '#111827
   </Svg>
 );
 
-// Map Icon
-export const MapIcon: React.FC<IconProps> = ({ size = 24, color = '#111827', filled = false }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" stroke={color} strokeWidth={sw} fill={filled ? color : 'none'} strokeLinecap={cap} strokeLinejoin={join} />
-    <Line x1={9} x2={9} y1={3} y2={18} stroke={color} strokeWidth={sw} strokeLinecap={cap} />
-    <Line x1={15} x2={15} y1={6} y2={21} stroke={color} strokeWidth={sw} strokeLinecap={cap} />
-  </Svg>
-);
-
 // Orders Icon
 export const OrdersIcon: React.FC<IconProps> = ({ size = 24, color = '#111827', filled = false }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
