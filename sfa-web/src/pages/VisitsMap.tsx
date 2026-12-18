@@ -5,10 +5,11 @@ import {
 } from '@/components/ui/map';
 import type { LngLatBoundsLike } from 'maplibre-gl';
 import { Icon } from '../components/Icon';
+import PageHeader from '../components/PageHeader';
 import { api } from '../api';
 import { formatIDR, formatDate, type DocumentRow, type MasterData } from '../types';
 
-// Visits & Photo Audit — matches the Stitch design, adapted to real data:
+// Visits & Photo Audit: matches the Stitch design, adapted to real data:
 // time_sessions (visit/travel/break) from the geofence engine + outlets +
 // documents. No photo upload endpoint exists yet, so the Foto column shows
 // order summaries when a document matches; otherwise an honest dash.
@@ -98,7 +99,7 @@ function FitBoth({ coords }: { coords: [number, number][] }) {
 interface PositionsResponse { positions: Array<{ id: number; name: string; positionType: string; branchId: number | null }> }
 
 const fmtClock = (v: string | number | null | undefined): string => {
-  if (v == null) return '—';
+  if (v == null) return '-';
   const d = new Date(v as any);
   return Number.isNaN(d.getTime())
     ? String(v)
@@ -281,24 +282,21 @@ export default function VisitsMap() {
   const selected = filtered.find((r) => r.session.id === selectedId) ?? filtered[0];
 
   return (
-    <main className="flex-1 p-5 flex flex-col gap-4 min-w-0">
-      {/* Page title */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-0.5">
-          <h1 className="font-headline text-headline-lg text-light-on-surface">Visits &amp; Time Audit</h1>
-          <p className="font-body text-body-sm text-light-on-surface-variant">
-            Real-time stopwatch audit kunjungan sales, tanda kunjungan, waktu istirahat, dan verifikasi isi orderan
-          </p>
-        </div>
-        <span className="font-mono text-mono-sm text-light-on-surface-variant px-3 py-1 rounded-full bg-pure-white border border-light-outline-variant whitespace-nowrap">
-          {new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })} • WITA (24H)
-        </span>
-      </div>
+    <main className="flex-1 p-4 xl:p-5 flex flex-col gap-4 min-w-0">
+      <PageHeader
+        title="Visits & Time Audit"
+        description="Real-time stopwatch audit kunjungan sales, waktu istirahat, dan verifikasi isi orderan"
+        actions={
+          <span className="font-mono text-mono-sm text-light-on-surface-variant px-3 py-1 rounded-full bg-pure-white border border-light-outline-variant whitespace-nowrap">
+            {new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })} • WITA (24H)
+          </span>
+        }
+      />
 
-      {/* Summary strip — active visits only */}
+      {/* Summary strip: active visits only */}
       <section aria-label="Ringkasan Status Kunjungan">
-        <article className="bg-pure-white rounded-lg border border-light-outline-variant px-4 py-3 flex items-center justify-between gap-2 max-w-sm">
-          <div className="flex flex-col gap-1">
+        <article className="bg-pure-white rounded-lg border border-light-outline-variant px-3.5 py-2.5 flex items-center justify-between gap-2 max-w-xs">
+          <div className="flex flex-col gap-0.5">
             <span className="font-label text-label-sm text-light-on-surface-variant">Sedang Kunjungan (Active Visit)</span>
             <p className="font-headline text-headline-md text-light-on-surface tabular-nums">{liveCount} Sales di Outlet</p>
           </div>
@@ -306,8 +304,8 @@ export default function VisitsMap() {
         </article>
       </section>
 
-      {/* Filter card — date from/to, then cascading Region -> Cabang -> Sales */}
-      <section aria-label="Filter Kunjungan" className="bg-pure-white border border-light-outline-variant rounded-md p-3.5 flex flex-col gap-3">
+      {/* Filter card: date from/to, then cascading Region -> Cabang -> Sales */}
+      <section aria-label="Filter Kunjungan" className="bg-pure-white border border-light-outline-variant rounded-md p-3 flex flex-col gap-2.5">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
           <div className="flex flex-col gap-1">
             <label htmlFor="filter-date-from" className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Tanggal Dari</label>
@@ -465,7 +463,7 @@ export default function VisitsMap() {
                           ? <span className="inline-flex items-center px-1.5 py-0.5 rounded-sm bg-warm-amber-soft text-on-warm-amber">
                               <span className="font-mono text-mono-sm tabular-nums whitespace-nowrap">{fmtClock(r.backAt)}</span>
                             </span>
-                          : <span className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">—</span>}
+                          : <span className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">-</span>}
                       </td>
                       <td className="py-2 px-1.5 align-top">
                         <span className="font-mono text-mono-sm tabular-nums text-light-on-surface whitespace-nowrap">{fmtDur(r.minuteOutletMs)}</span>
@@ -489,14 +487,14 @@ export default function VisitsMap() {
                         </span>
                       </td>
                       <td className="py-2 px-1.5 align-top">
-                        <span className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">—</span>
+                        <span className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">-</span>
                       </td>
                       <td className="py-2 pl-1.5 pr-3 align-top">
                         <div className="flex items-center justify-between gap-2 min-w-[165px]">
                           <span className="font-body text-body-sm text-light-on-surface leading-tight">
                             {r.doc
                               ? `${r.doc.product ?? '-'} • ${formatIDR(r.doc.insentifTotal)}`
-                              : '—'}
+                              : '-'}
                           </span>
                           <span className="w-6 h-6 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal inline-flex items-center justify-center shrink-0">
                             <Icon name="chevron_right" size={14} />
@@ -518,7 +516,7 @@ export default function VisitsMap() {
           </div>
         </section>
 
-        {/* GPS popup — independent map: outlet vs sales input point */}
+        {/* GPS popup: independent map, outlet vs sales input point */}
         {gpsRow && (() => {
           const outlet = gpsRow.outlet;
           const points = gpsTracking?.points ?? [];
@@ -547,7 +545,7 @@ export default function VisitsMap() {
                 <div className="flex items-start justify-between gap-3 p-5 pb-3">
                   <div className="flex flex-col gap-1">
                     <h2 className="font-headline text-headline-md text-light-on-surface">
-                      {outletName} — Peta GPS Kunjungan
+                      {outletName}: Peta GPS Kunjungan
                     </h2>
                     <p className="font-body text-body-sm text-light-on-surface-variant">
                       {gpsRow.session.salesman ?? '-'} • Start {fmtClock(gpsRow.session.startedAt)}
@@ -687,10 +685,10 @@ export default function VisitsMap() {
                     <span className="w-3 h-3 rounded-full bg-gps-verified border border-white shadow" /> Outlet (tetap)
                   </span>
                   <span className="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface-variant">
-                    <span className="w-3 h-3 rounded-full bg-obsidian-charcoal border border-white shadow" /> Input sales — dalam radius
+                    <span className="w-3 h-3 rounded-full bg-obsidian-charcoal border border-white shadow" /> Input sales, dalam radius
                   </span>
                   <span className="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface-variant">
-                    <span className="w-3 h-3 rounded-full bg-crimson-red border border-white shadow" /> Input sales — di luar radius
+                    <span className="w-3 h-3 rounded-full bg-crimson-red border border-white shadow" /> Input sales, di luar radius
                   </span>
                   <span className="ml-auto font-mono text-mono-sm tabular-nums text-light-on-surface-variant">
                     {distM != null ? `Jarak input→outlet: ${distM} m` : ''}

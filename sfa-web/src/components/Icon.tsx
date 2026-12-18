@@ -1,4 +1,4 @@
-// Material Symbols icon wrapper — matches the Stitch design's icon font.
+// Material Symbols icon wrapper, matching the Stitch design's icon font.
 // Usage: <Icon name="space_dashboard" size={18} fill className="text-electric-lime" />
 interface IconProps {
   name: string;

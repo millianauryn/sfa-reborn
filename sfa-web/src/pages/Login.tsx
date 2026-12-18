@@ -29,24 +29,24 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-map-ground flex items-center justify-center p-6">
-      <div className="w-full max-w-[400px]">
+    <div className="min-h-screen bg-map-ground flex items-center justify-center p-4">
+      <div className="w-full max-w-[380px]">
         {/* Brand */}
-        <div className="flex items-center gap-3 mb-6">
-          <span className="w-10 h-10 rounded-md bg-obsidian-charcoal flex items-center justify-center">
-            <Radio size={20} className="text-electric-lime" />
+        <div className="flex items-center gap-3 mb-5">
+          <span className="w-9 h-9 rounded-md bg-obsidian-charcoal flex items-center justify-center">
+            <Radio size={18} className="text-electric-lime" />
           </span>
           <div>
             <h1 className="text-headline-md text-light-primary">SFA Return</h1>
             <p className="text-label-md text-light-on-surface-variant">
-              Sales Force Automation — Incentive System
+              Sales Force Automation, Incentive System
             </p>
           </div>
         </div>
 
         <form
           onSubmit={submit}
-          className="bg-pure-white rounded-lg hud-shadow p-8 space-y-5"
+          className="bg-pure-white rounded-lg hud-shadow p-6 space-y-4"
         >
           <div>
             <h2 className="text-headline-md text-light-primary">Masuk</h2>
@@ -63,7 +63,7 @@ export default function Login() {
               autoComplete="username"
               autoFocus
               required
-              className="mt-1.5 w-full h-10 px-3 rounded-sm border border-light-outline bg-pure-white text-body-md text-light-primary outline-none focus:border-royal-cobalt focus:ring-2 focus:ring-enterprise-blue/20"
+              className="mt-1.5 w-full h-9 px-3 rounded-sm border border-light-outline bg-pure-white text-body-md text-light-primary outline-none focus:border-royal-cobalt focus:ring-2 focus:ring-enterprise-blue/20"
             />
           </label>
 
@@ -75,12 +75,12 @@ export default function Login() {
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="current-password"
               required
-              className="mt-1.5 w-full h-10 px-3 rounded-sm border border-light-outline bg-pure-white text-body-md text-light-primary outline-none focus:border-royal-cobalt focus:ring-2 focus:ring-enterprise-blue/20"
+              className="mt-1.5 w-full h-9 px-3 rounded-sm border border-light-outline bg-pure-white text-body-md text-light-primary outline-none focus:border-royal-cobalt focus:ring-2 focus:ring-enterprise-blue/20"
             />
           </label>
 
           {error && (
-            <div className="rounded-sm bg-crimson-red-soft px-3 py-2.5 text-body-sm text-crimson-red">
+            <div className="rounded-sm bg-crimson-red-soft px-3 py-2.5 text-body-sm text-crimson-red-deep">
               {error}
             </div>
           )}
@@ -88,7 +88,7 @@ export default function Login() {
           <button
             type="submit"
             disabled={loading || !username || !password}
-            className="w-full h-10 rounded-dock bg-electric-lime text-on-electric-lime text-label-lg font-semibold flex items-center justify-center gap-2 hover:brightness-95 disabled:opacity-50 disabled:cursor-not-allowed transition-[filter,opacity]"
+            className="w-full h-9 rounded-dock bg-electric-lime text-on-electric-lime text-label-lg font-semibold flex items-center justify-center gap-2 hover:brightness-95 disabled:opacity-50 disabled:cursor-not-allowed transition-[filter,opacity]"
           >
             {loading ? <LoaderCircle size={16} className="animate-spin" /> : 'Masuk'}
           </button>

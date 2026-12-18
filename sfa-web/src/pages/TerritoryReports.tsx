@@ -3,6 +3,7 @@ import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
 } from 'recharts';
 import { api } from '../api';
+import PageHeader from '../components/PageHeader';
 import { formatIDR, formatIDRShort, type DocumentRow, type MasterData } from '../types';
 
 interface DocumentsResponse { documents: DocumentRow[]; total: number }
@@ -31,21 +32,19 @@ export default function TerritoryReports() {
   ).sort((a, b) => b.insentif - a.insentif);
 
   return (
-    <main className="flex-1 p-6 flex flex-col gap-5">
-      <div className="flex flex-col gap-0.5">
-        <h1 className="font-headline text-headline-lg text-light-on-surface">Territory Performance Reports</h1>
-        <p className="font-body text-body-sm text-light-on-surface-variant">
-          Distribusi dokumen dan insentif per wilayah / cabang
-        </p>
-      </div>
+    <main className="flex-1 p-4 xl:p-5 flex flex-col gap-4">
+      <PageHeader
+        title="Territory Performance Reports"
+        description="Distribusi dokumen dan insentif per wilayah / cabang"
+      />
 
-      <section className="bg-pure-white border border-light-outline-variant rounded-lg p-5 flex flex-col gap-4">
+      <section className="bg-pure-white border border-light-outline-variant rounded-lg p-4 flex flex-col gap-3">
         {perWilayah.length === 0 ? (
           <p className="font-body text-body-sm text-light-on-surface-variant py-10 text-center">
             Belum ada dokumen dengan wilayah.
           </p>
         ) : (
-          <div className="w-full h-72">
+          <div className="w-full h-56">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={perWilayah}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
@@ -60,11 +59,11 @@ export default function TerritoryReports() {
       </section>
 
       {/* Cabang summary cards */}
-      <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+      <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
         {(master?.branches ?? []).map((b) => {
           const docsInBranch = docs.filter((d) => d.wilayah?.toLowerCase().includes((b.city ?? b.name).toLowerCase()));
           return (
-            <article key={b.id} className="bg-pure-white border border-light-outline-variant rounded-lg p-5 flex flex-col gap-2">
+            <article key={b.id} className="bg-pure-white border border-light-outline-variant rounded-lg p-4 flex flex-col gap-1.5">
               <span className="font-title text-title-md text-light-on-surface">{b.name}</span>
               <span className="font-mono text-mono-sm text-light-on-surface-variant">{b.city ?? '-'} • {b.code ?? '-'}</span>
               <span className="font-label text-label-lg tabular-nums text-light-on-surface">

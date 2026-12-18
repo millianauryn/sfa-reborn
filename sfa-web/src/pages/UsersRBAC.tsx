@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Icon } from '../components/Icon';
+import PageHeader from '../components/PageHeader';
 import { api } from '../api';
 import { formatDate, type UserRow } from '../types';
 
@@ -20,25 +21,25 @@ const ROLES = [
   { value: 'supervisor', label: 'Supervisor', desc: 'Kelola dokumen & sync mobile' },
   { value: 'direksi', label: 'Direksi', desc: 'Akses baca (read-only)' },
   { value: 'sales', label: 'Sales (Mobile)', desc: 'Pengguna aplikasi mobile' },
-  { value: 'officer', label: 'Officer', desc: 'Legacy role — seperti supervisor' },
+  { value: 'officer', label: 'Officer', desc: 'Legacy role, seperti supervisor' },
   { value: 'observer', label: 'Observer', desc: 'Hanya baca (read-only)' },
 ];
 
 const MODULES: Array<{ module: string; icon: string; perRole: Record<string, string> }> = [
   { module: 'Dashboard & Analytics', icon: 'space_dashboard',
     perRole: { superadmin: 'Full', admin: 'Full', supervisor: 'Read', sales: 'Read', direksi: 'Read', officer: 'Read', observer: 'Read' } },
-  { module: 'Documents — Create/Update', icon: 'receipt_long',
-    perRole: { superadmin: 'Full', admin: 'Full', supervisor: 'Full', sales: 'Create', direksi: '—', officer: 'Full', observer: '—' } },
-  { module: 'Documents — Finalize/Delete', icon: 'verified',
-    perRole: { superadmin: 'Full', admin: 'Full', supervisor: 'Full', sales: '—', direksi: '—', officer: 'Full', observer: '—' } },
+  { module: 'Documents: Create/Update', icon: 'receipt_long',
+    perRole: { superadmin: 'Full', admin: 'Full', supervisor: 'Full', sales: 'Create', direksi: '-', officer: 'Full', observer: '-' } },
+  { module: 'Documents: Finalize/Delete', icon: 'verified',
+    perRole: { superadmin: 'Full', admin: 'Full', supervisor: 'Full', sales: '-', direksi: '-', officer: 'Full', observer: '-' } },
   { module: 'Mobile Sync Batch', icon: 'cloud_sync',
-    perRole: { superadmin: 'Full', admin: 'Full', supervisor: 'Full', sales: 'Full', direksi: '—', officer: 'Full', observer: '—' } },
+    perRole: { superadmin: 'Full', admin: 'Full', supervisor: 'Full', sales: 'Full', direksi: '-', officer: 'Full', observer: '-' } },
   { module: 'Users & Audit Logs', icon: 'admin_panel_settings',
-    perRole: { superadmin: 'Full', admin: 'Full', supervisor: '—', sales: '—', direksi: '—', officer: '—', observer: '—' } },
+    perRole: { superadmin: 'Full', admin: 'Full', supervisor: '-', sales: '-', direksi: '-', officer: '-', observer: '-' } },
   { module: 'Master Data (CRUD)', icon: 'inventory_2',
-    perRole: { superadmin: 'Full', admin: 'Full', supervisor: 'Read', sales: '—', direksi: 'Read', officer: 'Read', observer: 'Read' } },
+    perRole: { superadmin: 'Full', admin: 'Full', supervisor: 'Read', sales: '-', direksi: 'Read', officer: 'Read', observer: 'Read' } },
   { module: 'Reports & Export', icon: 'bar_chart',
-    perRole: { superadmin: 'Full', admin: 'Full', supervisor: 'Read', sales: '—', direksi: 'Read', officer: 'Read', observer: 'Read' } },
+    perRole: { superadmin: 'Full', admin: 'Full', supervisor: 'Read', sales: '-', direksi: 'Read', officer: 'Read', observer: 'Read' } },
 ];
 
 interface NewUserForm {
@@ -81,9 +82,24 @@ export default function UsersRBAC() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users'] });
       setEditing(null);
+      setShowModal(false);
     },
     onError: (err: any) => setError(err?.message ?? 'Gagal memperbarui akun'),
   });
+
+  // Esc closes the create/edit modal (keyboard path, R-32).
+  useEffect(() => {
+    if (!showModal) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowModal(false);
+        setEditing(null);
+        setError(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showModal]);
 
   const openCreate = () => {
     setForm({ username: '', password: '', role: 'sales', salesCode: '', positionId: null });
@@ -92,13 +108,20 @@ export default function UsersRBAC() {
     setShowModal(true);
   };
 
+  const openEdit = (u: UserRow) => {
+    setForm({ username: u.username, password: '', role: u.role, salesCode: u.salesCode ?? '', positionId: u.positionId ?? null });
+    setEditing(u);
+    setError(null);
+    setShowModal(true);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.username.trim() || !form.password || !form.role) {
-      setError('Username, password, dan role wajib diisi');
+    if (!form.username.trim() || !form.role) {
+      setError('Username dan role wajib diisi');
       return;
     }
-    if (form.password.length < 8) {
+    if (!editing && form.password.length < 8) {
       setError('Password minimal 8 karakter');
       return;
     }
@@ -116,29 +139,28 @@ export default function UsersRBAC() {
   };
 
   const users = data?.users ?? [];
+  const selectedUser = users.find((u) => u.id === selected);
 
   return (
-    <main className="flex-1 p-6 flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-col gap-0.5">
-          <h1 className="font-headline text-headline-lg text-light-on-surface">Users &amp; Granular RBAC Permissions</h1>
-          <p className="font-body text-body-sm text-light-on-surface-variant">
-            Kelola akun admin, supervisor, sales (mobile), direksi, dan supervisi role-based access
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal font-label text-label-lg hover:bg-sidebar-hover transition-colors duration-state-change ease-state-change"
-        >
-          <Icon name="person_add" size={18} />
-          <span>Tambah Akun</span>
-        </button>
-      </div>
+    <main className="flex-1 p-4 xl:p-5 flex flex-col gap-4">
+      <PageHeader
+        title="Users & Granular RBAC Permissions"
+        description="Kelola akun admin, supervisor, sales (mobile), direksi, dan supervisi role-based access"
+        actions={
+          <button
+            type="button"
+            onClick={openCreate}
+            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal font-label text-label-lg hover:bg-sidebar-hover transition-colors duration-state-change ease-state-change"
+          >
+            <Icon name="person_add" size={16} />
+            <span>Tambah Akun</span>
+          </button>
+        }
+      />
 
-      <section aria-label="User Accounts and Permission Matrix" className="grid grid-cols-1 lg:grid-cols-[45fr_55fr] gap-5 items-start">
+      <section aria-label="User Accounts and Permission Matrix" className="grid grid-cols-1 lg:grid-cols-[45fr_55fr] gap-4 items-start">
         {/* Left: account cards */}
-        <div className="bg-pure-white rounded-lg border border-light-outline-variant p-5 flex flex-col gap-4">
+        <div className="bg-pure-white rounded-lg border border-light-outline-variant p-4 flex flex-col gap-3">
           <div className="flex items-center justify-between gap-3">
             <div className="flex flex-col gap-0.5">
               <h2 className="font-headline text-headline-md text-light-on-surface">Admin &amp; Officer Accounts</h2>
@@ -154,7 +176,7 @@ export default function UsersRBAC() {
                 role="option"
                 aria-selected={selected === u.id}
                 onClick={() => setSelected(u.id)}
-                className={`text-left w-full p-4 rounded-md transition-colors duration-state-change ease-state-change flex flex-col gap-2.5 ${
+                className={`text-left w-full p-3.5 rounded-md transition-colors duration-state-change ease-state-change flex flex-col gap-2 ${
                   selected === u.id
                     ? 'border-2 border-obsidian-charcoal bg-map-ground'
                     : 'border border-light-outline-variant bg-pure-white hover:bg-map-ground'
@@ -172,7 +194,7 @@ export default function UsersRBAC() {
                       </span>
                     </div>
                   </div>
-                  <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-light-outline-variant shrink-0 ${u.active ? 'bg-gps-verified-soft text-on-gps-verified' : 'bg-crimson-red-soft text-crimson-red'}`}>
+                  <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-light-outline-variant shrink-0 ${u.active ? 'bg-gps-verified-soft text-on-gps-verified' : 'bg-crimson-red-soft text-crimson-red-deep'}`}>
                     <span className={`w-1.5 h-1.5 rounded-full ${u.active ? 'bg-gps-verified' : 'bg-crimson-red'} shrink-0`} />
                     <span className="font-label text-label-sm whitespace-nowrap">{u.active ? 'Active' : 'Inactive'}</span>
                   </span>
@@ -198,14 +220,26 @@ export default function UsersRBAC() {
         </div>
 
         {/* Right: permission matrix */}
-        <div className="bg-pure-white rounded-lg border border-light-outline-variant p-5 flex flex-col gap-4">
-          <div className="flex flex-col gap-0.5">
-            <h2 className="font-headline text-headline-md text-light-on-surface">
-              Matriks Permission{selected ? ` — ${users.find(u => u.id === selected)?.username}` : ''}
-            </h2>
-            <p className="font-body text-body-sm text-light-on-surface-variant">
-              Di-enforce langsung oleh role guard di backend (src/app.ts)
-            </p>
+        <div className="bg-pure-white rounded-lg border border-light-outline-variant p-4 flex flex-col gap-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <h2 className="font-headline text-headline-md text-light-on-surface truncate">
+                Matriks Permission{selectedUser ? `: ${selectedUser.username}` : ''}
+              </h2>
+              <p className="font-body text-body-sm text-light-on-surface-variant">
+                Di-enforce langsung oleh role guard di backend (src/app.ts)
+              </p>
+            </div>
+            {selectedUser && (
+              <button
+                type="button"
+                onClick={() => openEdit(selectedUser)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-light-outline-variant bg-pure-white text-light-on-surface font-label text-label-md hover:bg-map-ground transition-colors duration-state-change ease-state-change shrink-0"
+              >
+                <Icon name="edit" size={15} />
+                Edit Akun
+              </button>
+            )}
           </div>
 
           <div className="w-full overflow-x-auto">
@@ -221,21 +255,21 @@ export default function UsersRBAC() {
               <tbody className="divide-y divide-light-outline-variant">
                 {MODULES.map((m) => (
                   <tr key={m.module}>
-                    <td className="py-3 pr-4">
+                    <td className="py-2 pr-4">
                       <span className="flex items-center gap-2 font-body text-body-sm text-light-on-surface whitespace-nowrap">
                         <Icon name={m.icon} size={16} className="text-light-on-surface-variant" />
                         {m.module}
                       </span>
                     </td>
                     {ROLES.map((r) => {
-                      const perm = m.perRole[r.value] ?? '—';
+                      const perm = m.perRole[r.value] ?? '-';
                       const permClass =
                         perm === 'Full' ? 'bg-gps-verified-soft text-on-gps-verified border border-gps-verified'
                         : perm === 'Read' ? 'bg-map-ground text-light-on-surface-variant border border-light-outline-variant'
                         : perm === 'Create' ? 'bg-electric-lime-soft text-on-electric-lime border border-electric-lime'
-                        : 'bg-crimson-red-soft text-crimson-red border border-crimson-red';
+                        : 'bg-crimson-red-soft text-crimson-red-deep border border-crimson-red';
                       return (
-                        <td key={r.value} className="py-3 px-4">
+                        <td key={r.value} className="py-2 px-4">
                           <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full font-label text-label-sm whitespace-nowrap ${permClass}`}>
                             {perm}
                           </span>
@@ -249,18 +283,15 @@ export default function UsersRBAC() {
           </div>
 
           <p className="font-body text-body-sm text-light-on-surface-variant">
-            Buat &amp; edit akun via tombol "Tambah Akun" di atas. Role sales = user mobile; direksi = read-only.
-          </p>
-    <p className="font-body text-body-sm text-light-on-surface-variant">
-            Buat &amp; edit akun via tombol "Tambah Akun" di atas. Role sales = user mobile; direksi = read-only.
+            Buat &amp; edit akun via tombol di atas. Role sales = user mobile; direksi = read-only.
           </p>
         </div>
       </section>
 
       {/* Create/Edit Modal */}
       {showModal && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50" onClick={() => { if (!editing && !showModal) setShowModal(false); }}>
-          <div className="bg-pure-white rounded-lg p-6 w-full max-w-md mx-4 max-h-[80vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50" onClick={() => { setShowModal(false); setEditing(null); setError(null); }}>
+          <div className="bg-pure-white rounded-lg p-5 w-full max-w-md mx-4 max-h-[85vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-5">
               <h2 className="font-headline text-headline-md text-light-on-surface">
                 {editing ? 'Edit Akun' : 'Tambah Akun Baru'}
@@ -276,7 +307,7 @@ export default function UsersRBAC() {
 
             <form onSubmit={handleSubmit} className="flex flex-col gap-4">
               {error && (
-                <div className="rounded-md bg-crimson-red-soft px-3 py-2 text-crimson-red text-body-sm">
+                <div className="rounded-md bg-crimson-red-soft px-3 py-2 text-crimson-red-deep text-body-sm">
                   {error}
                 </div>
               )}
@@ -288,8 +319,9 @@ export default function UsersRBAC() {
                   value={form.username}
                   onChange={(e) => setForm({ ...form, username: e.target.value })}
                   placeholder="username"
-                  className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant px-3 py-2 text-body-md text-light-on-surface outline-none focus:border-obsidian-charcoal"
+                  className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant px-3 py-1.5 text-body-md text-light-on-surface outline-none focus:border-obsidian-charcoal"
                   disabled={!!editing}
+                  autoFocus={!editing}
                   required
                 />
               </div>
@@ -317,7 +349,7 @@ export default function UsersRBAC() {
                   className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant px-3 py-2 text-body-md text-light-on-surface outline-none focus:border-obsidian-charcoal"
                 >
                   {ROLES.map((r) => (
-                    <option key={r.value} value={r.value}>{r.label} — {r.desc}</option>
+                    <option key={r.value} value={r.value}>{r.label}: {r.desc}</option>
                   ))}
                 </select>
               </div>

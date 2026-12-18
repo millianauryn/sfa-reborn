@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Icon } from '../components/Icon';
+import PageHeader from '../components/PageHeader';
+import { ErrorBanner, LoadingRows } from '../components/Feedback';
 import { api } from '../api';
 
 export interface MasterRow {
@@ -25,7 +27,7 @@ export default function MasterList({
 }) {
   const [search, setSearch] = useState('');
 
-  const { data, isLoading } = useQuery<any>({
+  const { data, isLoading, isError, refetch } = useQuery<any>({
     queryKey: [dataKey],
     queryFn: () => api.get(endpoint),
     staleTime: 600_000,
@@ -40,42 +42,41 @@ export default function MasterList({
   }, [data, search, toRows]);
 
   return (
-    <main className="flex-1 p-6 flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-col gap-0.5">
-          <h1 className="font-headline text-headline-lg text-light-on-surface">{title}</h1>
-          <p className="font-body text-body-sm text-light-on-surface-variant">{description}</p>
-        </div>
-        <div className="relative flex items-center w-72">
-          <Icon name="search" size={17} className="text-light-on-surface-variant absolute left-3 pointer-events-none" />
-          <input
-            type="search"
-            aria-label={`Search ${title}`}
-            placeholder={`Cari ${title.toLowerCase()}...`}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:bg-pure-white focus:border-obsidian-charcoal focus:ring-0"
-          />
-        </div>
-      </div>
+    <main className="flex-1 p-4 xl:p-5 flex flex-col gap-4">
+      <PageHeader
+        title={title}
+        description={description}
+        actions={
+          <div className="relative flex items-center w-64">
+            <Icon name="search" size={16} className="text-light-on-surface-variant absolute left-2.5 pointer-events-none" />
+            <input
+              type="search"
+              aria-label={`Search ${title}`}
+              placeholder={`Cari ${title.toLowerCase()}...`}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full pl-8 pr-3 py-1.5 rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:bg-pure-white focus:border-obsidian-charcoal focus:ring-0"
+            />
+          </div>
+        }
+      />
 
-      {isLoading && (
-        <p className="font-body text-body-sm text-light-on-surface-variant">Memuat…</p>
-      )}
+      {isError && <ErrorBanner message={`Gagal memuat ${title.toLowerCase()}.`} onRetry={() => refetch()} />}
+      {isLoading && <LoadingRows label={`Memuat ${title.toLowerCase()}`} />}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
         {rows.map((r) => (
-          <article key={r.id} className="bg-pure-white border border-light-outline-variant rounded-lg p-5 flex items-center gap-4">
-            <span className="w-10 h-10 rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant flex items-center justify-center text-obsidian-charcoal shrink-0">
-              <Icon name={icon} size={18} />
+          <article key={r.id} className="bg-pure-white border border-light-outline-variant rounded-lg p-4 flex items-center gap-3">
+            <span className="w-9 h-9 rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant flex items-center justify-center text-obsidian-charcoal shrink-0">
+              <Icon name={icon} size={17} />
             </span>
             <div className="min-w-0 flex-1">
               <span className="font-title text-title-md text-light-on-surface block truncate">{r.title}</span>
               <span className="font-mono text-mono-sm text-light-on-surface-variant block truncate">{r.subtitle}</span>
               {(r.badge || r.chip) && (
-                <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                   {r.badge && (
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-obsidian-charcoal text-electric-lime font-label text-label-sm whitespace-nowrap">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-obsidian-charcoal text-electric-lime font-label text-label-sm whitespace-nowrap">
                       {r.badge}
                     </span>
                   )}
@@ -89,7 +90,7 @@ export default function MasterList({
             </div>
           </article>
         ))}
-        {!isLoading && rows.length === 0 && (
+        {!isLoading && !isError && rows.length === 0 && (
           <div className="bg-pure-white border border-light-outline-variant rounded-lg p-10 text-center font-body text-body-sm text-light-on-surface-variant md:col-span-2 xl:col-span-3">
             Tidak ada data yang cocok.
           </div>
@@ -98,7 +99,7 @@ export default function MasterList({
 
       {addLabel && (
         <p className="font-body text-body-sm text-light-on-surface-variant">
-          shortcut: {addLabel} dilakukan langsung di database oleh admin sistem.
+          Penambahan data ({addLabel.toLowerCase()}) dilakukan langsung di database oleh admin sistem.
         </p>
       )}
     </main>

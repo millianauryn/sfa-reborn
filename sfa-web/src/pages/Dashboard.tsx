@@ -4,6 +4,8 @@ import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend,
 } from 'recharts';
 import { Icon } from '../components/Icon';
+import PageHeader from '../components/PageHeader';
+import { ErrorBanner, LoadingRows } from '../components/Feedback';
 import { api } from '../api';
 import { formatIDR, formatIDRShort, type DocumentRow, type MasterData } from '../types';
 
@@ -14,7 +16,7 @@ const timeOf = (iso: string) =>
   new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false });
 
 export default function Dashboard() {
-  const { data: docData } = useQuery<DocumentsResponse>({
+  const { data: docData, isError, isLoading, refetch } = useQuery<DocumentsResponse>({
     queryKey: ['documents'],
     queryFn: () => api.get('/api/documents?limit=500'),
   });
@@ -104,15 +106,22 @@ export default function Dashboard() {
   ];
 
   return (
-    <main className="flex-1 p-6 flex flex-col gap-5">
+    <main className="flex-1 p-4 xl:p-5 flex flex-col gap-4">
+      <PageHeader
+        title="Dashboard"
+        description="Ringkasan insentif dan aktivitas lapangan"
+      />
+
+      {isError && <ErrorBanner message="Gagal memuat dokumen." onRetry={() => refetch()} />}
+
       {/* KPI row */}
-      <section aria-label="Key Performance Indicators" className="grid grid-cols-4 gap-5 items-stretch">
+      <section aria-label="Key Performance Indicators" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 items-stretch">
         {kpis.map((kpi) => (
-          <article key={kpi.label} className="bg-pure-white border border-light-outline-variant rounded-lg p-5 flex flex-col justify-between gap-3">
+          <article key={kpi.label} className="bg-pure-white border border-light-outline-variant rounded-lg p-4 flex flex-col justify-between gap-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="font-label text-label-md text-light-on-surface-variant whitespace-nowrap">{kpi.label}</span>
-              <span className={`w-8 h-8 rounded-DEFAULT flex items-center justify-center ${kpi.iconBg} ${kpi.iconColor} shrink-0`}>
-                <Icon name={kpi.icon} size={18} />
+              <span className={`w-7 h-7 rounded-DEFAULT flex items-center justify-center ${kpi.iconBg} ${kpi.iconColor} shrink-0`}>
+                <Icon name={kpi.icon} size={16} />
               </span>
             </div>
             <div className="flex flex-col items-start gap-2">
@@ -131,7 +140,7 @@ export default function Dashboard() {
 
       {/* Division chart */}
       <section aria-label="Pencapaian Divisi">
-        <article className="bg-pure-white border border-light-outline-variant rounded-lg p-5 flex flex-col justify-between gap-4">
+        <article className="bg-pure-white border border-light-outline-variant rounded-lg p-4 flex flex-col justify-between gap-3">
           <header className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex flex-col gap-0.5">
               <h2 className="font-headline text-headline-md text-light-on-surface">Insentif per Divisi</h2>
@@ -156,7 +165,7 @@ export default function Dashboard() {
               Belum ada dokumen bulan ini.
             </p>
           ) : (
-            <div className="w-full h-64">
+            <div className="w-full h-52">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={byDivision}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
@@ -174,12 +183,12 @@ export default function Dashboard() {
       </section>
 
       {/* Activity feed */}
-      <section aria-label="Live Field Activity Feed" className="bg-pure-white border border-light-outline-variant rounded-lg p-5 flex flex-col gap-4">
+      <section aria-label="Live Field Activity Feed" className="bg-pure-white border border-light-outline-variant rounded-lg p-4 flex flex-col gap-3">
         <header className="flex items-center justify-between gap-4">
           <div className="flex flex-col gap-0.5">
             <h2 className="font-headline text-headline-md text-light-on-surface">Live Field Activity Feed</h2>
             <p className="font-body text-body-sm text-light-on-surface-variant">
-              Dokumen incentive terbaru — Draft dan Final tersinkron
+              Dokumen incentive terbaru, Draft dan Final tersinkron
             </p>
           </div>
           <Link
@@ -204,20 +213,25 @@ export default function Dashboard() {
               </tr>
             </thead>
             <tbody className="divide-y divide-light-outline-variant">
+              {isLoading && (
+                <tr>
+                  <td colSpan={6}><LoadingRows label="Memuat dokumen" /></td>
+                </tr>
+              )}
               {docs.slice(0, 6).map((d) => (
                 <tr key={d.id}>
-                  <td className="py-3 pr-4">
+                  <td className="py-2 pr-4">
                     <span className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant">
                       {timeOf(d.updatedAt)}
                     </span>
                   </td>
-                  <td className="py-3 px-4">
+                  <td className="py-2 px-4">
                     <span className="font-label text-label-lg text-light-on-surface">{d.salesman ?? '-'}</span>
                   </td>
-                  <td className="py-3 px-4">
+                  <td className="py-2 px-4">
                     <span className="font-body text-body-sm text-light-on-surface">{d.wilayah ?? '-'}</span>
                   </td>
-                  <td className="py-3 px-4">
+                  <td className="py-2 px-4">
                     <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border whitespace-nowrap ${
                       d.status === 'Final'
                         ? 'bg-gps-verified-soft border-gps-verified'
@@ -227,10 +241,10 @@ export default function Dashboard() {
                       <span className="font-label text-label-sm text-light-on-surface">{d.status}</span>
                     </span>
                   </td>
-                  <td className="py-3 px-4">
+                  <td className="py-2 px-4">
                     <span className="font-body text-body-sm tabular-nums text-light-on-surface-variant">{d.product ?? '-'}</span>
                   </td>
-                  <td className="py-3 pl-4 text-right">
+                  <td className="py-2 pl-4 text-right">
                     <span className="font-mono text-mono-sm tabular-nums text-light-on-surface">{formatIDR(d.insentifTotal)}</span>
                   </td>
                 </tr>

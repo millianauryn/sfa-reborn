@@ -1,4 +1,4 @@
-// SFA Return Web — API client (cookie auth via Vite proxy)
+// SFA Return Web: API client (cookie auth via Vite proxy)
 async function request<T = any>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(endpoint, {
     ...options,

@@ -1,4 +1,4 @@
-// SFA Return Web — shared API types
+// SFA Return Web: shared API types
 
 export interface AuthUser {
   id: number;

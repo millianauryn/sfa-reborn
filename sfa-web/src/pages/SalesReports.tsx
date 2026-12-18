@@ -3,6 +3,7 @@ import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
 } from 'recharts';
 import { api } from '../api';
+import PageHeader from '../components/PageHeader';
 import { formatIDR, formatIDRShort, type DocumentRow } from '../types';
 
 interface DocumentsResponse { documents: DocumentRow[]; total: number }
@@ -52,21 +53,19 @@ export default function SalesReports() {
   ).sort((a, b) => b.insentif - a.insentif);
 
   return (
-    <main className="flex-1 p-6 flex flex-col gap-5">
-      <div className="flex flex-col gap-0.5">
-        <h1 className="font-headline text-headline-lg text-light-on-surface">Sales Performance Reports</h1>
-        <p className="font-body text-body-sm text-light-on-surface-variant">
-          Total insentif dan finalisasi per salesman
-        </p>
-      </div>
+    <main className="flex-1 p-4 xl:p-5 flex flex-col gap-4">
+      <PageHeader
+        title="Sales Performance Reports"
+        description="Total insentif dan finalisasi per salesman"
+      />
 
-      <section className="bg-pure-white border border-light-outline-variant rounded-lg p-5 flex flex-col gap-4">
+      <section className="bg-pure-white border border-light-outline-variant rounded-lg p-4 flex flex-col gap-3">
         {perSalesman.length === 0 ? (
           <p className="font-body text-body-sm text-light-on-surface-variant py-10 text-center">
             Belum ada dokumen.
           </p>
         ) : (
-          <div className="w-full h-72">
+          <div className="w-full h-56">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={perSalesman}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
@@ -80,7 +79,7 @@ export default function SalesReports() {
         )}
       </section>
 
-      <section className="bg-pure-white border border-light-outline-variant rounded-lg p-5">
+      <section className="bg-pure-white border border-light-outline-variant rounded-lg p-4">
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-light-outline-variant text-light-on-surface-variant">
@@ -93,20 +92,20 @@ export default function SalesReports() {
           <tbody className="divide-y divide-light-outline-variant">
             {perSalesman.map((s) => (
               <tr key={s.salesman}>
-                <td className="py-3 pr-4 font-label text-label-lg text-light-on-surface">{s.salesman}</td>
-                <td className="py-3 px-4 font-mono text-mono-sm tabular-nums text-light-on-surface-variant">{s.docs}</td>
-                <td className="py-3 px-4 font-mono text-mono-sm tabular-nums text-gps-verified">{s.final}</td>
-                <td className="py-3 pl-4 text-right font-mono text-mono-sm tabular-nums text-light-on-surface">{formatIDR(s.insentif)}</td>
+                <td className="py-2 pr-4 font-label text-label-lg text-light-on-surface">{s.salesman}</td>
+                <td className="py-2 px-4 font-mono text-mono-sm tabular-nums text-light-on-surface-variant">{s.docs}</td>
+                <td className="py-2 px-4 font-mono text-mono-sm tabular-nums text-gps-verified">{s.final}</td>
+                <td className="py-2 pl-4 text-right font-mono text-mono-sm tabular-nums text-light-on-surface">{formatIDR(s.insentif)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </section>
 
-      {/* Geofence time tracking — synced automatically from the mobile app */}
-      <section className="bg-pure-white border border-light-outline-variant rounded-lg p-5 flex flex-col gap-4">
+      {/* Geofence time tracking: synced automatically from the mobile app */}
+      <section className="bg-pure-white border border-light-outline-variant rounded-lg p-4 flex flex-col gap-3">
         <div className="flex items-baseline justify-between">
-          <h2 className="font-headline text-headline-sm text-light-on-surface">Time Tracking (Geofence)</h2>
+          <h2 className="font-headline text-headline-md text-light-on-surface">Time Tracking (Geofence)</h2>
           <span className="font-body text-body-sm text-light-on-surface-variant">
             {(timeData?.totals.sessions ?? 0)} sesi · otomatis dari aplikasi lapangan
           </span>
@@ -116,7 +115,7 @@ export default function SalesReports() {
             Belum ada sesi terkirim. Stopwatch geofence di aplikasi mobile mengirim data ini otomatis.
           </p>
         ) : (
-          <div className="grid gap-5 md:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-2">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-light-outline-variant text-light-on-surface-variant">
@@ -129,10 +128,10 @@ export default function SalesReports() {
               <tbody className="divide-y divide-light-outline-variant">
                 {timeData!.totals.bySalesman.map((s) => (
                   <tr key={s.salesman}>
-                    <td className="py-3 pr-4 font-label text-label-lg text-light-on-surface">{s.salesman}</td>
-                    <td className="py-3 px-4 text-right font-mono text-mono-sm tabular-nums text-gps-verified">{fmtMs(s.visit)}</td>
-                    <td className="py-3 px-4 text-right font-mono text-mono-sm tabular-nums text-light-on-surface-variant">{fmtMs(s.travel)}</td>
-                    <td className="py-3 pl-4 text-right font-mono text-mono-sm tabular-nums text-light-on-surface-variant">{fmtMs(s.break)}</td>
+                    <td className="py-2 pr-4 font-label text-label-lg text-light-on-surface">{s.salesman}</td>
+                    <td className="py-2 px-4 text-right font-mono text-mono-sm tabular-nums text-gps-verified">{fmtMs(s.visit)}</td>
+                    <td className="py-2 px-4 text-right font-mono text-mono-sm tabular-nums text-light-on-surface-variant">{fmtMs(s.travel)}</td>
+                    <td className="py-2 pl-4 text-right font-mono text-mono-sm tabular-nums text-light-on-surface-variant">{fmtMs(s.break)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -148,9 +147,9 @@ export default function SalesReports() {
               <tbody className="divide-y divide-light-outline-variant">
                 {timeData!.totals.byOutlet.slice(0, 10).map((o) => (
                   <tr key={o.outlet}>
-                    <td className="py-3 pr-4 font-label text-label-lg text-light-on-surface">{o.outlet}</td>
-                    <td className="py-3 px-4 text-right font-mono text-mono-sm tabular-nums text-gps-verified">{fmtMs(o.visitMs)}</td>
-                    <td className="py-3 pl-4 text-right font-mono text-mono-sm tabular-nums text-light-on-surface-variant">{o.visits}</td>
+                    <td className="py-2 pr-4 font-label text-label-lg text-light-on-surface">{o.outlet}</td>
+                    <td className="py-2 px-4 text-right font-mono text-mono-sm tabular-nums text-gps-verified">{fmtMs(o.visitMs)}</td>
+                    <td className="py-2 pl-4 text-right font-mono text-mono-sm tabular-nums text-light-on-surface-variant">{o.visits}</td>
                   </tr>
                 ))}
               </tbody>

@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Icon } from '../components/Icon';
+import PageHeader from '../components/PageHeader';
+import { ErrorBanner } from '../components/Feedback';
 import { api } from '../api';
 import { useAuthStore } from '../stores/auth';
 import { formatIDR, formatDate, type DocumentRow, type DocumentDetail, type MasterData } from '../types';
@@ -16,9 +18,10 @@ export default function Orders() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [salesFilter, setSalesFilter] = useState('all');
+  const [territoryFilter, setTerritoryFilter] = useState('all');
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
-  const { data } = useQuery<DocumentsResponse>({
+  const { data, isError, refetch } = useQuery<DocumentsResponse>({
     queryKey: ['documents'],
     queryFn: () => api.get('/api/documents?limit=500'),
   });
@@ -41,14 +44,24 @@ export default function Orders() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const branch = territoryFilter === 'all'
+      ? null
+      : (master?.branches ?? []).find((b) => String(b.id) === territoryFilter) ?? null;
+    const territoryTerms = branch
+      ? [branch.name, branch.city].filter(Boolean).map((v) => String(v).toLowerCase())
+      : [];
     return docs.filter((d) => {
       if (statusFilter !== 'all' && d.status !== statusFilter) return false;
       if (salesFilter !== 'all' && d.salesman !== salesFilter) return false;
+      if (territoryTerms.length > 0) {
+        const w = (d.wilayah ?? '').toLowerCase();
+        if (!territoryTerms.some((term) => w.includes(term))) return false;
+      }
       if (!q) return true;
       return [d.salesman, d.product, d.period, d.wilayah, `DOC-${d.id}`]
         .some((v) => v?.toLowerCase?.().includes(q));
     });
-  }, [docs, search, statusFilter, salesFilter]);
+  }, [docs, search, statusFilter, salesFilter, territoryFilter, master]);
 
   const doc = detailData?.document;
 
@@ -73,36 +86,34 @@ export default function Orders() {
   };
 
   return (
-    <main className="flex-1 p-6 flex flex-col gap-5">
-      {/* Page header */}
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex flex-col gap-0.5">
-          <h1 className="font-headline text-headline-lg text-light-on-surface">Field Orders</h1>
-          <p className="font-body text-body-sm text-light-on-surface-variant">
-            Real-time &amp; offline-synced dokumen incentive
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={exportCsv}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal font-label text-label-lg hover:bg-sidebar-hover transition-colors duration-state-change ease-state-change"
-        >
-          <Icon name="download" size={18} />
-          <span className="whitespace-nowrap">Export CSV / Excel</span>
-        </button>
-      </div>
+    <main className="flex-1 p-4 xl:p-5 flex flex-col gap-4">
+      <PageHeader
+        title="Field Orders"
+        description="Real-time & offline-synced dokumen incentive"
+        actions={
+          <button
+            type="button"
+            onClick={exportCsv}
+            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal font-label text-label-lg hover:bg-sidebar-hover transition-colors duration-state-change ease-state-change"
+          >
+            <Icon name="download" size={16} />
+            <span className="whitespace-nowrap">Export CSV / Excel</span>
+          </button>
+        }
+      />
+
+      {isError && <ErrorBanner message="Gagal memuat dokumen." onRetry={() => refetch()} />}
 
       {/* Filter bar */}
       <section
         aria-label="Order Filters"
-        className="bg-pure-white border border-light-outline-variant rounded-md p-3.5 grid gap-3 items-center"
-        style={{ gridTemplateColumns: '1fr 1fr 1fr 1.4fr' }}
+        className="bg-pure-white border border-light-outline-variant rounded-md p-3 grid gap-2.5 items-center grid-cols-1 sm:grid-cols-2 xl:grid-cols-4"
       >
         <select
           aria-label="Filter by Sales Rep"
           value={salesFilter}
           onChange={(e) => setSalesFilter(e.target.value)}
-          className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-2 px-3 focus:border-obsidian-charcoal focus:ring-0"
+          className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1.5 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
         >
           <option value="all">All Sales Reps</option>
           {salesmen.map((s) => <option key={s} value={s}>{s}</option>)}
@@ -110,8 +121,9 @@ export default function Orders() {
 
         <select
           aria-label="Filter by Territory"
-          className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-2 px-3 focus:border-obsidian-charcoal focus:ring-0"
-          defaultValue="all"
+          value={territoryFilter}
+          onChange={(e) => setTerritoryFilter(e.target.value)}
+          className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1.5 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
         >
           <option value="all">All Territories</option>
           {(master?.branches ?? []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
@@ -121,7 +133,7 @@ export default function Orders() {
           aria-label="Filter by Status"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-          className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-2 px-3 focus:border-obsidian-charcoal focus:ring-0"
+          className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1.5 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
         >
           <option value="all">Status: All</option>
           <option value="Draft">Draft Only</option>
@@ -129,21 +141,21 @@ export default function Orders() {
         </select>
 
         <div className="relative flex items-center">
-          <Icon name="search" size={17} className="text-light-on-surface-variant absolute left-3 pointer-events-none" />
+          <Icon name="search" size={16} className="text-light-on-surface-variant absolute left-2.5 pointer-events-none" />
           <input
             type="search"
             aria-label="Search by Faktur or Wilayah"
             placeholder="Search Faktur No or Wilayah..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:bg-pure-white focus:border-obsidian-charcoal focus:ring-0"
+            className="w-full pl-8 pr-3 py-1.5 rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:bg-pure-white focus:border-obsidian-charcoal focus:ring-0"
           />
         </div>
       </section>
 
       {/* Table + drawer */}
-      <div className="flex gap-5 items-start">
-        <section aria-label="Field Orders Table" className="flex-1 min-w-0 bg-pure-white border border-light-outline-variant rounded-lg p-4 flex flex-col gap-4">
+      <div className="flex gap-4 items-start">
+        <section aria-label="Field Orders Table" className="flex-1 min-w-0 bg-pure-white border border-light-outline-variant rounded-lg p-3 flex flex-col gap-3">
           <div className="w-full overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
@@ -161,21 +173,21 @@ export default function Orders() {
               <tbody className="divide-y divide-light-outline-variant">
                 {filtered.map((d) => (
                   <tr key={d.id}>
-                    <td className="py-3 pr-1.5">
+                    <td className="py-2 pr-1.5">
                       <span className="font-mono text-mono-sm tabular-nums text-enterprise-blue whitespace-nowrap">DOC-{String(d.id).padStart(4, '0')}</span>
                     </td>
-                    <td className="py-3 px-1.5">
+                    <td className="py-2 px-1.5">
                       <span className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">
                         {formatDate(d.updatedAt)}
                       </span>
                     </td>
-                    <td className="py-3 px-1.5">
+                    <td className="py-2 px-1.5">
                       <span className="font-body text-body-sm text-light-on-surface whitespace-nowrap">{d.salesman ?? '-'}</span>
                     </td>
-                    <td className="py-3 px-1.5">
+                    <td className="py-2 px-1.5">
                       <span className="font-label text-label-lg text-light-on-surface whitespace-nowrap">{d.wilayah ?? '-'}</span>
                     </td>
-                    <td className="py-3 px-1.5">
+                    <td className="py-2 px-1.5">
                       <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border whitespace-nowrap ${
                         d.status === 'Final'
                           ? 'bg-gps-verified-soft border-gps-verified'
@@ -185,13 +197,13 @@ export default function Orders() {
                         <span className="font-label text-label-sm text-light-on-surface whitespace-nowrap">{d.status}</span>
                       </span>
                     </td>
-                    <td className="py-3 px-1.5">
+                    <td className="py-2 px-1.5">
                       <span className="font-body text-body-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">{d.product ?? '-'}</span>
                     </td>
                     <td className="py-3 px-1.5 text-right">
                       <span className="font-mono text-mono-sm tabular-nums text-light-on-surface whitespace-nowrap">{formatIDR(d.insentifTotal)}</span>
                     </td>
-                    <td className="py-3 pl-1.5">
+                    <td className="py-2 pl-1.5">
                       <div className="flex items-center justify-end gap-1.5">
                         {canMutate && d.status === 'Draft' && (
                           <button
@@ -228,7 +240,7 @@ export default function Orders() {
 
         {/* Line-item drawer */}
         {selectedId !== null && doc && (
-          <article className="w-80 shrink-0 bg-pure-white rounded-xl p-5 hud-shadow border border-light-outline-variant flex flex-col gap-3.5 sticky top-6">
+          <article className="w-80 shrink-0 bg-pure-white rounded-xl p-4 hud-shadow border border-light-outline-variant flex flex-col gap-3 sticky top-4">
             <header className="flex flex-col items-start gap-2">
               <div className="flex flex-col gap-0.5 w-full">
                 <h2 className="font-headline text-headline-md text-light-on-surface whitespace-nowrap">

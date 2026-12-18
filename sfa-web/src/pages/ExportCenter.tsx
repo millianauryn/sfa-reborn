@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Icon } from '../components/Icon';
+import PageHeader from '../components/PageHeader';
 import { api } from '../api';
 import { formatDate, type DocumentRow } from '../types';
 
@@ -31,7 +32,7 @@ export default function ExportCenter() {
   const exports = [
     {
       label: 'Orders / Dokumen Incentive',
-      desc: `${docs.length} dokumen — Faktur, salesman, wilayah, status, insentif`,
+      desc: `${docs.length} dokumen: Faktur, salesman, wilayah, status, insentif`,
       icon: 'receipt_long',
       run: () => csvOf('sfa-documents',
         ['Faktur', 'Salesman', 'Wilayah', 'Produk', 'Periode', 'Status', 'Insentif', 'Diubah'],
@@ -39,7 +40,7 @@ export default function ExportCenter() {
     },
     {
       label: 'Sales Performance',
-      desc: 'Insentif per salesman — ringkasan dokumen dan finalisasi',
+      desc: 'Insentif per salesman: ringkasan dokumen dan finalisasi',
       icon: 'bar_chart',
       run: () => {
         const per = Object.values(docs.reduce<Record<string, { salesman: string; docs: number; final: number; insentif: number }>>((acc, d) => {
@@ -89,19 +90,17 @@ export default function ExportCenter() {
   ];
 
   return (
-    <main className="flex-1 p-6 flex flex-col gap-5">
-      <div className="flex flex-col gap-0.5">
-        <h1 className="font-headline text-headline-lg text-light-on-surface">Export Center</h1>
-        <p className="font-body text-body-sm text-light-on-surface-variant">
-          Unduh data operasional dalam format CSV (siap dibuka di Excel)
-        </p>
-      </div>
+    <main className="flex-1 p-4 xl:p-5 flex flex-col gap-4">
+      <PageHeader
+        title="Export Center"
+        description="Unduh data operasional dalam format CSV (siap dibuka di Excel)"
+      />
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {exports.map((exp) => (
-          <article key={exp.label} className="bg-pure-white border border-light-outline-variant rounded-lg p-5 flex items-center gap-4">
-            <span className="w-11 h-11 rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant flex items-center justify-center text-enterprise-blue shrink-0">
-              <Icon name={exp.icon} size={20} />
+          <article key={exp.label} className="bg-pure-white border border-light-outline-variant rounded-lg p-4 flex items-center gap-3">
+            <span className="w-10 h-10 rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant flex items-center justify-center text-enterprise-blue shrink-0">
+              <Icon name={exp.icon} size={18} />
             </span>
             <div className="min-w-0 flex-1">
               <span className="font-title text-title-md text-light-on-surface block">{exp.label}</span>
@@ -110,9 +109,9 @@ export default function ExportCenter() {
             <button
               type="button"
               onClick={exp.run}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal font-label text-label-md hover:bg-sidebar-hover transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal font-label text-label-md hover:bg-sidebar-hover transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0"
             >
-              <Icon name="download" size={16} />
+              <Icon name="download" size={15} />
               Export
             </button>
           </article>

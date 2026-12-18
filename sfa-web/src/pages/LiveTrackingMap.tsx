@@ -220,12 +220,12 @@ export default function LiveTrackingMap() {
   return (
     <main className="flex-1 relative bg-map-ground overflow-hidden">
       {/* Floating filter dock (design HUD pattern) */}
-      <div className="absolute top-5 left-1/2 -translate-x-1/2 z-[500] bg-pure-white/95 backdrop-blur-sm border border-light-outline-variant rounded-full px-4 py-2.5 hud-shadow flex items-center gap-3 flex-wrap max-w-[90%]">
+      <div className="absolute top-4 left-1/2 -translate-x-1/2 z-[500] bg-pure-white/95 backdrop-blur-sm border border-light-outline-variant rounded-full px-3 py-2 hud-shadow flex items-center gap-2 flex-wrap max-w-[92%]">
         <select
           aria-label="Filter by Region"
           value={regionId}
           onChange={(e) => { setRegionId(e.target.value); setBranchId('all'); setSalesman('all'); }}
-          className="rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1.5 px-3 focus:border-obsidian-charcoal focus:ring-0"
+          className="rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
         >
           <option value="all">All Regions</option>
           {regions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
@@ -235,7 +235,7 @@ export default function LiveTrackingMap() {
           aria-label="Filter by Cabang"
           value={branchId}
           onChange={(e) => { setBranchId(e.target.value); setSalesman('all'); }}
-          className="rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1.5 px-3 focus:border-obsidian-charcoal focus:ring-0"
+          className="rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
         >
           <option value="all">All Cabang</option>
           {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
@@ -245,7 +245,7 @@ export default function LiveTrackingMap() {
           aria-label="Filter by Sales"
           value={salesman}
           onChange={(e) => setSalesman(e.target.value)}
-          className="rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1.5 px-3 focus:border-obsidian-charcoal focus:ring-0"
+          className="rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
         >
           <option value="all">All Sales</option>
           {(salesOptions.length > 0 ? salesOptions : (positions?.positions ?? []).map((p) => p.name))
@@ -266,10 +266,10 @@ export default function LiveTrackingMap() {
         </div>
       </div>
 
-      {/* The 2D map — MapLibre via mapcn, real coordinates, CARTO streets */}
+      {/* The 2D map: MapLibre via mapcn, real coordinates, CARTO streets */}
       <div className="absolute inset-0 z-0">
         <MapView
-          center={[114.5944, -3.3186]} // [lng, lat] — Banjarmasin default
+          center={[114.5944, -3.3186]} // [lng, lat], Banjarmasin default
           zoom={12}
           minZoom={3}
           maxZoom={18}
@@ -302,7 +302,7 @@ export default function LiveTrackingMap() {
               </MapMarker>
             ))}
 
-          {/* ONE unique live marker per salesman — latest GPS point + current status */}
+          {/* ONE unique live marker per salesman: latest GPS point + current status */}
           {salesmen.map(([name, latest]) => {
             if (playbackName === name) return null; // replaced by playback marker
             const statusKey = statusBySalesman.get(name) ?? 'offline';
@@ -431,7 +431,7 @@ export default function LiveTrackingMap() {
 
       {/* Playback control panel (rekam jejak) */}
       {playbackName && (
-        <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-[500] bg-pure-white border border-light-outline-variant rounded-xl px-4 py-3 hud-shadow flex flex-col gap-2 w-[min(680px,92%)]">
+        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-[500] bg-pure-white border border-light-outline-variant rounded-xl px-3 py-2.5 hud-shadow flex flex-col gap-2 w-[min(680px,92%)]">
           <div className="flex items-center gap-3 flex-wrap">
             <button
               type="button"
@@ -446,7 +446,7 @@ export default function LiveTrackingMap() {
               <Icon name={playing ? 'pause' : 'play_arrow'} size={18} />
             </button>
             <div className="flex flex-col min-w-0">
-              <span className="font-title text-title-md text-light-on-surface truncate">Playback — {playbackName}</span>
+              <span className="font-title text-title-md text-light-on-surface truncate">Playback: {playbackName}</span>
               <span className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant">
                 {playbackPoints[playIndex]
                   ? `${formatDate(playbackPoints[playIndex].createdAt)} • ${playbackPoints[playIndex].label ?? playbackPoints[playIndex].source} • GPS ±${Math.round(playbackPoints[playIndex].accuracy ?? 0)}m`
@@ -510,7 +510,7 @@ export default function LiveTrackingMap() {
         <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-[500] bg-pure-white border border-light-outline-variant rounded-full px-5 py-2.5 hud-shadow flex items-center gap-2">
           <Icon name="location_searching" size={16} className="text-light-on-surface-variant" />
           <span className="font-body text-body-sm text-light-on-surface-variant whitespace-nowrap">
-            Belum ada titik GPS — kirim check-in dari aplikasi mobile untuk mengisi peta.
+            Belum ada titik GPS. Kirim check-in dari aplikasi mobile untuk mengisi peta.
           </span>
         </div>
       )}

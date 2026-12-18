@@ -10,6 +10,7 @@
   --color-on-electric-lime: #102000;
   --color-electric-lime-soft: #F9FFE8;
   --color-crimson-red: #DC2626;
+  --color-crimson-red-deep: #B91C1C;
   --color-on-crimson-red: #FFFFFF;
   --color-crimson-red-soft: #FFEDEA;
   --color-gps-verified: #16A34A;
@@ -96,9 +97,9 @@
   --text-mono-sm--line-height: 16px;
   --text-mono-sm--font-weight: 500;
 
-  /* Layout */
-  --spacing-sidebar-width: 250px;
-  --spacing-header-height: 60px;
+  /* Layout (compact) */
+  --spacing-sidebar-width: 232px;
+  --spacing-header-height: 56px;
 
   /* Radius */
   --radius-sm: 6px;
@@ -111,6 +112,38 @@
 /* Base */
 html, body {
   font-family: "Source Sans 3", sans-serif;
+}
+
+/* Interaction affordances: enabled controls point, disabled ones do not. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  select:not(:disabled),
+  summary,
+  label[for] {
+    cursor: pointer;
+  }
+  button:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-obsidian-charcoal);
+    outline-offset: 2px;
+  }
+  /* Thin scrollbars keep dense tables and the sidebar compact. */
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: var(--color-map-block-mid); border-radius: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 .tabular-nums {
