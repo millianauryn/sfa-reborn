@@ -13,7 +13,7 @@ import {
 import type { LngLatBoundsLike } from 'maplibre-gl';
 import { api } from '../api';
 import { LIGHT_POI_STYLE } from '../lib/basemap';
-import { formatDate, type MasterData, type DocumentRow } from '../types';
+import { formatDate, localDateISO, type MasterData, type DocumentRow } from '../types';
 import { Icon } from '../components/Icon';
 import Select from '../components/Select';
 
@@ -137,7 +137,7 @@ export default function LiveTrackingMap() {
     staleTime: 600_000,
   });
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = localDateISO();
   const { data: sessionsData } = useQuery<{ sessions: TimeSessionLite[] }>({
     queryKey: ['time-sessions-live', todayStr],
     queryFn: () => api.get(`/api/tracking/time-sessions?date=${todayStr}`),
@@ -195,7 +195,7 @@ export default function LiveTrackingMap() {
     const map = new Map<string, LiveStatusKey>();
     const sessions = sessionsData?.sessions ?? [];
     const docsToday = (docsData?.documents ?? []).filter((d) =>
-      new Date(d.updatedAt).toISOString().slice(0, 10) === todayStr);
+      localDateISO(new Date(d.updatedAt)) === todayStr);
     const salesWithDoc = new Set(docsToday.map((d) => d.salesman).filter(Boolean));
     const latestByName = new Map<string, TimeSessionLite>();
     for (const s of sessions) {

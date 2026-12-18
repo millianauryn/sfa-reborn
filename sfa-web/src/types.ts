@@ -111,3 +111,10 @@ export const formatIDRShort = (value: number | null | undefined): string => {
 
 export const formatDate = (iso: string | null | undefined): string =>
   iso ? new Date(iso).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '-';
+
+// Local calendar date as YYYY-MM-DD. toISOString() would shift the day for
+// timezones ahead of UTC (e.g. WITA, UTC+8) between midnight and 08:00.
+export const localDateISO = (d: Date = new Date()): string => {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};

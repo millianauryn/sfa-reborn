@@ -7,15 +7,37 @@ import { Icon } from '../components/Icon';
 import PageHeader from '../components/PageHeader';
 import { ErrorBanner, LoadingRows } from '../components/Feedback';
 import { api } from '../api';
-import { formatIDR, formatIDRShort, type DocumentRow, type MasterData } from '../types';
+import { useAuthStore } from '../stores/auth';
+import {
+  formatIDR, formatIDRShort, localDateISO, type DocumentRow, type MasterData,
+} from '../types';
 
 interface DocumentsResponse { documents: DocumentRow[]; total: number }
 interface SyncQueueResponse { pending: number }
+interface PositionsResponse { positions: Array<{ id: number; name: string; positionType: string }> }
+interface TimeSessionLite {
+  salesman: string | null;
+  type: string; // visit | travel | break
+  startedAt: string | number;
+  endedAt: string | number | null;
+}
+
+type LiveStatusKey = 'order' | 'visit' | 'jalan' | 'istirahat' | 'offline';
+const STATUS_META: Array<{ key: LiveStatusKey; label: string; color: string; icon: string }> = [
+  { key: 'order', label: 'Order', color: '#16A34A', icon: 'receipt_long' },
+  { key: 'visit', label: 'Visit', color: '#2563EB', icon: 'location_on' },
+  { key: 'jalan', label: 'Jalan', color: '#D97706', icon: 'directions_car' },
+  { key: 'istirahat', label: 'Istirahat', color: '#7C3AED', icon: 'local_cafe' },
+  { key: 'offline', label: 'Offline', color: '#94A3B8', icon: 'location_off' },
+];
 
 const timeOf = (iso: string) =>
   new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false });
 
 export default function Dashboard() {
+  const role = useAuthStore((s) => s.user?.role);
+  const todayStr = localDateISO();
+
   const { data: docData, isError, isLoading, refetch } = useQuery<DocumentsResponse>({
     queryKey: ['documents'],
     queryFn: () => api.get('/api/documents?limit=500'),
@@ -31,6 +53,16 @@ export default function Dashboard() {
     staleTime: 60_000,
     retry: false,
   });
+  const { data: positions } = useQuery<PositionsResponse>({
+    queryKey: ['positions'],
+    queryFn: () => api.get('/api/positions'),
+    staleTime: 600_000,
+  });
+  const { data: sessionsData, isError: sessionsError, refetch: refetchSessions } = useQuery<{ sessions: TimeSessionLite[] }>({
+    queryKey: ['time-sessions-live', todayStr],
+    queryFn: () => api.get(`/api/tracking/time-sessions?date=${todayStr}`),
+    refetchInterval: 30_000,
+  });
 
   const docs = docData?.documents ?? [];
   const now = new Date();
@@ -45,8 +77,41 @@ export default function Dashboard() {
   const finalRate = docs.length > 0
     ? (docs.filter((d) => d.status === 'Final').length / docs.length) * 100
     : 0;
-  const todayDocs = docs.filter((d) => new Date(d.updatedAt).toDateString() === now.toDateString());
+  const todayDocs = docs.filter((d) => localDateISO(new Date(d.updatedAt)) === todayStr);
   const pendingBatches = sync?.pending ?? 0;
+
+  // Field pulse: latest geofence session per sales today, same status language
+  // as the Live Tracking Map (visit + document today = Order).
+  const sessions = sessionsData?.sessions ?? [];
+  const latestByName = new Map<string, TimeSessionLite>();
+  for (const s of sessions) {
+    const name = s.salesman ?? '';
+    if (!name) continue;
+    const prev = latestByName.get(name);
+    if (!prev || new Date(s.startedAt).getTime() > new Date(prev.startedAt).getTime()) {
+      latestByName.set(name, s);
+    }
+  }
+  const salesWithDoc = new Set(todayDocs.map((d) => d.salesman).filter(Boolean));
+
+  const statusOf = (name: string): LiveStatusKey => {
+    const s = latestByName.get(name);
+    if (!s) return 'offline';
+    if (s.type === 'break') return 'istirahat';
+    if (s.type === 'travel') return 'jalan';
+    if (s.type === 'visit') return salesWithDoc.has(name) ? 'order' : 'visit';
+    return 'offline';
+  };
+
+  const salesNames = Array.from(new Set([
+    ...(positions?.positions ?? []).filter((p) => p.positionType === 'SALES').map((p) => p.name),
+    ...latestByName.keys(),
+  ]));
+  const statusCounts: Record<LiveStatusKey, number> = { order: 0, visit: 0, jalan: 0, istirahat: 0, offline: 0 };
+  for (const name of salesNames) statusCounts[statusOf(name)] += 1;
+  const totalSales = salesNames.length;
+  const onlineSales = totalSales - statusCounts.offline;
+  const activeVisits = sessions.filter((s) => s.type === 'visit' && s.endedAt == null).length;
 
   // Insentif per divisi (MTD)
   const divisionNames = new Map<number, string>(
@@ -61,6 +126,17 @@ export default function Dashboard() {
       return acc;
     }, {}),
   ).sort((a, b) => b.insentif - a.insentif);
+
+  const shortcuts = [
+    { to: '/live-map', icon: 'location_searching', label: 'Live Map', desc: 'GPS real-time' },
+    { to: '/visits', icon: 'where_to_vote', label: 'Visits', desc: 'Audit kunjungan' },
+    { to: '/orders', icon: 'receipt_long', label: 'Orders', desc: 'Dokumen incentive' },
+    { to: '/sales-reports', icon: 'bar_chart', label: 'Sales Reports', desc: 'Performa sales' },
+    { to: '/export-center', icon: 'ios_share', label: 'Export', desc: 'CSV / Excel' },
+    ...(role === 'superadmin'
+      ? [{ to: '/users-rbac', icon: 'admin_panel_settings', label: 'Users & RBAC', desc: 'Akun & akses' }]
+      : []),
+  ];
 
   const kpis = [
     {
@@ -112,7 +188,93 @@ export default function Dashboard() {
         description="Ringkasan insentif dan aktivitas lapangan"
       />
 
-      {isError && <ErrorBanner message="Gagal memuat dokumen." onRetry={() => refetch()} />}
+      {(isError || sessionsError) && (
+        <ErrorBanner
+          message="Gagal memuat data dashboard."
+          onRetry={() => { refetch(); refetchSessions(); }}
+        />
+      )}
+
+      {/* Field pulse: who is working right now */}
+      <section aria-label="Status Sales Hari Ini" className="bg-pure-white border border-light-outline-variant rounded-lg p-4 flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-col gap-0.5">
+            <h2 className="font-headline text-headline-md text-light-on-surface">Status Sales Hari Ini</h2>
+            <p className="font-body text-body-sm text-light-on-surface-variant">
+              Dari session geofence hari ini, diperbarui tiap 30 detik
+            </p>
+          </div>
+          <Link
+            to="/live-map"
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal font-label text-label-md hover:bg-sidebar-hover transition-colors duration-state-change ease-state-change"
+          >
+            <Icon name="location_searching" size={14} className="text-electric-lime" />
+            Buka Live Map
+          </Link>
+        </div>
+
+        <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+          <span className="flex items-baseline gap-2">
+            <span className="font-headline text-headline-lg tabular-nums text-gps-verified">{onlineSales}</span>
+            <span className="font-label text-label-md text-light-on-surface-variant">online</span>
+          </span>
+          <span className="flex items-baseline gap-2">
+            <span className="font-headline text-headline-lg tabular-nums text-light-on-surface-variant">{statusCounts.offline}</span>
+            <span className="font-label text-label-md text-light-on-surface-variant">offline</span>
+          </span>
+          <span className="flex items-baseline gap-2">
+            <span className="font-headline text-headline-lg tabular-nums text-light-on-surface">{activeVisits}</span>
+            <span className="font-label text-label-md text-light-on-surface-variant">kunjungan aktif</span>
+          </span>
+          <span className="ml-auto font-mono text-mono-sm tabular-nums text-light-on-surface-variant">
+            {totalSales} sales terdaftar
+          </span>
+        </div>
+
+        <div
+          role="img"
+          aria-label={`Distribusi status sales: ${STATUS_META.map((s) => `${s.label} ${statusCounts[s.key]}`).join(', ')}`}
+          className="w-full h-2.5 rounded-full bg-map-block-light overflow-hidden flex"
+        >
+          {STATUS_META.map((s) => statusCounts[s.key] > 0 && (
+            <span
+              key={s.key}
+              style={{ width: `${(statusCounts[s.key] / Math.max(totalSales, 1)) * 100}%`, backgroundColor: s.color }}
+            />
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+          {STATUS_META.map((s) => (
+            <span key={s.key} className="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface-variant whitespace-nowrap">
+              <span className="w-4 h-4 rounded-full flex items-center justify-center text-white shrink-0" style={{ backgroundColor: s.color }}>
+                <Icon name={s.icon} size={9} />
+              </span>
+              {s.label}
+              <span className="font-mono text-mono-sm tabular-nums text-light-on-surface">{statusCounts[s.key]}</span>
+            </span>
+          ))}
+        </div>
+      </section>
+
+      {/* Shortcuts to the pages used most */}
+      <section aria-label="Akses Cepat" className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
+        {shortcuts.map((sc) => (
+          <Link
+            key={sc.to}
+            to={sc.to}
+            className="bg-pure-white border border-light-outline-variant rounded-lg p-3 flex items-center gap-2.5 hover:border-obsidian-charcoal hover:bg-map-ground transition-colors duration-state-change ease-state-change"
+          >
+            <span className="w-8 h-8 rounded-DEFAULT bg-obsidian-charcoal text-electric-lime flex items-center justify-center shrink-0">
+              <Icon name={sc.icon} size={16} />
+            </span>
+            <span className="flex flex-col min-w-0">
+              <span className="font-title text-title-md text-light-on-surface truncate">{sc.label}</span>
+              <span className="font-label text-label-sm text-light-on-surface-variant truncate">{sc.desc}</span>
+            </span>
+          </Link>
+        ))}
+      </section>
 
       {/* KPI row */}
       <section aria-label="Key Performance Indicators" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 items-stretch">
@@ -193,9 +355,9 @@ export default function Dashboard() {
           </div>
           <Link
             to="/orders"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal font-label text-label-lg hover:bg-sidebar-hover transition-colors duration-state-change ease-state-change"
+            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal font-label text-label-lg hover:bg-sidebar-hover transition-colors duration-state-change ease-state-change"
           >
-            <Icon name="receipt_long" size={17} className="text-electric-lime" />
+            <Icon name="receipt_long" size={16} className="text-electric-lime" />
             <span className="whitespace-nowrap">Lihat Semua Orders</span>
           </Link>
         </header>
@@ -204,12 +366,12 @@ export default function Dashboard() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-light-outline-variant text-light-on-surface-variant">
-                <th className="py-2.5 pr-4 font-label text-label-sm uppercase tracking-wider">Time</th>
-                <th className="py-2.5 px-4 font-label text-label-sm uppercase tracking-wider">Salesman</th>
-                <th className="py-2.5 px-4 font-label text-label-sm uppercase tracking-wider">Wilayah</th>
-                <th className="py-2.5 px-4 font-label text-label-sm uppercase tracking-wider">Status</th>
-                <th className="py-2.5 px-4 font-label text-label-sm uppercase tracking-wider">Produk</th>
-                <th className="py-2.5 pl-4 font-label text-label-sm uppercase tracking-wider text-right">Insentif</th>
+                <th className="py-2 pr-4 font-label text-label-sm uppercase tracking-wider">Time</th>
+                <th className="py-2 px-4 font-label text-label-sm uppercase tracking-wider">Salesman</th>
+                <th className="py-2 px-4 font-label text-label-sm uppercase tracking-wider">Wilayah</th>
+                <th className="py-2 px-4 font-label text-label-sm uppercase tracking-wider">Status</th>
+                <th className="py-2 px-4 font-label text-label-sm uppercase tracking-wider">Produk</th>
+                <th className="py-2 pl-4 font-label text-label-sm uppercase tracking-wider text-right">Insentif</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-light-outline-variant">
@@ -249,7 +411,7 @@ export default function Dashboard() {
                   </td>
                 </tr>
               ))}
-              {docs.length === 0 && (
+              {docs.length === 0 && !isLoading && (
                 <tr>
                   <td colSpan={6} className="py-10 text-center font-body text-body-sm text-light-on-surface-variant">
                     Belum ada dokumen. Buat dokumen pertama dari halaman Orders atau aplikasi mobile.

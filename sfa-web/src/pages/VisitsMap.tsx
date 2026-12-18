@@ -9,7 +9,7 @@ import PageHeader from '../components/PageHeader';
 import Select from '../components/Select';
 import { api } from '../api';
 import { LIGHT_POI_STYLE } from '../lib/basemap';
-import { formatIDR, formatDate, type DocumentRow, type MasterData } from '../types';
+import { formatIDR, formatDate, localDateISO, type DocumentRow, type MasterData } from '../types';
 
 // Visits & Photo Audit: matches the Stitch design, adapted to real data:
 // time_sessions (visit/travel/break) from the geofence engine + outlets +
@@ -138,7 +138,7 @@ interface VisitRow {
 }
 
 export default function VisitsMap() {
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = localDateISO();
   const [startDate, setStartDate] = useState(todayStr);
   const [endDate, setEndDate] = useState(todayStr);
   const [regionId, setRegionId] = useState('all');
