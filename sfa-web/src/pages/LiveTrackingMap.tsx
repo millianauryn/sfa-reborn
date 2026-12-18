@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/map';
 import type { LngLatBoundsLike } from 'maplibre-gl';
 import { api } from '../api';
+import { LIGHT_POI_STYLE } from '../lib/basemap';
 import { formatDate, type MasterData, type DocumentRow } from '../types';
 import { Icon } from '../components/Icon';
 
@@ -31,6 +32,10 @@ interface TrackPoint {
 }
 interface TrackingResponse { points: TrackPoint[]; total: number }
 interface PositionsResponse { positions: Array<{ id: number; name: string; branchId: number | null }> }
+interface OutletLite {
+  id: number; name: string; city: string | null; address: string | null; phone: string | null;
+  branchId: number | null; latitude: number | null; longitude: number | null;
+}
 interface TimeSessionLite {
   salesman: string | null;
   type: string; // visit | travel | break
@@ -82,7 +87,7 @@ function circleRing(lng: number, lat: number, radiusM: number, steps = 48): [num
 }
 
 // Fit the viewport to the latest markers whenever the filtered set changes.
-function FitBounds({ points }: { points: TrackPoint[] }) {
+function FitBounds({ points }: { points: Array<{ latitude: number; longitude: number }> }) {
   const { map, isLoaded } = useMap();
   const bounds: LngLatBoundsLike | null = useMemo(() => {
     if (!map || !isLoaded || points.length <= 1) return null;
@@ -123,6 +128,11 @@ export default function LiveTrackingMap() {
   const { data: positions } = useQuery<PositionsResponse>({
     queryKey: ['positions'],
     queryFn: () => api.get('/api/positions'),
+    staleTime: 600_000,
+  });
+  const { data: outletsData } = useQuery<{ outlets: OutletLite[] }>({
+    queryKey: ['outlets'],
+    queryFn: () => api.get('/api/outlets'),
     staleTime: 600_000,
   });
 
@@ -287,7 +297,15 @@ export default function LiveTrackingMap() {
               label="Kantor cabang"
               swatch={
                 <span className="w-4 h-4 rounded-[4px] bg-obsidian-charcoal flex items-center justify-center shrink-0">
-                  <Icon name="storefront" size={9} className="text-electric-lime" />
+                  <Icon name="corporate_fare" size={9} className="text-electric-lime" />
+                </span>
+              }
+            />
+            <LegendItem
+              label="Outlet"
+              swatch={
+                <span className="w-4 h-4 rounded-[3px] bg-pure-white border-2 border-gps-verified flex items-center justify-center shrink-0">
+                  <Icon name="storefront" size={8} className="text-gps-verified" />
                 </span>
               }
             />
@@ -333,6 +351,7 @@ export default function LiveTrackingMap() {
           minZoom={3}
           maxZoom={18}
           theme="light"
+          styles={{ light: LIGHT_POI_STYLE }}
           className="absolute inset-0"
           scrollZoom
         >
@@ -347,7 +366,7 @@ export default function LiveTrackingMap() {
               <MapMarker key={`branch-${b.id}`} longitude={b.longitude!} latitude={b.latitude!}>
                 <MarkerContent>
                   <div style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: '#111827', border: '2px solid white', boxShadow: '0 3px 8px rgba(17,24,39,.35)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Icon name="storefront" size={17} className="text-electric-lime" />
+                    <Icon name="corporate_fare" size={17} className="text-electric-lime" />
                   </div>
                 </MarkerContent>
                 <MarkerLabel position="bottom">{`Kantor • ${b.name}`}</MarkerLabel>
@@ -356,6 +375,33 @@ export default function LiveTrackingMap() {
                     <strong>Kantor {b.name}</strong><br />
                     {b.city ?? '-'} • {b.code ?? '-'}<br />
                     <span style={{ color: '#475569' }}>Lokasi kantor cabang (tetap)</span>
+                  </div>
+                </MarkerPopup>
+              </MapMarker>
+            ))}
+
+          {/* Outlets: real coordinates from master data, storefront markers */}
+          {(outletsData?.outlets ?? [])
+            .filter((o) => o.latitude != null && o.longitude != null)
+            .filter((o) => branchId === 'all' || String(o.branchId) === branchId)
+            .filter((o) => {
+              if (regionId === 'all') return true;
+              const b = (master?.branches ?? []).find((br) => br.id === o.branchId);
+              return String(b?.regionId ?? '') === regionId;
+            })
+            .map((o) => (
+              <MapMarker key={`outlet-${o.id}`} longitude={o.longitude!} latitude={o.latitude!}>
+                <MarkerContent>
+                  <div style={{ width: 26, height: 26, borderRadius: 6, backgroundColor: '#FFFFFF', border: '2px solid #16A34A', boxShadow: '0 2px 6px rgba(17,24,39,.25)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Icon name="storefront" size={14} className="text-gps-verified" />
+                  </div>
+                </MarkerContent>
+                <MarkerLabel position="bottom">{o.name}</MarkerLabel>
+                <MarkerPopup closeButton>
+                  <div style={{ fontFamily: 'Source Sans 3, sans-serif' }}>
+                    <strong style={{ color: '#16A34A' }}>{o.name}</strong><br />
+                    {o.city ?? '-'} • {o.phone ?? '-'}<br />
+                    <span style={{ color: '#475569' }}>{o.address ?? 'Alamat belum diisi'}</span>
                   </div>
                 </MarkerPopup>
               </MapMarker>
@@ -484,7 +530,14 @@ export default function LiveTrackingMap() {
             </>
           )}
 
-          <FitBounds points={playbackName ? playbackPoints : salesmen.map(([, p]) => p)} />
+          <FitBounds points={playbackName
+            ? playbackPoints
+            : [
+                ...salesmen.map(([, p]) => p),
+                ...(outletsData?.outlets ?? [])
+                  .filter((o) => o.latitude != null && o.longitude != null)
+                  .map((o) => ({ latitude: o.latitude!, longitude: o.longitude! })),
+              ]} />
         </MapView>
       </div>
 

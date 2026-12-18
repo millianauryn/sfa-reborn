@@ -7,6 +7,7 @@ import type { LngLatBoundsLike } from 'maplibre-gl';
 import { Icon } from '../components/Icon';
 import PageHeader from '../components/PageHeader';
 import { api } from '../api';
+import { LIGHT_POI_STYLE } from '../lib/basemap';
 import { formatIDR, formatDate, type DocumentRow, type MasterData } from '../types';
 
 // Visits & Photo Audit: matches the Stitch design, adapted to real data:
@@ -584,6 +585,7 @@ export default function VisitsMap() {
                     minZoom={3}
                     maxZoom={19}
                     theme="light"
+                    styles={{ light: LIGHT_POI_STYLE }}
                     className="absolute inset-0"
                     scrollZoom
                   >
