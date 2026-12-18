@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   Map as MapView,
@@ -50,6 +50,16 @@ const STATUS_META: Record<LiveStatusKey, { label: string; color: string; icon: s
 const initialsOf = (name: string) =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('') || 'S';
 
+// One row of the map legend: a miniature of the real marker plus its meaning.
+function LegendItem({ swatch, label }: { swatch: ReactNode; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 min-w-0 font-label text-label-sm leading-tight text-light-on-surface-variant">
+      {swatch}
+      {label}
+    </span>
+  );
+}
+
 // Approximate a geodesic circle as a GeoJSON polygon ring (lng/lat points).
 function circleRing(lng: number, lat: number, radiusM: number, steps = 48): [number, number][] {
   const earthR = 6371000;
@@ -97,6 +107,7 @@ export default function LiveTrackingMap() {
   const [regionId, setRegionId] = useState('all');
   const [branchId, setBranchId] = useState('all');
   const [salesman, setSalesman] = useState('all');
+  const [legendOpen, setLegendOpen] = useState(true);
   // Playback (rekam jejak): one salesman, replayed along his GPS points
   const [playbackName, setPlaybackName] = useState<string | null>(null);
   const [playbackDate, setPlaybackDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -219,51 +230,99 @@ export default function LiveTrackingMap() {
 
   return (
     <main className="flex-1 relative bg-map-ground overflow-hidden">
-      {/* Floating filter dock (design HUD pattern) */}
-      <div className="absolute top-4 left-1/2 -translate-x-1/2 z-[500] bg-pure-white/95 backdrop-blur-sm border border-light-outline-variant rounded-full px-3 py-2 hud-shadow flex items-center gap-2 flex-wrap max-w-[92%]">
-        <select
-          aria-label="Filter by Region"
-          value={regionId}
-          onChange={(e) => { setRegionId(e.target.value); setBranchId('all'); setSalesman('all'); }}
-          className="rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
-        >
-          <option value="all">All Regions</option>
-          {regions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-        </select>
+      {/* Floating filter dock + legend (design HUD pattern) */}
+      <div className="absolute top-4 left-1/2 -translate-x-1/2 z-[500] bg-pure-white/95 backdrop-blur-sm border border-light-outline-variant rounded-lg px-3 py-2 hud-shadow flex flex-col gap-2 w-[calc(100%-2rem)] sm:w-auto sm:max-w-[92vw]">
+        <div className="flex items-center gap-2 flex-wrap">
+          <select
+            aria-label="Filter by Region"
+            value={regionId}
+            onChange={(e) => { setRegionId(e.target.value); setBranchId('all'); setSalesman('all'); }}
+            className="rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
+          >
+            <option value="all">All Regions</option>
+            {regions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          </select>
 
-        <select
-          aria-label="Filter by Cabang"
-          value={branchId}
-          onChange={(e) => { setBranchId(e.target.value); setSalesman('all'); }}
-          className="rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
-        >
-          <option value="all">All Cabang</option>
-          {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-        </select>
+          <select
+            aria-label="Filter by Cabang"
+            value={branchId}
+            onChange={(e) => { setBranchId(e.target.value); setSalesman('all'); }}
+            className="rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
+          >
+            <option value="all">All Cabang</option>
+            {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>
 
-        <select
-          aria-label="Filter by Sales"
-          value={salesman}
-          onChange={(e) => setSalesman(e.target.value)}
-          className="rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
-        >
-          <option value="all">All Sales</option>
-          {(salesOptions.length > 0 ? salesOptions : (positions?.positions ?? []).map((p) => p.name))
-            .map((s) => <option key={s} value={s}>{s}</option>)}
-        </select>
+          <select
+            aria-label="Filter by Sales"
+            value={salesman}
+            onChange={(e) => setSalesman(e.target.value)}
+            className="rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
+          >
+            <option value="all">All Sales</option>
+            {(salesOptions.length > 0 ? salesOptions : (positions?.positions ?? []).map((p) => p.name))
+              .map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
 
-        {/* Status legend */}
-        <div className="inline-flex items-center gap-2.5 pl-3 border-l border-light-outline-variant">
-          {(Object.keys(STATUS_META) as LiveStatusKey[]).filter((k) => k !== 'offline').map((k) => (
-            <span key={k} className="inline-flex items-center gap-1 font-label text-label-sm text-light-on-surface-variant whitespace-nowrap">
-              <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: STATUS_META[k].color }} />
-              {STATUS_META[k].label}
-            </span>
-          ))}
-          <span className="font-label text-label-md text-light-on-surface whitespace-nowrap tabular-nums pl-1">
+          <span className="font-label text-label-md text-light-on-surface whitespace-nowrap tabular-nums ml-auto pl-1">
             {salesmen.length} sales live • 30s
           </span>
+
+          <button
+            type="button"
+            aria-expanded={legendOpen}
+            aria-controls="map-legend"
+            onClick={() => setLegendOpen((open) => !open)}
+            className="inline-flex items-center gap-1 pl-2 border-l border-light-outline-variant font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface whitespace-nowrap"
+          >
+            <Icon name="legend_toggle" size={15} />
+            Legenda
+            <Icon name={legendOpen ? 'expand_less' : 'expand_more'} size={14} />
+          </button>
         </div>
+
+        {legendOpen && (
+          <div id="map-legend" className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-1.5 border-t border-light-outline-variant pt-2">
+            <LegendItem
+              label="Kantor cabang"
+              swatch={
+                <span className="w-4 h-4 rounded-[4px] bg-obsidian-charcoal flex items-center justify-center shrink-0">
+                  <Icon name="storefront" size={9} className="text-electric-lime" />
+                </span>
+              }
+            />
+            <LegendItem
+              label="Sales (titik terakhir)"
+              swatch={<span className="w-4 h-4 rounded-full bg-pure-white border-2 border-obsidian-charcoal shrink-0" />}
+            />
+            <LegendItem
+              label="Radius akurasi GPS"
+              swatch={<span className="w-4 h-4 rounded-full border border-map-block-mid bg-map-block-light/50 shrink-0" />}
+            />
+            <LegendItem
+              label="Playback rekam jejak"
+              swatch={
+                <span className="w-4 h-4 rounded-full border-2 border-crimson-red bg-pure-white flex items-center justify-center shrink-0">
+                  <Icon name="play_arrow" size={8} className="text-crimson-red" />
+                </span>
+              }
+            />
+            {(Object.keys(STATUS_META) as LiveStatusKey[]).map((k) => (
+              <LegendItem
+                key={k}
+                label={STATUS_META[k].label}
+                swatch={
+                  <span
+                    className="w-4 h-4 rounded-full flex items-center justify-center text-white shrink-0"
+                    style={{ backgroundColor: STATUS_META[k].color }}
+                  >
+                    <Icon name={STATUS_META[k].icon} size={9} />
+                  </span>
+                }
+              />
+            ))}
+          </div>
+        )}
       </div>
 
       {/* The 2D map: MapLibre via mapcn, real coordinates, CARTO streets */}
