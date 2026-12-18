@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Icon } from '../components/Icon';
 import PageHeader from '../components/PageHeader';
+import Select from '../components/Select';
 import { api } from '../api';
 import { formatDate, type UserRow } from '../types';
 
@@ -342,16 +343,14 @@ export default function UsersRBAC() {
               )}
 
               <div className="flex flex-col gap-2">
-                <label className="font-label text-label-sm text-light-on-surface">Role <span className="text-crimson-red">*</span></label>
-                <select
+                <span className="font-label text-label-sm text-light-on-surface">Role <span className="text-crimson-red">*</span></span>
+                <Select
+                  ariaLabel="Role"
                   value={form.role}
-                  onChange={(e) => setForm({ ...form, role: e.target.value })}
-                  className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant px-3 py-2 text-body-md text-light-on-surface outline-none focus:border-obsidian-charcoal"
-                >
-                  {ROLES.map((r) => (
-                    <option key={r.value} value={r.value}>{r.label}: {r.desc}</option>
-                  ))}
-                </select>
+                  onChange={(v) => setForm({ ...form, role: v })}
+                  options={ROLES.map((r) => ({ value: r.value, label: r.label, hint: r.desc }))}
+                  className="w-full"
+                />
               </div>
 
               <div className="flex flex-col gap-2">

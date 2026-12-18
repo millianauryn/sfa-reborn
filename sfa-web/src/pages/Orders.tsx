@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Icon } from '../components/Icon';
 import PageHeader from '../components/PageHeader';
+import Select from '../components/Select';
 import { ErrorBanner } from '../components/Feedback';
 import { api } from '../api';
 import { useAuthStore } from '../stores/auth';
@@ -109,36 +110,36 @@ export default function Orders() {
         aria-label="Order Filters"
         className="bg-pure-white border border-light-outline-variant rounded-md p-3 grid gap-2.5 items-center grid-cols-1 sm:grid-cols-2 xl:grid-cols-4"
       >
-        <select
-          aria-label="Filter by Sales Rep"
+        <Select
+          ariaLabel="Filter by Sales Rep"
           value={salesFilter}
-          onChange={(e) => setSalesFilter(e.target.value)}
-          className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1.5 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
-        >
-          <option value="all">All Sales Reps</option>
-          {salesmen.map((s) => <option key={s} value={s}>{s}</option>)}
-        </select>
+          onChange={setSalesFilter}
+          options={[
+            { value: 'all', label: 'All Sales Reps' },
+            ...salesmen.map((s) => ({ value: s, label: s })),
+          ]}
+        />
 
-        <select
-          aria-label="Filter by Territory"
+        <Select
+          ariaLabel="Filter by Territory"
           value={territoryFilter}
-          onChange={(e) => setTerritoryFilter(e.target.value)}
-          className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1.5 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
-        >
-          <option value="all">All Territories</option>
-          {(master?.branches ?? []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-        </select>
+          onChange={setTerritoryFilter}
+          options={[
+            { value: 'all', label: 'All Territories' },
+            ...(master?.branches ?? []).map((b) => ({ value: String(b.id), label: b.name })),
+          ]}
+        />
 
-        <select
-          aria-label="Filter by Status"
+        <Select
+          ariaLabel="Filter by Status"
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-          className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1.5 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
-        >
-          <option value="all">Status: All</option>
-          <option value="Draft">Draft Only</option>
-          <option value="Final">Final Only</option>
-        </select>
+          onChange={(v) => setStatusFilter(v as StatusFilter)}
+          options={[
+            { value: 'all', label: 'Status: All' },
+            { value: 'Draft', label: 'Draft Only' },
+            { value: 'Final', label: 'Final Only' },
+          ]}
+        />
 
         <div className="relative flex items-center">
           <Icon name="search" size={16} className="text-light-on-surface-variant absolute left-2.5 pointer-events-none" />

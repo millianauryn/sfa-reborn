@@ -6,6 +6,7 @@ import {
 import type { LngLatBoundsLike } from 'maplibre-gl';
 import { Icon } from '../components/Icon';
 import PageHeader from '../components/PageHeader';
+import Select from '../components/Select';
 import { api } from '../api';
 import { LIGHT_POI_STYLE } from '../lib/basemap';
 import { formatIDR, formatDate, type DocumentRow, type MasterData } from '../types';
@@ -331,40 +332,40 @@ export default function VisitsMap() {
             />
           </div>
           <div className="flex flex-col gap-1">
-            <label htmlFor="filter-region" className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Region</label>
-            <select
-              id="filter-region"
+            <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Region</span>
+            <Select
+              ariaLabel="Filter by Region"
               value={regionId}
-              onChange={(e) => { setRegionId(e.target.value); setBranchId('all'); setSalesman('all'); }}
-              className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1.5 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
-            >
-              <option value="all">Semua Region</option>
-              {regionOptions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-            </select>
+              onChange={(v) => { setRegionId(v); setBranchId('all'); setSalesman('all'); }}
+              options={[
+                { value: 'all', label: 'Semua Region' },
+                ...regionOptions.map((r) => ({ value: String(r.id), label: r.name })),
+              ]}
+            />
           </div>
           <div className="flex flex-col gap-1">
-            <label htmlFor="filter-branch" className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Cabang</label>
-            <select
-              id="filter-branch"
+            <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Cabang</span>
+            <Select
+              ariaLabel="Filter by Cabang"
               value={branchId}
-              onChange={(e) => { setBranchId(e.target.value); setSalesman('all'); }}
-              className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1.5 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
-            >
-              <option value="all">Semua Cabang</option>
-              {branchOptions.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-            </select>
+              onChange={(v) => { setBranchId(v); setSalesman('all'); }}
+              options={[
+                { value: 'all', label: 'Semua Cabang' },
+                ...branchOptions.map((b) => ({ value: String(b.id), label: b.name })),
+              ]}
+            />
           </div>
           <div className="flex flex-col gap-1">
-            <label htmlFor="filter-sales" className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Sales Rep</label>
-            <select
-              id="filter-sales"
+            <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Sales Rep</span>
+            <Select
+              ariaLabel="Filter by Sales"
               value={salesman}
-              onChange={(e) => setSalesman(e.target.value)}
-              className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1.5 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
-            >
-              <option value="all">Semua Sales Rep</option>
-              {salesOptions.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
+              onChange={setSalesman}
+              options={[
+                { value: 'all', label: 'Semua Sales Rep' },
+                ...salesOptions.map((s) => ({ value: s, label: s })),
+              ]}
+            />
           </div>
           <div className="flex flex-col gap-1">
             <label htmlFor="filter-search" className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Search Outlet ID / Name</label>

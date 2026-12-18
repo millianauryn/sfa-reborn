@@ -15,6 +15,7 @@ import { api } from '../api';
 import { LIGHT_POI_STYLE } from '../lib/basemap';
 import { formatDate, type MasterData, type DocumentRow } from '../types';
 import { Icon } from '../components/Icon';
+import Select from '../components/Select';
 
 interface TrackPoint {
   id: number;
@@ -243,36 +244,30 @@ export default function LiveTrackingMap() {
       {/* Floating filter dock + legend (design HUD pattern) */}
       <div className="absolute top-4 left-1/2 -translate-x-1/2 z-[500] bg-pure-white/95 backdrop-blur-sm border border-light-outline-variant rounded-lg px-3 py-2 hud-shadow flex flex-col gap-2 w-[calc(100%-2rem)] sm:w-auto sm:max-w-[92vw]">
         <div className="flex items-center gap-2 flex-wrap">
-          <select
-            aria-label="Filter by Region"
+          <Select
+            ariaLabel="Filter by Region"
             value={regionId}
-            onChange={(e) => { setRegionId(e.target.value); setBranchId('all'); setSalesman('all'); }}
-            className="rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
-          >
-            <option value="all">All Regions</option>
-            {regions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-          </select>
+            onChange={(v) => { setRegionId(v); setBranchId('all'); setSalesman('all'); }}
+            options={[{ value: 'all', label: 'All Regions' }, ...regions.map((r) => ({ value: String(r.id), label: r.name }))]}
+          />
 
-          <select
-            aria-label="Filter by Cabang"
+          <Select
+            ariaLabel="Filter by Cabang"
             value={branchId}
-            onChange={(e) => { setBranchId(e.target.value); setSalesman('all'); }}
-            className="rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
-          >
-            <option value="all">All Cabang</option>
-            {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-          </select>
+            onChange={(v) => { setBranchId(v); setSalesman('all'); }}
+            options={[{ value: 'all', label: 'All Cabang' }, ...branches.map((b) => ({ value: String(b.id), label: b.name }))]}
+          />
 
-          <select
-            aria-label="Filter by Sales"
+          <Select
+            ariaLabel="Filter by Sales"
             value={salesman}
-            onChange={(e) => setSalesman(e.target.value)}
-            className="rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
-          >
-            <option value="all">All Sales</option>
-            {(salesOptions.length > 0 ? salesOptions : (positions?.positions ?? []).map((p) => p.name))
-              .map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
+            onChange={setSalesman}
+            options={[
+              { value: 'all', label: 'All Sales' },
+              ...(salesOptions.length > 0 ? salesOptions : (positions?.positions ?? []).map((p) => p.name))
+                .map((s) => ({ value: s, label: s })),
+            ]}
+          />
 
           <span className="font-label text-label-md text-light-on-surface whitespace-nowrap tabular-nums ml-auto pl-1">
             {salesmen.length} sales live • 30s
