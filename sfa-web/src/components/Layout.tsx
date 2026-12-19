@@ -324,15 +324,15 @@ export default function Layout() {
       {drawerOpen && (
         <aside
           aria-label="Module drawer"
-          className={`w-[280px] h-full bg-deep-slate text-on-obsidian-charcoal flex flex-col ${
-            dockedActive ? 'relative z-20 shrink-0 border-r border-rail-divider' : 'fixed left-[72px] top-0 z-40 shadow-[0_12px_32px_rgba(15,23,42,0.32)]'
+          className={`w-[280px] h-full bg-pure-white text-light-on-surface flex flex-col ${
+            dockedActive ? 'relative z-20 shrink-0 border-r border-light-outline-variant' : 'fixed left-[72px] top-0 z-40 border-r border-light-outline-variant shadow-[0_12px_32px_rgba(15,23,42,0.32)]'
           }`}
         >
           {/* Drawer header */}
-          <div className="h-14 shrink-0 px-3 flex items-center justify-between gap-2 border-b border-rail-divider">
+          <div className="h-14 shrink-0 px-3 flex items-center justify-between gap-2 border-b border-light-outline-variant">
             <div className="flex items-center gap-2 min-w-0">
-              <h2 className="font-headline font-bold text-title-md text-on-obsidian-charcoal truncate">{drawerTitle}</h2>
-              <span className="px-1.5 py-0.5 rounded-full bg-rail-divider text-sidebar-muted font-label text-label-sm tabular-nums whitespace-nowrap">
+              <h2 className="font-headline font-bold text-title-md text-light-on-surface truncate">{drawerTitle}</h2>
+              <span className="px-1.5 py-0.5 rounded-full bg-map-ground text-light-on-surface-variant font-label text-label-sm tabular-nums whitespace-nowrap">
                 {drawerCount} {drawerCount === 1 ? 'Page' : 'Pages'}
               </span>
             </div>
@@ -345,7 +345,7 @@ export default function Layout() {
                   aria-pressed={dockedActive}
                   title={dockedActive ? 'Overlay mode' : 'Dock / pin mode'}
                   className={`w-[30px] h-[30px] rounded-DEFAULT flex items-center justify-center transition-colors duration-state-change ease-state-change ${
-                    dockedActive ? 'bg-electric-lime text-on-electric-lime' : 'text-sidebar-muted hover:bg-rail-divider hover:text-on-obsidian-charcoal'
+                    dockedActive ? 'bg-electric-lime text-on-electric-lime' : 'text-light-on-surface-variant hover:bg-map-ground hover:text-light-on-surface'
                   }`}
                 >
                   {dockedActive ? <Pin size={15} aria-hidden="true" /> : <PinOff size={15} aria-hidden="true" />}
@@ -355,7 +355,7 @@ export default function Layout() {
                 type="button"
                 onClick={() => setDrawerOpen(false)}
                 aria-label="Tutup drawer"
-                className="w-[30px] h-[30px] rounded-DEFAULT flex items-center justify-center text-sidebar-muted hover:bg-rail-divider hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change"
+                className="w-[30px] h-[30px] rounded-DEFAULT flex items-center justify-center text-light-on-surface-variant hover:bg-map-ground hover:text-light-on-surface transition-colors duration-state-change ease-state-change"
               >
                 <X size={15} aria-hidden="true" />
               </button>
@@ -365,34 +365,34 @@ export default function Layout() {
           {/* Inline drawer search */}
           <div className="px-3 pt-3 shrink-0">
             <div className="relative flex items-center">
-              <Search size={14} aria-hidden="true" className="absolute left-2.5 text-sidebar-muted pointer-events-none" />
+              <Search size={14} aria-hidden="true" className="absolute left-2.5 text-light-on-surface-variant pointer-events-none" />
               <input
                 type="search"
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
                 placeholder="Filter menu..."
                 aria-label="Filter menu"
-                className="w-full h-8 pl-8 pr-14 rounded-DEFAULT bg-rail-divider text-on-obsidian-charcoal placeholder:text-sidebar-muted font-body text-body-sm outline-none focus-visible:ring-2 focus-visible:ring-electric-lime"
+                className="w-full h-8 pl-8 pr-14 rounded-DEFAULT bg-map-ground text-light-on-surface placeholder:text-light-on-surface-variant font-body text-body-sm outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal"
               />
-              <kbd className="absolute right-2 font-mono text-mono-sm text-sidebar-muted bg-deep-slate border border-rail-divider rounded-sm px-1 py-0.5">Ctrl K</kbd>
+              <kbd className="absolute right-2 font-mono text-mono-sm text-light-on-surface-variant bg-pure-white border border-light-outline-variant rounded-sm px-1 py-0.5">Ctrl K</kbd>
             </div>
           </div>
 
           {/* Pinned favorites strip */}
           {pinnedItems.length > 0 && !showPinnedView && (
             <div className="px-3 pt-3 shrink-0">
-              <p className="font-label text-label-sm uppercase tracking-wider text-sidebar-muted mb-1.5">Pinned</p>
+              <p className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant mb-1.5">Pinned</p>
               <div className="flex flex-wrap gap-1">
                 {pinnedItems.map((item) => (
-                  <span key={item.to} className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full bg-rail-divider text-on-obsidian-charcoal font-label text-label-sm">
-                    <NavLink to={item.to} className="hover:text-electric-lime transition-colors duration-state-change ease-state-change">
+                  <span key={item.to} className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full bg-map-ground text-light-on-surface font-label text-label-sm">
+                    <NavLink to={item.to} className="hover:text-enterprise-blue transition-colors duration-state-change ease-state-change">
                       {item.label}
                     </NavLink>
                     <button
                       type="button"
                       onClick={() => togglePin(item.to)}
                       aria-label={`Lepas pin ${item.label}`}
-                      className="text-electric-lime hover:text-on-obsidian-charcoal"
+                      className="text-obsidian-charcoal hover:text-crimson-red"
                     >
                       <Star size={11} fill="currentColor" aria-hidden="true" />
                     </button>
@@ -406,7 +406,7 @@ export default function Layout() {
           <nav aria-label="Modules" className="flex-1 min-h-0 overflow-y-auto px-2 py-3 flex flex-col gap-3">
             {(showPinnedView ? [] : filteredGroups).map((group) => (
               <div key={group.key} className="flex flex-col gap-0.5">
-                <p className="px-2 pb-1 font-label text-label-sm uppercase tracking-wider text-sidebar-muted">
+                <p className="px-2 pb-1 font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">
                   {group.label}
                 </p>
                 {group.items.map((item) => {
@@ -417,17 +417,17 @@ export default function Layout() {
                     <div
                       key={item.to}
                       className={`group relative flex items-center h-[38px] rounded-DEFAULT transition-colors duration-state-change ease-state-change ${
-                        active ? 'bg-drawer-active' : 'hover:bg-rail-divider'
+                        active ? 'bg-map-ground' : 'hover:bg-map-ground'
                       }`}
                     >
                       {active && <span aria-hidden="true" className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-electric-lime" />}
                       <NavLink
                         to={item.to}
                         className={`flex-1 min-w-0 h-full flex items-center gap-2.5 pl-3 pr-1 font-label font-semibold text-label-lg ${
-                          active ? 'text-on-obsidian-charcoal' : 'text-sidebar-muted group-hover:text-on-obsidian-charcoal'
+                          active ? 'text-light-on-surface' : 'text-light-on-surface-variant group-hover:text-light-on-surface'
                         }`}
                       >
-                        <ItemIcon size={15} aria-hidden="true" className={active ? 'text-electric-lime' : ''} />
+                        <ItemIcon size={15} aria-hidden="true" className={active ? 'text-obsidian-charcoal' : ''} />
                         <span className="truncate">{item.label}</span>
                         {active && <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-electric-lime shrink-0" />}
                         <span className="ml-auto flex items-center gap-1 shrink-0">{badgeFor(item)}</span>
@@ -437,7 +437,7 @@ export default function Layout() {
                         onClick={() => togglePin(item.to)}
                         aria-label={isPinned ? `Lepas pin ${item.label}` : `Pin ${item.label}`}
                         className={`w-7 h-7 mr-1 rounded-DEFAULT flex items-center justify-center shrink-0 transition-opacity duration-state-change ease-state-change ${
-                          isPinned ? 'text-electric-lime' : 'text-sidebar-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-electric-lime'
+                          isPinned ? 'text-obsidian-charcoal' : 'text-light-on-surface-variant opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-obsidian-charcoal'
                         }`}
                       >
                         <Star size={12} fill={isPinned ? 'currentColor' : 'none'} aria-hidden="true" />
@@ -451,12 +451,12 @@ export default function Layout() {
             {showPinnedView && pinnedItems.map((item) => {
               const PinnedIcon = item.icon;
               return (
-                <div key={item.to} className="flex items-center h-[38px] rounded-DEFAULT hover:bg-rail-divider">
-                  <NavLink to={item.to} className="flex-1 h-full flex items-center gap-2.5 px-3 font-label font-semibold text-label-lg text-sidebar-muted hover:text-on-obsidian-charcoal">
+                <div key={item.to} className="flex items-center h-[38px] rounded-DEFAULT hover:bg-map-ground">
+                  <NavLink to={item.to} className="flex-1 h-full flex items-center gap-2.5 px-3 font-label font-semibold text-label-lg text-light-on-surface-variant hover:text-light-on-surface">
                     <PinnedIcon size={15} aria-hidden="true" />
                     <span className="truncate">{item.label}</span>
                   </NavLink>
-                  <button type="button" onClick={() => togglePin(item.to)} aria-label={`Lepas pin ${item.label}`} className="w-7 h-7 mr-1 text-electric-lime flex items-center justify-center">
+                  <button type="button" onClick={() => togglePin(item.to)} aria-label={`Lepas pin ${item.label}`} className="w-7 h-7 mr-1 text-obsidian-charcoal flex items-center justify-center">
                     <Star size={12} fill="currentColor" aria-hidden="true" />
                   </button>
                 </div>
@@ -464,19 +464,19 @@ export default function Layout() {
             })}
 
             {!showPinnedView && filteredGroups.length === 0 && (
-              <p className="px-2 py-4 font-body text-body-sm text-sidebar-muted">Tidak ada menu yang cocok.</p>
+              <p className="px-2 py-4 font-body text-body-sm text-light-on-surface-variant">Tidak ada menu yang cocok.</p>
             )}
           </nav>
 
           {/* Sticky drawer footer */}
-          <div className="shrink-0 h-12 px-3 flex items-center justify-between gap-2 border-t border-rail-divider">
+          <div className="shrink-0 h-12 px-3 flex items-center justify-between gap-2 border-t border-light-outline-variant">
             <span className="inline-flex items-center gap-1.5 min-w-0">
               <span className={`w-2 h-2 rounded-full shrink-0 ${pendingBatches > 0 ? 'bg-warm-amber' : 'bg-signal-green'}`} />
-              <span className="font-mono text-mono-sm text-sidebar-muted truncate">
+              <span className="font-mono text-mono-sm text-light-on-surface-variant truncate">
                 {pendingBatches > 0 ? `${pendingBatches} Batches Pending` : 'All Batches Synced'} • 10/batch
               </span>
             </span>
-            <span className="px-2 py-0.5 rounded-full bg-rail-divider text-on-obsidian-charcoal font-label text-label-sm whitespace-nowrap">
+            <span className="px-2 py-0.5 rounded-full bg-map-ground text-light-on-surface font-label text-label-sm whitespace-nowrap">
               {roleLabel[user?.role ?? ''] ?? user?.role ?? 'Admin'}
             </span>
           </div>
