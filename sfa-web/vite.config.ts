@@ -14,7 +14,8 @@ export default defineConfig({
     port: 5174,
     proxy: {
       '/api': {
-        target: 'http://localhost:3004',
+        // In the Kiri container the backend is reachable by service name.
+        target: process.env.VITE_API_TARGET || 'http://localhost:3004',
         changeOrigin: true,
       },
     },
