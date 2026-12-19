@@ -67,6 +67,26 @@ export function OrderEntryScreen() {
   const [orderType, setOrderType] = useState('Reguler');
   const [splitInvoice, setSplitInvoice] = useState('');
   const [itemDiscounts, setItemDiscounts] = useState<Record<number, string>>({});
+  const [bonusQty, setBonusQty] = useState<Record<number, number>>({});
+  const [productSearch, setProductSearch] = useState('');
+  const [recipientName, setRecipientName] = useState('');
+  const [noOrderReason, setNoOrderReason] = useState<string | null>(null);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+
+  const nextStep = () => {
+    if (step === 1) {
+      if (!salesman.trim()) return Alert.alert('Validasi', 'Salesman wajib diisi.');
+      if (!period) return Alert.alert('Validasi', 'Periode wajib dipilih.');
+      const hasItems = orderItems.some((it) => it.karton + it.box + it.pcs > 0)
+        || Object.values(bonusQty).some((q) => q > 0);
+      if (!hasItems && !noOrderReason) {
+        return Alert.alert('Validasi', 'Pilih produk atau alasan tanpa order.');
+      }
+      setStep(2);
+    } else if (step === 2) {
+      setStep(3);
+    }
+  };
   const [docKind, setDocKind] = useState<'sales' | 'spv'>('sales');
   const [golongan, setGolongan] = useState<GolonganDraft[]>([
     { key: 'g-1', label: '', target: '', achievement: '' },
@@ -98,6 +118,8 @@ export function OrderEntryScreen() {
     staleTime: 600_000,
   });
   const catalog = (catalogData?.brands ?? []).filter((b) => b.isActive === 1);
+  const filteredCatalog = catalog.filter((b) =>
+    b.name.toLowerCase().includes(productSearch.trim().toLowerCase()));
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
 
   const brandById = (id: number) => catalog.find((b) => b.id === id);
@@ -157,7 +179,10 @@ export function OrderEntryScreen() {
         productId: b.id, productName: b.name, uom: l.uom,
         qty: l.qty, unitPrice: l.price, discount: lineDisc, amount: gross - lineDisc,
       };
-    });
+    }).concat((bonusQty[it.productId] ?? 0) > 0 ? [{
+      productId: b.id, productName: b.name, uom: 'Bonus',
+      qty: bonusQty[it.productId], unitPrice: 0, discount: 0, amount: 0,
+    }] : []);
   });
   const criteria = criteriaData?.criteria ?? [];
 
@@ -263,6 +288,8 @@ export function OrderEntryScreen() {
         ...(deliveryDate.trim() ? { deliveryDate: deliveryDate.trim() } : {}),
         orderType,
         ...(splitInvoice.trim() ? { splitInvoice: Number(splitInvoice.replace(/[^0-9]/g, '')) } : {}),
+        ...(recipientName.trim() ? { recipientName: recipientName.trim() } : {}),
+        ...(noOrderReason ? { noOrderReason } : {}),
       },
     };
 
@@ -324,6 +351,7 @@ export function OrderEntryScreen() {
 
       {/* Main fields */}
       <Card variant="outlined" style={styles.card}>
+        {step === 1 && (<>
         <Label style={styles.fieldLabel}>Salesman *</Label>
         <TextInput style={styles.input} value={salesman} onChangeText={setSalesman} placeholder="Nama salesman" placeholderTextColor="#94A3B8" />
 
@@ -346,6 +374,8 @@ export function OrderEntryScreen() {
         <Label style={styles.fieldLabel}>Wilayah</Label>
         <TextInput style={styles.input} value={wilayah} onChangeText={setWilayah} placeholder="Wilayah / territory" placeholderTextColor="#94A3B8" />
 
+        </>)}
+        {step === 2 && (<>
         <Label style={styles.fieldLabel}>PONO / No. Pesanan</Label>
         <TextInput style={styles.input} value={pono} onChangeText={setPono} placeholder="Nomor pesanan (opsional)" placeholderTextColor="#94A3B8" />
 
@@ -398,9 +428,10 @@ export function OrderEntryScreen() {
             </TouchableOpacity>
           ))}
         </View>
+        </>)}
 
         {/* Outlet link — ties this faktur to a fixed outlet for AR collection */}
-        {outlets.length > 0 && (
+        {step === 1 && outlets.length > 0 && (
           <>
             <Label style={styles.fieldLabel}>Outlet (opsional — untuk penagihan AR):</Label>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.outletScroll}>
@@ -423,8 +454,16 @@ export function OrderEntryScreen() {
         <>
           <Title style={styles.sectionTitle}>Item Order (Multi-Unit)</Title>
           <Card variant="outlined" style={styles.card} padding="sm">
+            {step === 1 && (<>
+            <TextInput
+              style={styles.input}
+              value={productSearch}
+              onChangeText={setProductSearch}
+              placeholder="Cari produk..."
+              placeholderTextColor="#94A3B8"
+            />
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.productScroll}>
-              {catalog.map((b) => (
+              {filteredCatalog.map((b) => (
                 <TouchableOpacity
                   key={b.id}
                   onPress={() => toggleProduct(b.id)}
@@ -487,10 +526,50 @@ export function OrderEntryScreen() {
                       placeholderTextColor="#94A3B8"
                     />
                   </View>
+                  <View style={styles.stepperRow}>
+                    <Mono style={styles.stepperLabel}>Bonus • PCS</Mono>
+                    <View style={styles.stepper}>
+                      <TouchableOpacity
+                        style={styles.stepperBtn}
+                        onPress={() => setBonusQty((prev) => ({ ...prev, [it.productId]: Math.max(0, (prev[it.productId] ?? 0) - 1) }))}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Kurangi Bonus ${b.name}`}
+                      >
+                        <MinusIcon size={14} color="#111827" />
+                      </TouchableOpacity>
+                      <Mono style={styles.stepperQty}>{bonusQty[it.productId] ?? 0}</Mono>
+                      <TouchableOpacity
+                        style={styles.stepperBtn}
+                        onPress={() => setBonusQty((prev) => ({ ...prev, [it.productId]: (prev[it.productId] ?? 0) + 1 }))}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Tambah Bonus ${b.name}`}
+                      >
+                        <PlusIcon size={14} color="#111827" />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
                 </View>
               );
             })}
 
+            {orderItems.length === 0 && (
+              <View style={styles.noOrderBox}>
+                <BodySm style={styles.productHint}>Tidak ada order? Pilih alasan:</BodySm>
+                <View style={styles.kindRow}>
+                  {['Stok masih banyak', 'Harga mahal', 'Outlet tutup', 'Pemilik tidak ada', 'Lainnya'].map((reason) => (
+                    <TouchableOpacity
+                      key={reason}
+                      onPress={() => setNoOrderReason((prev) => (prev === reason ? null : reason))}
+                      style={[styles.kindChip, noOrderReason === reason && styles.kindChipActive]}
+                    >
+                      <LabelSm style={{ color: noOrderReason === reason ? '#FFFFFF' : '#475569' }}>{reason}</LabelSm>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            )}
+            </>)}
+            {step === 2 && (<>
             {orderItems.length > 0 && (
               <>
                 <View style={styles.orderTotalRow}>
@@ -527,15 +606,12 @@ export function OrderEntryScreen() {
                 </View>
               </>
             )}
-            {orderItems.length === 0 && (
-              <BodySm style={styles.productHint}>
-                Pilih produk di atas untuk menyusun order — total terhitung otomatis dari harga katalog.
-              </BodySm>
-            )}
+            </>)}
           </Card>
         </>
       )}
 
+      {step === 3 && (<>
       {/* Golongan rows */}
       <Title style={styles.sectionTitle}>Golongan Produk</Title>
       {golongan.map((g) => (
@@ -624,24 +700,51 @@ export function OrderEntryScreen() {
           Foto diunggah ke server saat order disimpan (mode online).
         </BodySm>
       </Card>
+
+      <Card variant="outlined" style={styles.card}>
+        <Label style={styles.fieldLabel}>Nama Penerima / Penanda Tangan</Label>
+        <TextInput
+          style={styles.input}
+          value={recipientName}
+          onChangeText={setRecipientName}
+          placeholder="Nama penerima order"
+          placeholderTextColor="#94A3B8"
+        />
+      </Card>
+      </>)}
     </ScrollView>
 
     {/* Sticky checkout bar: totals and save stay visible, like ESKA's
         persistent order footer. */}
     <View style={styles.stickyBar}>
       <View style={styles.stickyTotals}>
-        <Label style={{ color: '#475569' }}>Grand Total</Label>
+        <Label style={{ color: '#475569' }}>Langkah {step}/3 • Grand Total</Label>
         <Title style={{ color: '#16A34A' }}>{formatCurrency(grandTotal)}</Title>
         {taxRate > 0 && <Mono style={{ color: '#475569' }}>PPN {taxRate}% • {formatCurrency(taxValue)}</Mono>}
       </View>
-      <Button
-        variant="with-icon"
-        loading={saving}
-        onPress={save}
-        icon={<ChevronRightIcon size={18} color="#FFFFFF" />}
-      >
-        Simpan
-      </Button>
+      {step > 1 && (
+        <Button variant="outlined" onPress={() => setStep((s) => (s - 1) as 1 | 2 | 3)}>
+          Kembali
+        </Button>
+      )}
+      {step < 3 ? (
+        <Button
+          variant="with-icon"
+          onPress={nextStep}
+          icon={<ChevronRightIcon size={18} color="#FFFFFF" />}
+        >
+          Lanjut
+        </Button>
+      ) : (
+        <Button
+          variant="with-icon"
+          loading={saving}
+          onPress={save}
+          icon={<ChevronRightIcon size={18} color="#FFFFFF" />}
+        >
+          Simpan
+        </Button>
+      )}
     </View>
     </View>
   );
@@ -656,6 +759,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: '#E2E8F0',
   },
   stickyTotals: { flex: 1, minWidth: 0, gap: 1 },
+  noOrderBox: { gap: 6, marginTop: 8 },
   header: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 8, gap: 4 },
   card: { marginHorizontal: 24, marginTop: 12, gap: 10 },
   gpsRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
