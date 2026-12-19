@@ -1,8 +1,9 @@
 // SFA Return — Elysia app (routes only, no listen — see src/server.ts)
 // All data access is awaited: identical code runs on the sqlite (dev) and
 // mariadb (prod) drivers — see src/db/index.ts.
-import Elysia from 'elysia';
+import Elysia, { t } from 'elysia';
 import { cors } from '@elysiajs/cors';
+import { mkdirSync } from 'fs';
 import { eq, and, desc, asc, sql, inArray, count } from 'drizzle-orm';
 import { db, schema, insertReturningId } from './db';
 import { hashPassword, verifyPassword, createToken, hashToken } from './auth';
@@ -343,6 +344,9 @@ export const app = new Elysia()
     // Public endpoints only — everything else requires a valid, unexpired session.
     if (path === '/api/health') return;
     if (path === '/api/auth/login') return;
+    // Uploaded visit photos: random UUID names are the access key, and the
+    // web app renders them in an <img> (no bearer header possible).
+    if (path.startsWith('/api/uploads/') && request.method === 'GET') return;
     // me/logout validate the token themselves (logout needs it to delete the session row)
     if (path === '/api/auth/me' || path === '/api/auth/logout') return;
     // Seed: anonymous in dev only; in production the handler requires a superadmin session.
@@ -539,6 +543,7 @@ export const app = new Elysia()
       taxRate: totals?.taxRate ?? null,
       taxTotal: totals?.taxTotal ?? null,
       grandTotal: totals?.grandTotal ?? null,
+      photoUrl: input.photoUrl ?? null,
       kwitansi: input.kwitansi ? JSON.stringify(input.kwitansi) : null,
       divisi: input.divisi ?? null,
     });
@@ -577,6 +582,7 @@ export const app = new Elysia()
       if (input[field] !== undefined) updates[field] = input[field];
     }
     if (input.insentifTotal !== undefined) updates.insentifTotal = input.insentifTotal;
+    if (input.photoUrl !== undefined) updates.photoUrl = input.photoUrl;
     if (input.kwitansi !== undefined) updates.kwitansi = JSON.stringify(input.kwitansi);
 
     // Recompute totals when lines, discount or tax change.
@@ -1130,6 +1136,49 @@ export const app = new Elysia()
     return { payment: rows[0] };
   })
 
+  // ============ Uploads (visit photos) ============
+  .post('/api/uploads', async ({ body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+
+    const file = (body as any)?.file as File | undefined;
+    if (!file) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'file wajib' } };
+    }
+    const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!allowed.includes(file.type)) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'file harus gambar (jpg/png/webp)' } };
+    }
+    if (file.size > 5_000_000) {
+      set.status = 413;
+      return { error: { code: 'FILE_TOO_LARGE', message: 'Maksimal 5 MB' } };
+    }
+    const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
+    const name = `${crypto.randomUUID()}.${ext}`;
+    mkdirSync('./data/uploads', { recursive: true });
+    await Bun.write(`./data/uploads/${name}`, file);
+    await audit(user.id, 'upload.create', 'upload', name, null, { size: file.size, type: file.type });
+    set.status = 201;
+    return { url: `/api/uploads/${name}` };
+  }, { body: t.Object({ file: t.File() }) })
+
+  // Random UUID names are the access key; no auth so <img> works in the web app.
+  .get('/api/uploads/:name', async ({ params, set }) => {
+    const name = String(params.name);
+    if (!/^[a-f0-9-]+\.(jpg|png|webp)$/i.test(name)) {
+      set.status = 404;
+      return { error: { code: 'NOT_FOUND', message: 'File not found' } };
+    }
+    const file = Bun.file(`./data/uploads/${name}`);
+    if (!(await file.exists())) {
+      set.status = 404;
+      return { error: { code: 'NOT_FOUND', message: 'File not found' } };
+    }
+    return file;
+  })
+
   // ============ P1: Approval queue (outlet, attendance, deposit) ============
   .post('/api/approvals', async ({ body, set, request }) => {
     const user = await getSessionUser(request);
@@ -1373,6 +1422,73 @@ export const app = new Elysia()
     const row = await db.select().from(schema.outletStocks)
       .where(and(eq(schema.outletStocks.outletId, outletId), eq(schema.outletStocks.productId, productId)))
       .limit(1);
+    return { stock: row[0] };
+  })
+
+  // ============ P1: Warehouse and van stock ============
+  .get('/api/location-stocks', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    const url = new URL(request.url);
+    const stockType = url.searchParams.get('type');
+    const branchId = url.searchParams.get('branch_id');
+    const salesman = url.searchParams.get('salesman');
+    const conditions = [];
+    if (stockType) conditions.push(eq(schema.locationStocks.stockType, stockType as any));
+    if (branchId) conditions.push(eq(schema.locationStocks.branchId, Number(branchId)));
+    if (salesman) conditions.push(eq(schema.locationStocks.salesman, salesman));
+    const base = db.select().from(schema.locationStocks);
+    const rows = await (conditions.length ? base.where(and(...conditions)) : base)
+      .orderBy(asc(schema.locationStocks.id)).all();
+    return { stocks: rows };
+  })
+
+  .put('/api/location-stocks', async ({ body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, DOC_MUTATION_ROLES)) return forbidden(set);
+
+    const input = body as Record<string, any>;
+    const stockType = input.stockType;
+    if (!['warehouse', 'van'].includes(stockType)) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: "stockType harus 'warehouse' atau 'van'" } };
+    }
+    if (input.productId == null || !Number.isFinite(Number(input.qty))) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'productId dan qty wajib' } };
+    }
+    const branchId = stockType === 'warehouse' ? Number(input.branchId) : null;
+    const salesman = stockType === 'van' ? String(input.salesman ?? user.username) : null;
+    if (stockType === 'warehouse' && !branchId) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'branchId wajib untuk stock gudang' } };
+    }
+    const productId = Number(input.productId);
+    const qty = Math.max(0, Math.round(Number(input.qty)));
+    const now = new Date().toISOString();
+
+    const keyConditions = [
+      eq(schema.locationStocks.stockType, stockType as any),
+      eq(schema.locationStocks.productId, productId),
+      branchId != null ? eq(schema.locationStocks.branchId, branchId) : sql`branch_id IS NULL`,
+      salesman != null ? eq(schema.locationStocks.salesman, salesman) : sql`salesman IS NULL`,
+    ];
+    const existing = await db.select().from(schema.locationStocks)
+      .where(and(...keyConditions)).limit(1);
+    if (existing[0]) {
+      await db.update(schema.locationStocks)
+        .set({ qty, productName: input.productName ?? existing[0].productName, updatedById: user.id, updatedAt: now })
+        .where(eq(schema.locationStocks.id, existing[0].id));
+    } else {
+      await insertReturningId(schema.locationStocks, {
+        stockType, branchId, salesman, productId,
+        productName: input.productName ?? null,
+        qty, updatedById: user.id, updatedAt: now,
+      });
+    }
+    const row = await db.select().from(schema.locationStocks)
+      .where(and(...keyConditions)).limit(1);
     return { stock: row[0] };
   })
 
@@ -1758,6 +1874,7 @@ export const app = new Elysia()
             taxRate: totals?.taxRate ?? null,
             taxTotal: totals?.taxTotal ?? null,
             grandTotal: totals?.grandTotal ?? null,
+            photoUrl: p.photoUrl ?? null,
             kwitansi: p.kwitansi ? JSON.stringify(p.kwitansi) : null,
             divisi: p.divisi ?? null,
           });
@@ -1796,6 +1913,7 @@ export const app = new Elysia()
             if (p[field] !== undefined) updates[field] = p[field];
           }
           if (p.insentifTotal !== undefined) updates.insentifTotal = p.insentifTotal;
+          if (p.photoUrl !== undefined) updates.photoUrl = p.photoUrl;
           if (p.kwitansi !== undefined) updates.kwitansi = JSON.stringify(p.kwitansi);
           if (p.orderLines !== undefined || p.discountTotal !== undefined || p.taxRate !== undefined) {
             const lines = Array.isArray(p.orderLines) ? p.orderLines

@@ -66,6 +66,23 @@ async function request<T = any>(
 
 export const api = {
   get: <T = any>(endpoint: string): Promise<T> => request<T>(endpoint, { method: 'GET' }),
+  // multipart upload: no Content-Type header, the runtime sets the boundary
+  postForm: async <T = any>(endpoint: string, form: FormData): Promise<T> => {
+    const headers: Record<string, string> = {};
+    if (authToken) headers.Authorization = `Bearer ${authToken}`;
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      method: 'POST', body: form, headers, credentials: 'include',
+    });
+    if (!response.ok) {
+      let message = `HTTP ${response.status}`;
+      try {
+        const body = await response.json();
+        message = body?.error?.message || message;
+      } catch { /* non-JSON error body */ }
+      throw new ApiError(message, 'UPLOAD_FAILED', response.status);
+    }
+    return response.json() as Promise<T>;
+  },
   post: <T = any>(endpoint: string, data?: unknown): Promise<T> =>
     request<T>(endpoint, { method: 'POST', body: data !== undefined ? JSON.stringify(data) : undefined }),
   patch: <T = any>(endpoint: string, data?: unknown): Promise<T> =>

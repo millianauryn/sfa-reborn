@@ -4,6 +4,7 @@ import React, { useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useGeofenceStore } from './geofence';
 import { startBackgroundTracking, stopBackgroundTracking } from './backgroundLocation';
+import { registerBackgroundSync } from './backgroundSync';
 
 export function GeofenceGate({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
@@ -23,6 +24,7 @@ export function GeofenceGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (isAuthenticated) {
       startBackgroundTracking();
+      registerBackgroundSync();
     } else {
       stopBackgroundTracking();
     }

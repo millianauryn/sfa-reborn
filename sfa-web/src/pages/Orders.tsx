@@ -299,6 +299,17 @@ export default function Orders() {
               </div>
             )}
 
+            {doc.photoUrl && (
+              <a
+                href={doc.photoUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 self-start px-3 py-1.5 rounded-full border border-light-outline-variant bg-pure-white font-label text-label-lg text-light-on-surface hover:bg-map-ground transition-colors duration-state-change ease-state-change"
+              >
+                Lihat foto kunjungan
+              </a>
+            )}
+
             {(doc.orderLines ?? []).length > 0 && (
               <div className="flex flex-col gap-1.5">
                 <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Order Lines</span>

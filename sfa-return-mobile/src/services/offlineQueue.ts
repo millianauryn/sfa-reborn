@@ -1,6 +1,7 @@
 // SFA Return — offline write queue, persisted in on-device SQLite (src/db/local.ts).
 // Drained to POST /api/sync/batch in batches of 10 (size proven by ESKAMOBILE).
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import DeviceInfo from 'react-native-device-info';
 import { api } from '../utils/api';
 import { getLocalDb } from '../db/local';
 import { classifyResults } from './syncResults';
@@ -85,6 +86,15 @@ export async function removeOps(ids: string[]): Promise<void> {
 }
 
 export async function getDeviceId(): Promise<string> {
+  // Prefer a hardware marker so a reinstall does not change the identity:
+  // serial number (older Android, needs READ_PHONE_STATE), then Android ID
+  // (stable per device + signing key). Fall back to an install UUID.
+  try {
+    const serial = await DeviceInfo.getSerialNumber();
+    if (serial && serial !== 'unknown') return `SN-${serial}`;
+    const androidId = await DeviceInfo.getAndroidId();
+    if (androidId && androidId !== 'unknown') return `AID-${androidId}`;
+  } catch { /* module unavailable: use the install id */ }
   let id = await AsyncStorage.getItem(DEVICE_KEY);
   if (!id) {
     id = `dev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;

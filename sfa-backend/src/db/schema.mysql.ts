@@ -153,6 +153,7 @@ export const incentiveDocuments = mysqlTable('incentive_documents', {
   taxRate: double('tax_rate'),
   taxTotal: double('tax_total'),
   grandTotal: double('grand_total'),
+  photoUrl: varchar('photo_url', { length: 512 }),
   kwitansi: text('kwitansi'),
   divisi: varchar('divisi', { length: 255 }),
   createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
@@ -293,6 +294,18 @@ export const returnsTable = mysqlTable('returns', {
 export const outletStocks = mysqlTable('outlet_stocks', {
   id: int('id').autoincrement().primaryKey(),
   outletId: int('outlet_id').notNull(),
+  productId: int('product_id').notNull(),
+  productName: varchar('product_name', { length: 255 }),
+  qty: int('qty').notNull().default(0),
+  updatedById: int('updated_by_id'),
+  updatedAt: varchar('updated_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
+});
+
+export const locationStocks = mysqlTable('location_stocks', {
+  id: int('id').autoincrement().primaryKey(),
+  stockType: varchar('stock_type', { length: 16 }).notNull(),
+  branchId: int('branch_id'),
+  salesman: varchar('salesman', { length: 255 }),
   productId: int('product_id').notNull(),
   productName: varchar('product_name', { length: 255 }),
   qty: int('qty').notNull().default(0),

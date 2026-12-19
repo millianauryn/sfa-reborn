@@ -26,6 +26,7 @@ import { ProductCatalogScreen } from '../screens/catalog/ProductCatalogScreen';
 import { ApprovalsScreen } from '../screens/approvals/ApprovalsScreen';
 import { ReturnsScreen } from '../screens/returns/ReturnsScreen';
 import { OutletStockScreen } from '../screens/stock/OutletStockScreen';
+import { StockLocationScreen } from '../screens/stock/StockLocationScreen';
 import { InboxScreen } from '../screens/inbox/InboxScreen';
 
 // Icons
@@ -60,6 +61,7 @@ function DashboardStack() {
       <MainStack.Screen name="Approvals" component={ApprovalsScreen} />
       <MainStack.Screen name="Returns" component={ReturnsScreen} />
       <MainStack.Screen name="OutletStock" component={OutletStockScreen} />
+      <MainStack.Screen name="StockLocation" component={StockLocationScreen} />
       <MainStack.Screen name="Inbox" component={InboxScreen} />
       <MainStack.Screen name="Profile" component={ProfileScreen} />
     </MainStack.Navigator>

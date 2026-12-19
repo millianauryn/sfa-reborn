@@ -156,6 +156,7 @@ export const incentiveDocuments = sqliteTable('incentive_documents', {
   taxRate: real('tax_rate'),
   taxTotal: real('tax_total'),
   grandTotal: real('grand_total'),
+  photoUrl: text('photo_url'),
   kwitansi: text('kwitansi'), // JSON
   divisi: text('divisi'),
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
@@ -300,6 +301,19 @@ export const returnsTable = sqliteTable('returns', {
 export const outletStocks = sqliteTable('outlet_stocks', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   outletId: integer('outlet_id').notNull().references(() => outlets.id),
+  productId: integer('product_id').notNull(),
+  productName: text('product_name'),
+  qty: integer('qty').notNull().default(0),
+  updatedById: integer('updated_by_id'),
+  updatedAt: text('updated_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+// Warehouse and van stock (stock opname outside the outlet)
+export const locationStocks = sqliteTable('location_stocks', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  stockType: text('stock_type', { enum: ['warehouse', 'van'] }).notNull(),
+  branchId: integer('branch_id'),
+  salesman: text('salesman'),
   productId: integer('product_id').notNull(),
   productName: text('product_name'),
   qty: integer('qty').notNull().default(0),

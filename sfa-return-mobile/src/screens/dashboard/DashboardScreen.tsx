@@ -284,6 +284,7 @@ export function DashboardScreen() {
               { label: 'Pengajuan', screen: 'Approvals', icon: <ClockIcon size={24} color="#D97706" />, bg: '#FFFBEB' },
               { label: 'Retur', screen: 'Returns', icon: <ReturnIcon size={24} color="#DC2626" />, bg: '#FEF2F2' },
               { label: 'Stock Outlet', screen: 'OutletStock', icon: <PackageIcon size={24} color="#1E40AF" />, bg: '#EFF6FF' },
+              { label: 'Stock Gudang', screen: 'StockLocation', icon: <PackageIcon size={24} color="#0369A1" />, bg: '#F0F9FF' },
               { label: 'Inbox', screen: 'Inbox', icon: <BellIcon size={24} color="#111827" />, bg: '#F1F5F9' },
             ].map((item) => (
               <TouchableOpacity

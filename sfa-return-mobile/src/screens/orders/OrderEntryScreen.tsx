@@ -188,6 +188,17 @@ export function OrderEntryScreen() {
       return Alert.alert('Validasi', 'Periode wajib berformat YYYY-MM, contoh: 2026-12.');
     }
 
+    // Upload the visit photo first; the order still saves if it fails.
+    let uploadedPhotoUrl: string | null = null;
+    if (isOnline && photoUri) {
+      try {
+        const form = new FormData();
+        form.append('file', { uri: photoUri, name: 'visit.jpg', type: 'image/jpeg' } as any);
+        const up = await api.postForm<{ url: string }>('/uploads', form);
+        uploadedPhotoUrl = up.url;
+      } catch { /* best-effort */ }
+    }
+
     const payload: Record<string, unknown> = {
       salesman: salesman.trim(),
       // Multi-unit SKU order: computed from catalog prices
@@ -208,6 +219,7 @@ export function OrderEntryScreen() {
       outletId,
       // Photo is a local reference — kept on-device until an upload endpoint exists.
       photoUri: photoUri ?? null,
+      photoUrl: uploadedPhotoUrl,
       gps: gpsFix ? { latitude: gpsFix.latitude, longitude: gpsFix.longitude, accuracy: gpsFix.accuracy } : null,
       golonganRows: golongan
         .filter((g) => g.label.trim())

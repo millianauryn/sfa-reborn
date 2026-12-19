@@ -35,6 +35,7 @@ const NAV: NavGroup[] = [
       { to: '/approvals', label: 'Approval Center', icon: 'approval' },
       { to: '/returns', label: 'Returns', icon: 'assignment_return' },
       { to: '/outlet-stocks', label: 'Stock Outlet', icon: 'inventory' },
+      { to: '/location-stocks', label: 'Stock Gudang & Van', icon: 'warehouse' },
       { to: '/visits', label: 'Visits', icon: 'where_to_vote' },
       { to: '/call-plan', label: 'Call Plan', icon: 'event_note' },
     ],

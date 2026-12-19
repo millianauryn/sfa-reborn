@@ -24,6 +24,8 @@ export const api = {
     request<T>(ep, { method: 'POST', body: data !== undefined ? JSON.stringify(data) : undefined }),
   patch: <T = any>(ep: string, data?: unknown) =>
     request<T>(ep, { method: 'PATCH', body: data !== undefined ? JSON.stringify(data) : undefined }),
+  put: <T = any>(ep: string, data?: unknown) =>
+    request<T>(ep, { method: 'PUT', body: data !== undefined ? JSON.stringify(data) : undefined }),
   delete: <T = any>(ep: string) => request<T>(ep, { method: 'DELETE' }),
 };
 

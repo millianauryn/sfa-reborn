@@ -1008,6 +1008,62 @@ test('order totals: subtotal, discount, PPN and grand total are computed server-
   expect(bad.status).toBe(422);
 });
 
+test('photo upload returns a served file and documents store its URL', async () => {
+  const form = new FormData();
+  form.append('file', new File([new Uint8Array([0xFF, 0xD8, 0xFF, 0x00])], 'photo.jpg', { type: 'image/jpeg' }));
+  const upload = await app.handle(new Request('http://localhost/api/uploads', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${superToken}` },
+    body: form,
+  }));
+  expect(upload.status).toBe(201);
+  const uploaded = await upload.json();
+  expect(uploaded.url).toMatch(/^\/api\/uploads\/[a-f0-9-]+\.jpg$/);
+
+  // The file is served back
+  const served = await app.handle(new Request(`http://localhost${uploaded.url}`));
+  expect(served.status).toBe(200);
+
+  // And can be attached to a document
+  const doc = await call('POST', '/api/documents', {
+    token: superToken,
+    body: { period: '2026-12', formatId: 1, photoUrl: uploaded.url },
+  });
+  expect(doc.status).toBe(201);
+  const detail = await call('GET', `/api/documents/${doc.json.document.id}`, { token: superToken });
+  expect(detail.json.document.photoUrl).toBe(uploaded.url);
+});
+
+test('warehouse and van stock upsert per location', async () => {
+  const first = await call('PUT', '/api/location-stocks', {
+    token: superToken,
+    body: { stockType: 'warehouse', branchId: 1, productId: 1, productName: 'Brand A', qty: 10 },
+  });
+  expect(first.status).toBe(200);
+
+  const second = await call('PUT', '/api/location-stocks', {
+    token: superToken,
+    body: { stockType: 'warehouse', branchId: 1, productId: 1, productName: 'Brand A', qty: 3 },
+  });
+  expect(second.json.stock.qty).toBe(3);
+
+  const van = await call('PUT', '/api/location-stocks', {
+    token: superToken,
+    body: { stockType: 'van', salesman: 'SARI', productId: 1, qty: 7 },
+  });
+  expect(van.status).toBe(200);
+  expect(van.json.stock.salesman).toBe('SARI');
+
+  const list = await call('GET', '/api/location-stocks?type=warehouse&branch_id=1', { token: superToken });
+  expect(list.json.stocks.filter((s: any) => s.productId === 1).length).toBe(1);
+  expect(list.json.stocks[0].qty).toBe(3);
+
+  const invalid = await call('PUT', '/api/location-stocks', {
+    token: superToken, body: { stockType: 'truck', productId: 1, qty: 1 },
+  });
+  expect(invalid.status).toBe(422);
+});
+
 // ============ Seed ============
 
 test('re-seeding is rejected', async () => {

@@ -168,6 +168,7 @@ if (dbDialect === 'mariadb') {
       tax_rate DOUBLE,
       tax_total DOUBLE,
       grand_total DOUBLE,
+      photo_url VARCHAR(512),
       kwitansi TEXT,
       divisi VARCHAR(255),
       created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -322,6 +323,17 @@ if (dbDialect === 'mariadb') {
       updated_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP,
       UNIQUE KEY uq_outletstocks_outlet_product (outlet_id, product_id)
     );
+    CREATE TABLE IF NOT EXISTS location_stocks (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      stock_type VARCHAR(16) NOT NULL,
+      branch_id INT,
+      salesman VARCHAR(255),
+      product_id INT NOT NULL,
+      product_name VARCHAR(255),
+      qty INT NOT NULL DEFAULT 0,
+      updated_by_id INT,
+      updated_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
     CREATE TABLE IF NOT EXISTS call_plans (
       id INT AUTO_INCREMENT PRIMARY KEY,
       salesman VARCHAR(255) NOT NULL,
@@ -379,7 +391,7 @@ if (dbDialect === 'mariadb') {
   }
   try { await mariadbPool.query('ALTER TABLE users ADD COLUMN device_id VARCHAR(128)'); } catch { /* exists */ }
   try { await mariadbPool.query('ALTER TABLE incentive_documents ADD COLUMN outlet_id INT'); } catch { /* exists */ }
-  for (const col of ['subtotal DOUBLE', 'discount_total DOUBLE', 'tax_rate DOUBLE', 'tax_total DOUBLE', 'grand_total DOUBLE']) {
+  for (const col of ['subtotal DOUBLE', 'discount_total DOUBLE', 'tax_rate DOUBLE', 'tax_total DOUBLE', 'grand_total DOUBLE', 'photo_url VARCHAR(512)']) {
     try { await mariadbPool.query(`ALTER TABLE incentive_documents ADD COLUMN ${col}`); } catch { /* exists */ }
   }
   try { await mariadbPool.query('ALTER TABLE location_points ADD COLUMN outlet_id INT'); } catch { /* exists */ }
@@ -553,6 +565,7 @@ if (dbDialect === 'mariadb') {
       tax_rate REAL,
       tax_total REAL,
       grand_total REAL,
+      photo_url TEXT,
       kwitansi TEXT,
       divisi TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -720,6 +733,18 @@ if (dbDialect === 'mariadb') {
       UNIQUE (outlet_id, product_id)
     );
 
+    CREATE TABLE IF NOT EXISTS location_stocks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      stock_type TEXT NOT NULL CHECK (stock_type IN ('warehouse', 'van')),
+      branch_id INTEGER,
+      salesman TEXT,
+      product_id INTEGER NOT NULL,
+      product_name TEXT,
+      qty INTEGER NOT NULL DEFAULT 0,
+      updated_by_id INTEGER,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
     CREATE TABLE IF NOT EXISTS call_plans (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       salesman TEXT NOT NULL,
@@ -772,7 +797,7 @@ if (dbDialect === 'mariadb') {
   }
   try { sqlite.exec('ALTER TABLE users ADD COLUMN device_id TEXT'); } catch { /* exists */ }
   try { sqlite.exec('ALTER TABLE incentive_documents ADD COLUMN outlet_id INTEGER'); } catch { /* exists */ }
-  for (const col of ['subtotal REAL', 'discount_total REAL', 'tax_rate REAL', 'tax_total REAL', 'grand_total REAL']) {
+  for (const col of ['subtotal REAL', 'discount_total REAL', 'tax_rate REAL', 'tax_total REAL', 'grand_total REAL', 'photo_url TEXT']) {
     try { sqlite.exec(`ALTER TABLE incentive_documents ADD COLUMN ${col}`); } catch { /* exists */ }
   }
   try { sqlite.exec('ALTER TABLE location_points ADD COLUMN outlet_id INTEGER'); } catch { /* exists */ }
