@@ -492,32 +492,6 @@ export const PromoIcon: React.FC<{ size?: number; color?: string }> = ({ size = 
   </Svg>
 );
 
-// Note: MapWatermark is a larger decorative component, exported from its own file
-export const MapWatermark: React.FC<{ width?: number; height?: number }> = ({ width = 390, height = 192 }) => (
-  <Svg width={width} height={height} viewBox="0 0 390 192" fill="none">
-    <G stroke="#CBD5E1" strokeLinecap="square">
-      <Path d="M-10 48H400" strokeWidth={11} />
-      <Path d="M-10 116H400" strokeWidth={9} />
-      <Path d="M96 -10V200" strokeWidth={10} />
-      <Path d="M244 -10V200" strokeWidth={11} />
-    </G>
-    <G stroke="#FFFFFF" strokeLinecap="square">
-      <Path d="M-10 48H400" strokeWidth={8} />
-      <Path d="M-10 116H400" strokeWidth={6} />
-      <Path d="M96 -10V200" strokeWidth={7} />
-      <Path d="M244 -10V200" strokeWidth={8} />
-    </G>
-    <G fill="#E2E8F0" stroke="#CBD5E1" strokeWidth={1}>
-      <Rect x={20} y={12} width={58} height={24} rx={3} />
-      <Rect x={114} y={10} width={112} height={26} rx={3} />
-      <Rect x={262} y={12} width={106} height={24} rx={3} />
-      <Rect x={22} y={62} width={56} height={40} rx={3} />
-      <Rect x={114} y={62} width={112} height={40} rx={3} />
-      <Rect x={262} y={62} width={106} height={40} rx={3} />
-    </G>
-  </Svg>
-);
-
 // City Grid Watermark for Login
 export const CityGridWatermark: React.FC<{ width?: number; height?: number }> = ({ width = 390, height = 256 }) => (
   <Svg width={width} height={height} viewBox="0 0 390 256" fill="none">

@@ -1,6 +1,6 @@
 ﻿import React, { useMemo, useState } from 'react';
 import {
-  View, Text, ScrollView, RefreshControl, StyleSheet, Linking,
+  View, Text, ScrollView, RefreshControl, StyleSheet,
 } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../utils/api';
@@ -8,8 +8,8 @@ import { useOffline } from '../../hooks/useOffline';
 import { Card } from '../../components/Card';
 import { StatusBadge } from '../../components/Badge';
 import { HeadlineMd, Title, Body, BodySm, Label, Mono } from '../../components/Typography';
-import { TargetIcon, ActivityIcon, GpsIcon, ChevronRightIcon } from '../../components/Icons';
-import { getCheckIns, checkInMapsUrl, type CheckIn } from '../../services/location';
+import { TargetIcon, ActivityIcon, GpsIcon } from '../../components/Icons';
+import { getCheckIns, type CheckIn } from '../../services/location';
 import { formatCurrency, formatShortTime, formatDate } from '../../utils/formatters';
 
 interface DocumentsResponse { documents: any[]; total: number }
@@ -103,14 +103,12 @@ export function ActivityProgressScreen() {
           </Card>
         )}
         {checkIns.map((ci) => (
-          <Card key={ci.id} variant="interactive" style={styles.card} padding="sm"
-            onPress={() => Linking.openURL(checkInMapsUrl(ci))}>
+          <Card key={ci.id} variant="outlined" style={styles.card} padding="sm">
             <View style={styles.rowBetween}>
               <View style={styles.rowIcon}>
                 <GpsIcon size={16} color="#16A34A" />
                 <BodySm numberOfLines={1}>{ci.label}</BodySm>
               </View>
-              <ChevronRightIcon size={16} color="#94A3B8" />
             </View>
             <Mono style={styles.meta}>
               {formatShortTime(new Date(ci.at))} • {ci.latitude.toFixed(5)}, {ci.longitude.toFixed(5)}

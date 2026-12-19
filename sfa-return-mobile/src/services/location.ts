@@ -94,6 +94,3 @@ export async function getCheckIns(): Promise<CheckIn[]> {
   }));
 }
 
-export function checkInMapsUrl(checkIn: CheckIn): string {
-  return `https://maps.google.com/?q=${checkIn.latitude},${checkIn.longitude}`;
-}

@@ -337,7 +337,6 @@ export type RootStackParamList = {
   ActivityProgress: undefined;
   OrderEntry: { outletId?: string; resume?: boolean };
   MasterData: undefined;
-  Map: undefined;
   Orders: undefined;
   OrderDetail: { documentId: string };
   Sync: undefined;
@@ -350,7 +349,6 @@ export type RootStackParamList = {
 
 export type TabParamList = {
   Dashboard: undefined;
-  Map: undefined;
   Orders: undefined;
   Sync: undefined;
 };

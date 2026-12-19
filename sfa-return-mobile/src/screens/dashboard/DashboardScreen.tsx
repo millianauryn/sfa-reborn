@@ -17,7 +17,7 @@ import { StatusBadge } from '../../components/Badge';
 import { Typography, HeadlineMd, Title, Body, BodySm, Label, LabelSm, Mono } from '../../components/Typography';
 import {
   ForwardIcon, ChevronRightIcon, PlayIcon, CalendarIcon,
-  TargetIcon, PackageIcon, DollarIcon, ClockIcon, MapPinIcon, MapWatermark,
+  TargetIcon, PackageIcon, DollarIcon, ClockIcon, MapPinIcon,
   SyncIcon,
 } from '../../components/Icons';
 import { useOfflineStore, useDocumentsStore, useMasterDataStore } from '../../stores';
@@ -104,10 +104,6 @@ export function DashboardScreen() {
       >
         {/* Header */}
         <View style={styles.header}>
-          <View style={styles.mapWatermarkAbsolute} pointerEvents="none">
-            <MapWatermark width={390} height={192} />
-          </View>
-
           <View style={styles.profileRow}>
             <View style={styles.avatar}>
               <Text style={styles.avatarText}>
@@ -321,12 +317,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingTop: 24,
     paddingBottom: 16,
-  },
-  mapWatermarkAbsolute: {
-    position: 'absolute',
-    top: 0, left: 0, right: 0,
-    height: 120,
-    overflow: 'hidden',
   },
   profileRow: {
     position: 'relative',
