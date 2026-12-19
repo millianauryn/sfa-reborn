@@ -122,6 +122,16 @@ export function OrderEntryScreen() {
       return `${parts.join(', ')} ${brandById(it.productId)?.name ?? ''}`;
     })
     .join('; ');
+  // One line per product x unit, the ESKA FOrderD1 shape.
+  const orderLines = orderItems.flatMap((it) => {
+    const b = brandById(it.productId);
+    if (!b) return [];
+    const lines: Array<Record<string, unknown>> = [];
+    if (it.karton > 0) lines.push({ productId: b.id, productName: b.name, uom: 'Karton', qty: it.karton, unitPrice: b.priceKarton ?? 0, amount: it.karton * (b.priceKarton ?? 0) });
+    if (it.box > 0) lines.push({ productId: b.id, productName: b.name, uom: 'Box', qty: it.box, unitPrice: b.priceBox ?? 0, amount: it.box * (b.priceBox ?? 0) });
+    if (it.pcs > 0) lines.push({ productId: b.id, productName: b.name, uom: 'PCS', qty: it.pcs, unitPrice: b.pricePcs ?? 0, amount: it.pcs * (b.pricePcs ?? 0) });
+    return lines;
+  });
   const criteria = criteriaData?.criteria ?? [];
 
   // GPS auto-capture on open
@@ -203,6 +213,7 @@ export function OrderEntryScreen() {
           targetUnit: c.targetUnit ?? null,
           achievementValue: parseMoney(criteriaAch[c.id] ?? '') ?? 0,
         })),
+      orderLines,
     };
 
     setSaving(true);

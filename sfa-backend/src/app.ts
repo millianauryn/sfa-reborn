@@ -104,6 +104,33 @@ async function replaceCriteriaRows(docId: number, rows: unknown[] | undefined): 
   await insertCriteriaRows(docId, rows);
 }
 
+// Order lines: one row per product x unit (Karton/Box/PCS).
+async function insertOrderLines(docId: number, rows: unknown[] | undefined): Promise<void> {
+  if (!Array.isArray(rows)) return;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i] as Record<string, unknown>;
+    const qty = Number(row.qty ?? 0);
+    if (!Number.isFinite(qty) || qty <= 0) continue;
+    await db.insert(schema.orderLines).values({
+      documentId: docId,
+      productId: row.productId != null ? Number(row.productId) : null,
+      productName: (row.productName as string) ?? null,
+      uom: (row.uom as string) ?? null,
+      qty: Math.round(qty),
+      unitPrice: row.unitPrice != null ? Number(row.unitPrice) : null,
+      discount: row.discount != null ? Number(row.discount) : 0,
+      amount: row.amount != null ? Number(row.amount) : 0,
+      sortOrder: (row.sortOrder as number) ?? i,
+    });
+  }
+}
+
+async function replaceOrderLines(docId: number, rows: unknown[] | undefined): Promise<void> {
+  if (!Array.isArray(rows)) return;
+  await db.delete(schema.orderLines).where(eq(schema.orderLines.documentId, docId)).run();
+  await insertOrderLines(docId, rows);
+}
+
 async function getDocument(id: number) {
   const rows = await db.select().from(schema.incentiveDocuments)
     .where(eq(schema.incentiveDocuments.id, id)).limit(1);
@@ -436,12 +463,17 @@ export const app = new Elysia()
       .where(eq(schema.documentCriteriaRows.documentId, doc.id))
       .orderBy(asc(schema.documentCriteriaRows.sortOrder)).all();
 
+    const orderLines = await db.select().from(schema.orderLines)
+      .where(eq(schema.orderLines.documentId, doc.id))
+      .orderBy(asc(schema.orderLines.sortOrder)).all();
+
     return {
       document: {
         ...doc,
         kwitansi: doc.kwitansi ? JSON.parse(doc.kwitansi) : null,
         golonganRows: golongan,
         criteriaRows: criteria,
+        orderLines,
       },
     };
   })
@@ -477,6 +509,7 @@ export const app = new Elysia()
 
     await insertGolonganRows(docId, input.golonganRows);
     await insertCriteriaRows(docId, input.criteriaRows);
+    await insertOrderLines(docId, input.orderLines);
 
     await audit(user.id, 'document.create', 'document', docId, null, { period: input.period, status: 'Draft' });
 
@@ -516,6 +549,7 @@ export const app = new Elysia()
     // Replace child rows wholesale when provided
     await replaceGolonganRows(id, input.golonganRows);
     await replaceCriteriaRows(id, input.criteriaRows);
+    await replaceOrderLines(id, input.orderLines);
 
     await audit(user.id, 'document.update', 'document', id,
       { status: existing.status, salesman: existing.salesman },
@@ -1661,6 +1695,7 @@ export const app = new Elysia()
 
           await insertGolonganRows(docId, p.golonganRows);
           await insertCriteriaRows(docId, p.criteriaRows);
+          await insertOrderLines(docId, p.orderLines);
 
           // GPS captured with the document feeds the live map.
           // Attribution comes from the session — payload salesman is advisory only.
@@ -1697,6 +1732,7 @@ export const app = new Elysia()
             .where(eq(schema.incentiveDocuments.id, docId)).run();
           await replaceGolonganRows(docId, p.golonganRows);
           await replaceCriteriaRows(docId, p.criteriaRows);
+          await replaceOrderLines(docId, p.orderLines);
 
           await recordSyncOp(deviceId, user.id, 'update', 'document', op.payload, 'synced', op.id ? String(op.id) : undefined, docId);
           results.push({ ...base, status: 'synced', serverId: docId });

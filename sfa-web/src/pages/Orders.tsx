@@ -290,6 +290,22 @@ export default function Orders() {
               </div>
             )}
 
+            {(doc.orderLines ?? []).length > 0 && (
+              <div className="flex flex-col gap-1.5">
+                <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Order Lines</span>
+                {doc.orderLines.map((l) => (
+                  <div key={l.id} className="flex justify-between items-baseline gap-3 text-body-sm bg-map-ground rounded-DEFAULT px-3 py-2">
+                    <span className="text-light-on-surface truncate">
+                      {l.productName ?? `Produk #${l.productId}`} • {l.uom ?? '-'}
+                    </span>
+                    <span className="text-light-on-surface-variant tabular-nums whitespace-nowrap">
+                      {l.qty} x {formatIDR(l.unitPrice)} = {formatIDR(l.amount)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
             <footer>
               <button
                 type="button"

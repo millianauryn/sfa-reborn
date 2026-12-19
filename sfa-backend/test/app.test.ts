@@ -940,6 +940,42 @@ test('sales device binding: a locked account cannot log in from another phone', 
   expect(unlocked.status).toBe(200);
 });
 
+test('order lines: created with the document, returned in detail, replaced on update', async () => {
+  const created = await call('POST', '/api/documents', {
+    token: superToken,
+    body: {
+      period: '2026-12', formatId: 1, salesman: 'SARI',
+      orderLines: [
+        { productId: 1, productName: 'Brand A', uom: 'Karton', qty: 2, unitPrice: 85_000, amount: 170_000 },
+        { productId: 1, productName: 'Brand A', uom: 'PCS', qty: 5, unitPrice: 4_000, amount: 20_000 },
+        { productId: 2, productName: 'Brand B', uom: 'Box', qty: 0, unitPrice: 27_000, amount: 0 },
+      ],
+    },
+  });
+  expect(created.status).toBe(201);
+  const id = created.json.document.id;
+
+  const detail = await call('GET', `/api/documents/${id}`, { token: superToken });
+  expect(detail.status).toBe(200);
+  // qty 0 lines are skipped
+  expect(detail.json.document.orderLines.length).toBe(2);
+  expect(detail.json.document.orderLines[0].uom).toBe('Karton');
+  expect(detail.json.document.orderLines[0].amount).toBe(170_000);
+
+  const upd = await call('PATCH', `/api/documents/${id}`, {
+    token: superToken,
+    body: {
+      orderLines: [
+        { productId: 2, productName: 'Brand B', uom: 'Box', qty: 1, unitPrice: 27_000, amount: 27_000 },
+      ],
+    },
+  });
+  expect(upd.status).toBe(200);
+  const detail2 = await call('GET', `/api/documents/${id}`, { token: superToken });
+  expect(detail2.json.document.orderLines.length).toBe(1);
+  expect(detail2.json.document.orderLines[0].productName).toBe('Brand B');
+});
+
 // ============ Seed ============
 
 test('re-seeding is rejected', async () => {

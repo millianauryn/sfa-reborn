@@ -58,10 +58,24 @@ export interface CriteriaRow {
   sortOrder: number;
 }
 
+export interface OrderLine {
+  id: number;
+  documentId: number;
+  productId: number | null;
+  productName: string | null;
+  uom: string | null;
+  qty: number;
+  unitPrice: number | null;
+  discount: number | null;
+  amount: number;
+  sortOrder: number;
+}
+
 export interface DocumentDetail extends DocumentRow {
   kwitansi: unknown;
   golonganRows: GolonganRow[];
   criteriaRows: CriteriaRow[];
+  orderLines: OrderLine[];
 }
 
 export interface Division { id: number; name: string; code: string | null }

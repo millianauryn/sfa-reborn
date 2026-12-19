@@ -195,6 +195,18 @@ if (dbDialect === 'mariadb') {
       incentive_amount DOUBLE,
       sort_order INT NOT NULL DEFAULT 0
     );
+    CREATE TABLE IF NOT EXISTS order_lines (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      document_id INT NOT NULL,
+      product_id INT,
+      product_name VARCHAR(255),
+      uom VARCHAR(16),
+      qty INT NOT NULL DEFAULT 0,
+      unit_price DOUBLE,
+      discount DOUBLE DEFAULT 0,
+      amount DOUBLE NOT NULL DEFAULT 0,
+      sort_order INT NOT NULL DEFAULT 0
+    );
     CREATE TABLE IF NOT EXISTS audit_logs (
       id INT AUTO_INCREMENT PRIMARY KEY,
       actor_id INT NOT NULL,
@@ -560,6 +572,19 @@ if (dbDialect === 'mariadb') {
       percentage_value REAL,
       status TEXT,
       incentive_amount REAL,
+      sort_order INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS order_lines (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      document_id INTEGER NOT NULL REFERENCES incentive_documents(id),
+      product_id INTEGER,
+      product_name TEXT,
+      uom TEXT,
+      qty INTEGER NOT NULL DEFAULT 0,
+      unit_price REAL,
+      discount REAL DEFAULT 0,
+      amount REAL NOT NULL DEFAULT 0,
       sort_order INTEGER NOT NULL DEFAULT 0
     );
 

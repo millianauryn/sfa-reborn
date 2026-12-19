@@ -185,6 +185,20 @@ export const documentCriteriaRows = sqliteTable('document_criteria_rows', {
   sortOrder: integer('sort_order').notNull().default(0),
 });
 
+// Order lines (product x unit x qty x price), the ESKA FOrderD1 equivalent.
+export const orderLines = sqliteTable('order_lines', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  documentId: integer('document_id').notNull().references(() => incentiveDocuments.id),
+  productId: integer('product_id'),
+  productName: text('product_name'),
+  uom: text('uom'), // Karton | Box | PCS
+  qty: integer('qty').notNull().default(0),
+  unitPrice: real('unit_price'),
+  discount: real('discount').default(0),
+  amount: real('amount').notNull().default(0),
+  sortOrder: integer('sort_order').notNull().default(0),
+});
+
 // ============ Outlets (fixed locations for the visit map) ============
 export const outlets = sqliteTable('outlets', {
   id: integer('id').primaryKey({ autoIncrement: true }),

@@ -183,6 +183,19 @@ export const documentCriteriaRows = mysqlTable('document_criteria_rows', {
   sortOrder: int('sort_order').notNull().default(0),
 });
 
+export const orderLines = mysqlTable('order_lines', {
+  id: int('id').autoincrement().primaryKey(),
+  documentId: int('document_id').notNull(),
+  productId: int('product_id'),
+  productName: varchar('product_name', { length: 255 }),
+  uom: varchar('uom', { length: 16 }),
+  qty: int('qty').notNull().default(0),
+  unitPrice: double('unit_price'),
+  discount: double('discount').default(0),
+  amount: double('amount').notNull().default(0),
+  sortOrder: int('sort_order').notNull().default(0),
+});
+
 // ============ Outlets (fixed locations for the visit map) ============
 export const outlets = mysqlTable('outlets', {
   id: int('id').autoincrement().primaryKey(),
