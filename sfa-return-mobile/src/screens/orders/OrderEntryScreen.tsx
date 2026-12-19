@@ -176,6 +176,9 @@ export function OrderEntryScreen() {
       // Multi-unit SKU order: computed from catalog prices
       product: orderSummary || (product.trim() || null),
       period,
+      // shortcut: one default document format; add a picker when multiple
+      // formats are active (backend requires formatId).
+      formatId: 1,
       wilayah: wilayah.trim() || null,
       insentifTotal: orderItems.some((it) => it.karton + it.box + it.pcs > 0)
         ? orderTotal
