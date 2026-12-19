@@ -297,7 +297,8 @@ export function OrderEntryScreen() {
   };
 
   return (
-    <ScrollView style={styles.container} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+    <View style={styles.container}>
+    <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
       <View style={styles.header}>
         <HeadlineMd>Input Dokumen</HeadlineMd>
         <BodySm>
@@ -458,6 +459,8 @@ export function OrderEntryScreen() {
                         <TouchableOpacity
                           style={styles.stepperBtn}
                           onPress={() => setQty(it.productId, unit, -1)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Kurangi ${label} ${b.name}`}
                         >
                           <MinusIcon size={14} color="#111827" />
                         </TouchableOpacity>
@@ -465,6 +468,8 @@ export function OrderEntryScreen() {
                         <TouchableOpacity
                           style={styles.stepperBtn}
                           onPress={() => setQty(it.productId, unit, 1)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Tambah ${label} ${b.name}`}
                         >
                           <PlusIcon size={14} color="#111827" />
                         </TouchableOpacity>
@@ -616,27 +621,41 @@ export function OrderEntryScreen() {
           </TouchableOpacity>
         )}
         <BodySm style={styles.photoNote}>
-          Foto disimpan lokal pada perangkat (upload server menyusul).
+          Foto diunggah ke server saat order disimpan (mode online).
         </BodySm>
       </Card>
+    </ScrollView>
 
+    {/* Sticky checkout bar: totals and save stay visible, like ESKA's
+        persistent order footer. */}
+    <View style={styles.stickyBar}>
+      <View style={styles.stickyTotals}>
+        <Label style={{ color: '#475569' }}>Grand Total</Label>
+        <Title style={{ color: '#16A34A' }}>{formatCurrency(grandTotal)}</Title>
+        {taxRate > 0 && <Mono style={{ color: '#475569' }}>PPN {taxRate}% • {formatCurrency(taxValue)}</Mono>}
+      </View>
       <Button
         variant="with-icon"
-        size="lg"
-        fullWidth
         loading={saving}
         onPress={save}
         icon={<ChevronRightIcon size={18} color="#FFFFFF" />}
-        style={styles.saveBtn}
       >
-        Simpan Dokumen
+        Simpan
       </Button>
-    </ScrollView>
+    </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F8FAFC' },
+  scroll: { flex: 1 },
+  stickyBar: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+    paddingHorizontal: 16, paddingVertical: 10,
+    backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: '#E2E8F0',
+  },
+  stickyTotals: { flex: 1, minWidth: 0, gap: 1 },
   header: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 8, gap: 4 },
   card: { marginHorizontal: 24, marginTop: 12, gap: 10 },
   gpsRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
