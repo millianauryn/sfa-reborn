@@ -9,7 +9,7 @@ import { useOffline } from '../../hooks/useOffline';
 import { useOfflineStore } from '../../stores';
 import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
-import { HeadlineMd, Title, BodySm, Label, LabelSm, Mono } from '../../components/Typography';
+import { HeadlineMd, Title, BodySm, Label, LabelSm, Mono, FONT } from '../../components/Typography';
 import { BackIcon, GpsIcon, DollarIcon, ClockIcon, CheckIcon } from '../../components/Icons';
 import { getCurrentLocation, gpsStatusLabel, type GpsFix } from '../../services/location';
 import { enqueue } from '../../services/offlineQueue';
@@ -205,7 +205,7 @@ const styles = StyleSheet.create({
   card: { marginHorizontal: 16, marginTop: 12, gap: 10 },
   labelRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   fieldLabel: { marginHorizontal: 16, marginTop: 12, color: '#475569', fontSize: 12 },
-  input: { borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, fontSize: 16, fontWeight: '600', color: '#111827', backgroundColor: '#FFFFFF' },
+  input: { fontFamily: FONT.regular, borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, fontSize: 16, fontWeight: '600', color: '#111827', backgroundColor: '#FFFFFF' },
   noteInput: { marginHorizontal: 16 },
   absRow: { flexDirection: 'row', gap: 8 },
   sectionLabel: { marginHorizontal: 16, marginTop: 16, marginBottom: 4, color: '#475569', fontSize: 12 },

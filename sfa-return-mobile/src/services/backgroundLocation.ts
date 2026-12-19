@@ -3,15 +3,24 @@
 // batch sync uploads them and the server records location points.
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { enqueue } from './offlineQueue';
 
 export const BACKGROUND_LOCATION_TASK = 'sfa-background-location';
+const LAST_POINT_KEY = 'sfa_last_bg_point';
+// OS updates can arrive far more often than the requested interval (GPS
+// jitter indoors). Keep at most one queued point per minute.
+const MIN_INTERVAL_MS = 60_000;
 
 if (!TaskManager.isTaskDefined(BACKGROUND_LOCATION_TASK)) {
   TaskManager.defineTask(BACKGROUND_LOCATION_TASK, async ({ data, error }) => {
     if (error) return;
     const locations = (data as any)?.locations as Location.LocationObject[] | undefined;
     if (!locations?.length) return;
+    const now = Date.now();
+    const last = Number(await AsyncStorage.getItem(LAST_POINT_KEY)) || 0;
+    if (now - last < MIN_INTERVAL_MS) return;
+    await AsyncStorage.setItem(LAST_POINT_KEY, String(now));
     const latest = locations[locations.length - 1];
     await enqueue({
       entity: 'checkin',

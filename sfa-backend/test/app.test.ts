@@ -976,6 +976,38 @@ test('order lines: created with the document, returned in detail, replaced on up
   expect(detail2.json.document.orderLines[0].productName).toBe('Brand B');
 });
 
+test('order totals: subtotal, discount, PPN and grand total are computed server-side', async () => {
+  const created = await call('POST', '/api/documents', {
+    token: superToken,
+    body: {
+      period: '2026-12', formatId: 1, salesman: 'SARI',
+      discountTotal: 30_000, taxRate: 11,
+      orderLines: [
+        { productId: 1, productName: 'Brand A', uom: 'Karton', qty: 2, unitPrice: 85_000, amount: 170_000 },
+        { productId: 1, productName: 'Brand A', uom: 'PCS', qty: 5, unitPrice: 4_000, amount: 20_000 },
+      ],
+    },
+  });
+  expect(created.status).toBe(201);
+  const d = created.json.document;
+  expect(d.subtotal).toBe(190_000);
+  expect(d.discountTotal).toBe(30_000);
+  expect(d.taxRate).toBe(11);
+  expect(d.taxTotal).toBe(17_600); // (190000 - 30000) * 11%
+  expect(d.grandTotal).toBe(177_600);
+  expect(d.insentifTotal).toBe(177_600);
+
+  // A discount larger than the subtotal is rejected, not silently clamped
+  const bad = await call('POST', '/api/documents', {
+    token: superToken,
+    body: {
+      period: '2026-12', formatId: 1, discountTotal: 999_999,
+      orderLines: [{ productId: 1, uom: 'PCS', qty: 1, unitPrice: 1_000 }],
+    },
+  });
+  expect(bad.status).toBe(422);
+});
+
 // ============ Seed ============
 
 test('re-seeding is rejected', async () => {

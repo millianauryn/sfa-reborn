@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../../utils/api';
 import { Card } from '../../components/Card';
 import { StatusBadge } from '../../components/Badge';
-import { HeadlineMd, Title, Body, BodySm, Label, LabelSm, Mono } from '../../components/Typography';
+import { HeadlineMd, Title, Body, BodySm, Label, LabelSm, Mono, FONT } from '../../components/Typography';
 import { SearchIcon, BuildingIcon, UsersIcon, FileIcon, PackageIcon } from '../../components/Icons';
 
 interface MasterDataResponse {
@@ -150,7 +150,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
     borderRadius: 14, paddingHorizontal: 14, height: 42,
   },
-  searchInput: { flex: 1, fontSize: 14, color: '#111827' },
+  searchInput: { fontFamily: FONT.regular, flex: 1, fontSize: 14, color: '#111827' },
   chipsScroll: { paddingHorizontal: 24, marginBottom: 12 },
   chip: {
     borderRadius: 9999, paddingHorizontal: 14, paddingVertical: 7,

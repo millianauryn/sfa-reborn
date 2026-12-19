@@ -163,6 +163,11 @@ if (dbDialect === 'mariadb') {
       status VARCHAR(16) NOT NULL DEFAULT 'Draft',
       wilayah VARCHAR(255),
       insentif_total DOUBLE,
+      subtotal DOUBLE,
+      discount_total DOUBLE,
+      tax_rate DOUBLE,
+      tax_total DOUBLE,
+      grand_total DOUBLE,
       kwitansi TEXT,
       divisi VARCHAR(255),
       created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -374,6 +379,9 @@ if (dbDialect === 'mariadb') {
   }
   try { await mariadbPool.query('ALTER TABLE users ADD COLUMN device_id VARCHAR(128)'); } catch { /* exists */ }
   try { await mariadbPool.query('ALTER TABLE incentive_documents ADD COLUMN outlet_id INT'); } catch { /* exists */ }
+  for (const col of ['subtotal DOUBLE', 'discount_total DOUBLE', 'tax_rate DOUBLE', 'tax_total DOUBLE', 'grand_total DOUBLE']) {
+    try { await mariadbPool.query(`ALTER TABLE incentive_documents ADD COLUMN ${col}`); } catch { /* exists */ }
+  }
   try { await mariadbPool.query('ALTER TABLE location_points ADD COLUMN outlet_id INT'); } catch { /* exists */ }
   try { await mariadbPool.query('ALTER TABLE sync_queue ADD COLUMN op_id VARCHAR(128)'); } catch { /* exists */ }
   try { await mariadbPool.query('ALTER TABLE sync_queue ADD COLUMN server_id INT'); } catch { /* exists */ }
@@ -540,6 +548,11 @@ if (dbDialect === 'mariadb') {
       status TEXT NOT NULL DEFAULT 'Draft' CHECK (status IN ('Draft', 'Final')),
       wilayah TEXT,
       insentif_total REAL,
+      subtotal REAL,
+      discount_total REAL,
+      tax_rate REAL,
+      tax_total REAL,
+      grand_total REAL,
       kwitansi TEXT,
       divisi TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -759,6 +772,9 @@ if (dbDialect === 'mariadb') {
   }
   try { sqlite.exec('ALTER TABLE users ADD COLUMN device_id TEXT'); } catch { /* exists */ }
   try { sqlite.exec('ALTER TABLE incentive_documents ADD COLUMN outlet_id INTEGER'); } catch { /* exists */ }
+  for (const col of ['subtotal REAL', 'discount_total REAL', 'tax_rate REAL', 'tax_total REAL', 'grand_total REAL']) {
+    try { sqlite.exec(`ALTER TABLE incentive_documents ADD COLUMN ${col}`); } catch { /* exists */ }
+  }
   try { sqlite.exec('ALTER TABLE location_points ADD COLUMN outlet_id INTEGER'); } catch { /* exists */ }
   try { sqlite.exec('ALTER TABLE sync_queue ADD COLUMN op_id TEXT'); } catch { /* exists */ }
   try { sqlite.exec('ALTER TABLE sync_queue ADD COLUMN server_id INTEGER'); } catch { /* exists */ }

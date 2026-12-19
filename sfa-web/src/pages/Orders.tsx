@@ -264,6 +264,15 @@ export default function Orders() {
               <p className="font-label text-label-lg tabular-nums text-light-on-surface">{formatIDR(doc.insentifTotal)}</p>
             </div>
 
+            {doc.subtotal != null && (
+              <div className="rounded-lg bg-map-ground p-3 border border-light-outline-variant flex flex-col gap-1 font-body text-body-sm tabular-nums">
+                <div className="flex justify-between"><span className="text-light-on-surface-variant">Subtotal</span><span className="text-light-on-surface">{formatIDR(doc.subtotal)}</span></div>
+                <div className="flex justify-between"><span className="text-light-on-surface-variant">Diskon</span><span className="text-crimson-red">-{formatIDR(doc.discountTotal ?? 0)}</span></div>
+                <div className="flex justify-between"><span className="text-light-on-surface-variant">PPN {doc.taxRate ?? 0}%</span><span className="text-light-on-surface">{formatIDR(doc.taxTotal ?? 0)}</span></div>
+                <div className="flex justify-between border-t border-light-outline-variant pt-1 font-label text-label-lg"><span className="text-light-on-surface">Grand Total</span><span className="text-light-on-surface">{formatIDR(doc.grandTotal ?? 0)}</span></div>
+              </div>
+            )}
+
             {doc.golonganRows.length > 0 && (
               <div className="flex flex-col gap-1.5">
                 <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Golongan</span>

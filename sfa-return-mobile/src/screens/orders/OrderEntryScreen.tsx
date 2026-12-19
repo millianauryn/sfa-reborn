@@ -11,7 +11,7 @@ import { useOfflineStore } from '../../stores';
 import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
 import { StatusBadge } from '../../components/Badge';
-import { HeadlineMd, Title, Body, BodySm, Label, LabelSm, Mono } from '../../components/Typography';
+import { HeadlineMd, Title, Body, BodySm, Label, LabelSm, Mono, FONT } from '../../components/Typography';
 import {
   PlusIcon, MinusIcon, GpsIcon, PackageIcon, ChevronRightIcon,
 } from '../../components/Icons';
@@ -97,6 +97,13 @@ export function OrderEntryScreen() {
   const orderTotal = orderItems.reduce(
     (sum, it) => sum + lineTotal(brandById(it.productId)!, it), 0,
   );
+  // Document discount + PPN preview; the backend recomputes the same totals.
+  const [discount, setDiscount] = useState('');
+  const [taxRate, setTaxRate] = useState(0);
+  const discountValue = Math.min(Number(discount.replace(/[^0-9]/g, '')) || 0, Math.round(orderTotal));
+  const taxable = Math.max(0, Math.round(orderTotal) - discountValue);
+  const taxValue = Math.round((taxable * taxRate) / 100);
+  const grandTotal = taxable + taxValue;
 
   const setQty = (productId: number, unit: 'karton' | 'box' | 'pcs', delta: number) => {
     setOrderItems((items) => items.map((it) =>
@@ -193,6 +200,10 @@ export function OrderEntryScreen() {
       insentifTotal: orderItems.some((it) => it.karton + it.box + it.pcs > 0)
         ? orderTotal
         : (parseMoney(insentifTotal) ?? 0),
+      // Server recomputes subtotal, discount, PPN and grand total from the
+      // lines; these are the inputs it uses.
+      discountTotal: discountValue,
+      taxRate,
       docKind,
       outletId,
       // Photo is a local reference — kept on-device until an upload endpoint exists.
@@ -396,10 +407,40 @@ export function OrderEntryScreen() {
             })}
 
             {orderItems.length > 0 && (
-              <View style={styles.orderTotalRow}>
-                <Label style={{ color: '#475569' }}>Total Order</Label>
-                <Title style={{ color: '#16A34A' }}>{formatCurrency(orderTotal)}</Title>
-              </View>
+              <>
+                <View style={styles.orderTotalRow}>
+                  <Label style={{ color: '#475569' }}>Subtotal</Label>
+                  <Title style={{ color: '#111827' }}>{formatCurrency(orderTotal)}</Title>
+                </View>
+                <View style={styles.orderTotalRow}>
+                  <Label style={{ color: '#475569' }}>Diskon (Rp)</Label>
+                  <TextInput
+                    style={[styles.input, styles.discInput]}
+                    value={discount}
+                    onChangeText={setDiscount}
+                    keyboardType="numeric"
+                    placeholder="0"
+                    placeholderTextColor="#94A3B8"
+                  />
+                </View>
+                <View style={styles.ppnRow}>
+                  <Label style={{ color: '#475569' }}>PPN</Label>
+                  {[0, 11].map((rate) => (
+                    <TouchableOpacity
+                      key={rate}
+                      onPress={() => setTaxRate(rate)}
+                      style={[styles.ppnChip, taxRate === rate && styles.ppnChipActive]}
+                    >
+                      <LabelSm style={{ color: taxRate === rate ? '#FFFFFF' : '#475569' }}>{rate}%</LabelSm>
+                    </TouchableOpacity>
+                  ))}
+                  <Mono style={{ marginLeft: 'auto', color: '#475569' }}>{formatCurrency(taxValue)}</Mono>
+                </View>
+                <View style={styles.orderTotalRow}>
+                  <Label style={{ color: '#475569' }}>Grand Total</Label>
+                  <Title style={{ color: '#16A34A' }}>{formatCurrency(grandTotal)}</Title>
+                </View>
+              </>
             )}
             {orderItems.length === 0 && (
               <BodySm style={styles.productHint}>
@@ -523,6 +564,7 @@ const styles = StyleSheet.create({
   gpsCoords: { color: '#16A34A' },
   fieldLabel: { color: '#475569', fontSize: 12 },
   input: {
+    fontFamily: FONT.regular,
     backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
     borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10,
     fontSize: 14, color: '#111827',
@@ -573,6 +615,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingTop: 12, borderTopWidth: 1, borderTopColor: '#E2E8F0', marginTop: 8,
   },
+  discInput: { flex: 1, marginLeft: 12, textAlign: 'right' },
+  ppnRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
+  ppnChip: {
+    borderRadius: 9999, paddingHorizontal: 12, paddingVertical: 5,
+    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
+  },
+  ppnChipActive: { backgroundColor: '#111827', borderColor: '#111827' },
   productHint: { marginTop: 8, color: '#475569' },
   sectionTitle: { marginHorizontal: 24, marginTop: 24, marginBottom: 4 },
   golRowInputs: { flexDirection: 'row', gap: 8, alignItems: 'center' },

@@ -56,13 +56,13 @@
   --color-border: #E2E8F0;
   --color-ring: #111827;
 
-  /* Typography — Source Sans 3 */
-  --font-display: "Source Sans 3", sans-serif;
-  --font-headline: "Source Sans 3", sans-serif;
-  --font-title: "Source Sans 3", sans-serif;
-  --font-body: "Source Sans 3", sans-serif;
-  --font-label: "Source Sans 3", sans-serif;
-  --font-mono: "Source Sans 3", monospace;
+  /* Typography - Inter (requested by the owner as the single global font) */
+  --font-display: "Inter", sans-serif;
+  --font-headline: "Inter", sans-serif;
+  --font-title: "Inter", sans-serif;
+  --font-body: "Inter", sans-serif;
+  --font-label: "Inter", sans-serif;
+  --font-mono: "Inter", monospace;
 
   --text-display-lg: 36px;
   --text-display-lg--line-height: 42px;
@@ -98,8 +98,12 @@
   --text-mono-sm--font-weight: 500;
 
   /* Layout (compact) */
-  --spacing-sidebar-width: 232px;
-  --spacing-header-height: 56px;
+  /* Global density: every spacing utility (p-*, gap-*, h-*, w-*) scales from
+     this one token, so all modules get ~8% tighter at once instead of
+     per-page padding edits. */
+  --spacing: 0.23rem;
+  --spacing-sidebar-width: 224px;
+  --spacing-header-height: 52px;
 
   /* Radius */
   --radius-sm: 6px;
@@ -111,7 +115,7 @@
 
 /* Base */
 html, body {
-  font-family: "Source Sans 3", sans-serif;
+  font-family: "Inter", sans-serif;
 }
 
 /* Interaction affordances: enabled controls point, disabled ones do not. */

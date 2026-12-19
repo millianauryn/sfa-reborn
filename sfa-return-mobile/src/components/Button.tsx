@@ -40,19 +40,23 @@ const variantStyles: Record<ButtonVariant, ViewStyle> = {
 };
 
 const sizeStyles: Record<ButtonSize, ViewStyle> = {
+  // 44 is the minimum comfortable tap target; density comes from padding.
   default: {
+    minHeight: 44,
     paddingVertical: 8,
-    paddingHorizontal: 24,
+    paddingHorizontal: 20,
     borderRadius: 9999,
   },
   sm: {
+    minHeight: 44,
     paddingVertical: 4,
     paddingHorizontal: 12,
     borderRadius: 9999,
   },
   lg: {
-    paddingVertical: 12,
-    paddingHorizontal: 32,
+    minHeight: 48,
+    paddingVertical: 10,
+    paddingHorizontal: 24,
     borderRadius: 9999,
   },
 };

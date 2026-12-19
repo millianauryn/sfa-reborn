@@ -20,63 +20,69 @@ interface TypographyProps {
   ellipsizeMode?: 'head' | 'middle' | 'tail' | 'clip';
 }
 
-// Font: Source Sans 3 (fallback to system while font loads)
-const FONT = undefined; // expo-font loads SourceSans3 — set when available
+// Font: Inter, loaded in App.tsx. Weight is chosen by family file, not by
+// fontWeight, because Android ignores fontWeight for custom fonts.
+export const FONT = {
+  regular: 'Inter_400Regular',
+  medium: 'Inter_500Medium',
+  semibold: 'Inter_600SemiBold',
+  bold: 'Inter_700Bold',
+};
 
 export const variantStyles: Record<TypographyVariant, TextStyle> = {
   headlineLg: {
     fontSize: 28,
     lineHeight: 34,
-    fontWeight: '700',
+    fontFamily: FONT.bold,
     letterSpacing: -0.28,
     color: '#111827',
   },
   headlineMd: {
     fontSize: 22,
     lineHeight: 28,
-    fontWeight: '700',
+    fontFamily: FONT.bold,
     letterSpacing: -0.22,
     color: '#111827',
   },
   titleMd: {
     fontSize: 16,
     lineHeight: 22,
-    fontWeight: '600',
+    fontFamily: FONT.semibold,
     letterSpacing: 0,
     color: '#111827',
   },
   bodyMd: {
     fontSize: 14,
     lineHeight: 20,
-    fontWeight: '400',
+    fontFamily: FONT.regular,
     letterSpacing: 0,
     color: '#111827',
   },
   bodySm: {
     fontSize: 13,
     lineHeight: 18,
-    fontWeight: '500',
+    fontFamily: FONT.medium,
     letterSpacing: 0.13,
     color: '#475569',
   },
   labelLg: {
     fontSize: 15,
     lineHeight: 20,
-    fontWeight: '600',
+    fontFamily: FONT.semibold,
     letterSpacing: 0.15,
     color: '#111827',
   },
   labelSm: {
     fontSize: 12,
     lineHeight: 16,
-    fontWeight: '600',
+    fontFamily: FONT.semibold,
     letterSpacing: 0.24,
     color: '#111827',
   },
   monoXs: {
     fontSize: 11,
     lineHeight: 16,
-    fontWeight: '500',
+    fontFamily: FONT.medium,
     letterSpacing: 0.11,
     color: '#475569',
   },

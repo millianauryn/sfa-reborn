@@ -649,7 +649,7 @@ export default function VisitsMap() {
                           </div>
                         </MarkerContent>
                         <MarkerPopup closeButton>
-                          <div style={{ fontFamily: 'Source Sans 3, sans-serif' }}>
+                          <div style={{ fontFamily: 'Inter, sans-serif' }}>
                             <strong style={{ color: '#16A34A' }}>{outletName}</strong><br />
                             Lokasi outlet (tetap) • radius {OUTLET_RADIUS_M} m<br />
                             <span style={{ color: '#475569' }}>{outlet.address ?? ''}{outlet.city ? `, ${outlet.city}` : ''}</span>
@@ -667,7 +667,7 @@ export default function VisitsMap() {
                           </div>
                         </MarkerContent>
                         <MarkerPopup closeButton>
-                          <div style={{ fontFamily: 'Source Sans 3, sans-serif' }}>
+                          <div style={{ fontFamily: 'Inter, sans-serif' }}>
                             <strong style={{ color: inRadius ? '#16A34A' : '#DC2626' }}>
                               Input {gpsRow.session.salesman ?? '-'}
                             </strong><br />

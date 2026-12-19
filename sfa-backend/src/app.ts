@@ -131,6 +131,28 @@ async function replaceOrderLines(docId: number, rows: unknown[] | undefined): Pr
   await insertOrderLines(docId, rows);
 }
 
+// Order totals in rupiah (no cents): subtotal from lines, document discount,
+// then PPN at taxRate percent.
+function computeOrderTotals(lines: Array<Record<string, any>>, discountTotal: unknown, taxRate: unknown) {
+  const cleanLines = lines.filter((l) => Number(l.qty) > 0);
+  const subtotal = Math.round(cleanLines.reduce(
+    (s, l) => s + Number(l.qty) * Number(l.unitPrice ?? 0) - Number(l.discount ?? 0), 0,
+  ));
+  const requestedDiscount = Math.max(Number(discountTotal ?? 0), 0);
+  const discount = Math.min(requestedDiscount, subtotal);
+  const rate = Math.min(Math.max(Number(taxRate ?? 0), 0), 100);
+  const taxable = subtotal - discount;
+  const tax = Math.round((taxable * rate) / 100);
+  return {
+    subtotal,
+    discountTotal: Math.round(discount),
+    taxRate: rate,
+    taxTotal: tax,
+    grandTotal: Math.round(taxable + tax),
+    exceedsSubtotal: requestedDiscount > subtotal,
+  };
+}
+
 async function getDocument(id: number) {
   const rows = await db.select().from(schema.incentiveDocuments)
     .where(eq(schema.incentiveDocuments.id, id)).limit(1);
@@ -489,6 +511,15 @@ export const app = new Elysia()
       return { error: { code: 'VALIDATION_ERROR', message: 'period dan format_id wajib' } };
     }
 
+    const lineInput = Array.isArray(input.orderLines) ? input.orderLines : [];
+    const totals = lineInput.length
+      ? computeOrderTotals(lineInput, input.discountTotal, input.taxRate)
+      : null;
+    if (totals?.exceedsSubtotal) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'Diskon melebihi subtotal order' } };
+    }
+
     const docId = await insertReturningId(schema.incentiveDocuments, {
       ownerId: input.ownerId || user.id,
       formatId: input.formatId,
@@ -502,7 +533,12 @@ export const app = new Elysia()
       outletId: input.outletId != null ? Number(input.outletId) : null,
       status: 'Draft',
       wilayah: input.wilayah ?? null,
-      insentifTotal: input.insentifTotal ?? null,
+      insentifTotal: totals ? totals.grandTotal : (input.insentifTotal ?? null),
+      subtotal: totals?.subtotal ?? null,
+      discountTotal: totals?.discountTotal ?? null,
+      taxRate: totals?.taxRate ?? null,
+      taxTotal: totals?.taxTotal ?? null,
+      grandTotal: totals?.grandTotal ?? null,
       kwitansi: input.kwitansi ? JSON.stringify(input.kwitansi) : null,
       divisi: input.divisi ?? null,
     });
@@ -542,6 +578,30 @@ export const app = new Elysia()
     }
     if (input.insentifTotal !== undefined) updates.insentifTotal = input.insentifTotal;
     if (input.kwitansi !== undefined) updates.kwitansi = JSON.stringify(input.kwitansi);
+
+    // Recompute totals when lines, discount or tax change.
+    if (input.orderLines !== undefined || input.discountTotal !== undefined || input.taxRate !== undefined) {
+      const lines = input.orderLines !== undefined
+        ? (Array.isArray(input.orderLines) ? input.orderLines : [])
+        : await db.select().from(schema.orderLines).where(eq(schema.orderLines.documentId, id)).all();
+      if (lines.length > 0) {
+        const totals = computeOrderTotals(
+          lines as any[],
+          input.discountTotal ?? existing.discountTotal,
+          input.taxRate ?? existing.taxRate,
+        );
+        if (totals.exceedsSubtotal) {
+          set.status = 422;
+          return { error: { code: 'VALIDATION_ERROR', message: 'Diskon melebihi subtotal order' } };
+        }
+        updates.subtotal = totals.subtotal;
+        updates.discountTotal = totals.discountTotal;
+        updates.taxRate = totals.taxRate;
+        updates.taxTotal = totals.taxTotal;
+        updates.grandTotal = totals.grandTotal;
+        updates.insentifTotal = totals.grandTotal;
+      }
+    }
 
     await db.update(schema.incentiveDocuments).set(updates)
       .where(eq(schema.incentiveDocuments.id, id)).run();
@@ -1675,6 +1735,10 @@ export const app = new Elysia()
           const p = op.payload ?? {};
           if (!p.period || !p.formatId) throw new Error('payload.period dan payload.formatId wajib');
 
+          const lineInput = Array.isArray(p.orderLines) ? p.orderLines : [];
+          const totals = lineInput.length ? computeOrderTotals(lineInput, p.discountTotal, p.taxRate) : null;
+          if (totals?.exceedsSubtotal) throw new Error('Diskon melebihi subtotal order');
+
           const docId = await insertReturningId(schema.incentiveDocuments, {
             ownerId: user.id,
             formatId: p.formatId,
@@ -1688,7 +1752,12 @@ export const app = new Elysia()
             outletId: p.outletId != null ? Number(p.outletId) : null,
             status: 'Draft',
             wilayah: p.wilayah ?? null,
-            insentifTotal: p.insentifTotal ?? null,
+            insentifTotal: totals ? totals.grandTotal : (p.insentifTotal ?? null),
+            subtotal: totals?.subtotal ?? null,
+            discountTotal: totals?.discountTotal ?? null,
+            taxRate: totals?.taxRate ?? null,
+            taxTotal: totals?.taxTotal ?? null,
+            grandTotal: totals?.grandTotal ?? null,
             kwitansi: p.kwitansi ? JSON.stringify(p.kwitansi) : null,
             divisi: p.divisi ?? null,
           });
@@ -1728,6 +1797,20 @@ export const app = new Elysia()
           }
           if (p.insentifTotal !== undefined) updates.insentifTotal = p.insentifTotal;
           if (p.kwitansi !== undefined) updates.kwitansi = JSON.stringify(p.kwitansi);
+          if (p.orderLines !== undefined || p.discountTotal !== undefined || p.taxRate !== undefined) {
+            const lines = Array.isArray(p.orderLines) ? p.orderLines
+              : await db.select().from(schema.orderLines).where(eq(schema.orderLines.documentId, docId)).all();
+            if (lines.length > 0) {
+              const totals = computeOrderTotals(lines as any[], p.discountTotal ?? doc.discountTotal, p.taxRate ?? doc.taxRate);
+              if (totals.exceedsSubtotal) throw new Error('Diskon melebihi subtotal order');
+              updates.subtotal = totals.subtotal;
+              updates.discountTotal = totals.discountTotal;
+              updates.taxRate = totals.taxRate;
+              updates.taxTotal = totals.taxTotal;
+              updates.grandTotal = totals.grandTotal;
+              updates.insentifTotal = totals.grandTotal;
+            }
+          }
           await db.update(schema.incentiveDocuments).set(updates)
             .where(eq(schema.incentiveDocuments.id, docId)).run();
           await replaceGolonganRows(docId, p.golonganRows);

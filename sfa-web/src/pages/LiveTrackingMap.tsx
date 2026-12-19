@@ -366,7 +366,7 @@ export default function LiveTrackingMap() {
                 </MarkerContent>
                 <MarkerLabel position="bottom">{`Kantor • ${b.name}`}</MarkerLabel>
                 <MarkerPopup closeButton>
-                  <div style={{ fontFamily: 'Source Sans 3, sans-serif' }}>
+                  <div style={{ fontFamily: 'Inter, sans-serif' }}>
                     <strong>Kantor {b.name}</strong><br />
                     {b.city ?? '-'} • {b.code ?? '-'}<br />
                     <span style={{ color: '#475569' }}>Lokasi kantor cabang (tetap)</span>
@@ -393,7 +393,7 @@ export default function LiveTrackingMap() {
                 </MarkerContent>
                 <MarkerLabel position="bottom">{o.name}</MarkerLabel>
                 <MarkerPopup closeButton>
-                  <div style={{ fontFamily: 'Source Sans 3, sans-serif' }}>
+                  <div style={{ fontFamily: 'Inter, sans-serif' }}>
                     <strong style={{ color: '#16A34A' }}>{o.name}</strong><br />
                     {o.city ?? '-'} • {o.phone ?? '-'}<br />
                     <span style={{ color: '#475569' }}>{o.address ?? 'Alamat belum diisi'}</span>
@@ -434,7 +434,7 @@ export default function LiveTrackingMap() {
                           fontSize: 14,
                           color: '#111827',
                           letterSpacing: '-0.2px',
-                          fontFamily: 'Source Sans 3, sans-serif',
+                          fontFamily: 'Inter, sans-serif',
                         }}>
                         {initialsOf(name)}
                       </span>
@@ -446,7 +446,7 @@ export default function LiveTrackingMap() {
                   </MarkerContent>
                   <MarkerLabel position="bottom">{`${name} • ${meta.label}`}</MarkerLabel>
                   <MarkerPopup closeButton>
-                    <div style={{ fontFamily: 'Source Sans 3, sans-serif' }}>
+                    <div style={{ fontFamily: 'Inter, sans-serif' }}>
                       <strong style={{ color: meta.color }}>{name}</strong>{' '}
                       <span style={{ color: meta.color, fontWeight: 600 }}>{meta.label}</span><br />
                       {latest.label ?? latest.source} • {formatDate(latest.createdAt)}<br />
@@ -507,7 +507,7 @@ export default function LiveTrackingMap() {
                           boxShadow: '0 3px 8px rgba(17,24,39,.35)',
                           fontSize: 14,
                           color: '#111827',
-                          fontFamily: 'Source Sans 3, sans-serif',
+                          fontFamily: 'Inter, sans-serif',
                         }}>
                         {initialsOf(playbackName)}
                       </span>

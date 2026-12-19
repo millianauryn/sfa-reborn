@@ -9,7 +9,7 @@ import { useOffline } from '../../hooks/useOffline';
 import { useOfflineStore } from '../../stores';
 import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
-import { HeadlineMd, Title, Body, BodySm, Label, LabelSm, Mono } from '../../components/Typography';
+import { HeadlineMd, Title, Body, BodySm, Label, LabelSm, Mono, FONT } from '../../components/Typography';
 import { GpsIcon, PlusIcon, BackIcon } from '../../components/Icons';
 import { getCurrentLocation, gpsStatusLabel, type GpsFix } from '../../services/location';
 import { enqueue } from '../../services/offlineQueue';
@@ -217,6 +217,7 @@ const styles = StyleSheet.create({
   },
   fieldLabel: { color: '#111827', fontSize: 12 },
   input: {
+    fontFamily: FONT.regular,
     backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0',
     borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12,
     fontSize: 14, color: '#111827',

@@ -150,6 +150,12 @@ export const incentiveDocuments = sqliteTable('incentive_documents', {
   status: text('status', { enum: ['Draft', 'Final'] }).notNull().default('Draft'),
   wilayah: text('wilayah'),
   insentifTotal: real('insentif_total'),
+  // Order totals, computed server-side from order_lines + discount + tax.
+  subtotal: real('subtotal'),
+  discountTotal: real('discount_total'),
+  taxRate: real('tax_rate'),
+  taxTotal: real('tax_total'),
+  grandTotal: real('grand_total'),
   kwitansi: text('kwitansi'), // JSON
   divisi: text('divisi'),
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),

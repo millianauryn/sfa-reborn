@@ -10,6 +10,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { themeColors } from '../hooks/useTheme';
+import { FONT } from './Typography';
 
 export type InputVariant = 'default' | 'with-icon' | 'error' | 'disabled';
 
@@ -108,10 +109,9 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   label: {
-    fontFamily: undefined,
+    fontFamily: FONT.semibold,
     fontSize: 12,
     lineHeight: 16,
-    fontWeight: '600' as const,
     letterSpacing: 0.24,
     color: themeColors.onSurface,
   },
@@ -125,6 +125,7 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
+    fontFamily: FONT.regular,
     fontSize: 14,
     lineHeight: 20,
     color: themeColors.onSurface,
@@ -150,12 +151,14 @@ const styles = StyleSheet.create({
     alignItems: 'center' as const,
   },
   error: {
+    fontFamily: FONT.medium,
     fontSize: 11,
     lineHeight: 16,
     color: themeColors.error,
     marginTop: 2,
   },
   helper: {
+    fontFamily: FONT.regular,
     fontSize: 11,
     lineHeight: 16,
     color: themeColors.onSurfaceVariant,

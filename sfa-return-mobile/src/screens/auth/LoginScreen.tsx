@@ -15,7 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { Button } from '../../components/Button';
 import { InputField } from '../../components/InputField';
-import { Label, BodySm, Mono } from '../../components/Typography';
+import { Label, BodySm, Mono, FONT } from '../../components/Typography';
 import { LogoIcon, EyeOffIcon, EyeOnIcon, ForwardIcon, CityGridWatermark } from '../../components/Icons';
 import { getDeviceId } from '../../services/offlineQueue';
 
@@ -240,17 +240,17 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   brandTitle: {
+    fontFamily: FONT.bold,
     fontSize: 28,
     lineHeight: 34,
-    fontWeight: '700',
     letterSpacing: -0.28,
     color: '#111827',
     textAlign: 'center',
   },
   brandSubtitle: {
+    fontFamily: FONT.medium,
     fontSize: 13,
     lineHeight: 18,
-    fontWeight: '500',
     color: '#475569',
     textAlign: 'center',
   },

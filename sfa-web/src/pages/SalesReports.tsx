@@ -69,8 +69,8 @@ export default function SalesReports() {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={perSalesman}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                <XAxis dataKey="salesman" tick={{ fontSize: 12, fill: '#3E4852', fontFamily: 'Source Sans 3' }} />
-                <YAxis tick={{ fontSize: 12, fill: '#3E4852', fontFamily: 'Source Sans 3' }} tickFormatter={(v: number) => formatIDRShort(v)} width={70} />
+                <XAxis dataKey="salesman" tick={{ fontSize: 12, fill: '#3E4852', fontFamily: 'Inter' }} />
+                <YAxis tick={{ fontSize: 12, fill: '#3E4852', fontFamily: 'Inter' }} tickFormatter={(v: number) => formatIDRShort(v)} width={70} />
                 <Tooltip formatter={((value: any) => formatIDR(value)) as never} />
                 <Bar dataKey="insentif" name="Insentif (Rp)" fill="#2563EB" radius={[6, 6, 0, 0]} />
               </BarChart>

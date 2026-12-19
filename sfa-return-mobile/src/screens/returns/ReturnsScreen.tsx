@@ -9,7 +9,7 @@ import { useOffline } from '../../hooks/useOffline';
 import { useOfflineStore } from '../../stores';
 import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
-import { HeadlineMd, Title, BodySm, Label, LabelSm, Mono } from '../../components/Typography';
+import { HeadlineMd, Title, BodySm, Label, LabelSm, Mono, FONT } from '../../components/Typography';
 import { BackIcon, PackageIcon, CheckIcon } from '../../components/Icons';
 import { enqueue } from '../../services/offlineQueue';
 import { formatCurrency, formatDate } from '../../utils/formatters';
@@ -205,7 +205,7 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: '#111827', borderColor: '#111827' },
   chipDanger: { backgroundColor: '#DC2626', borderColor: '#DC2626' },
   reasonRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  input: { borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, fontSize: 16, fontWeight: '600', color: '#111827', backgroundColor: '#FFFFFF' },
+  input: { fontFamily: FONT.regular, borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, fontSize: 16, fontWeight: '600', color: '#111827', backgroundColor: '#FFFFFF' },
   sectionLabel: { marginHorizontal: 16, marginTop: 16, marginBottom: 4, color: '#475569', fontSize: 12 },
   historyCard: { marginHorizontal: 16, marginBottom: 10, gap: 6 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },

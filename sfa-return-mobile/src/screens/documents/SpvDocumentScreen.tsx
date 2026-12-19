@@ -9,7 +9,7 @@ import { useAuth } from '../../context/AuthContext';
 import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
 import { StatusBadge } from '../../components/Badge';
-import { HeadlineMd, Title, BodySm, Label, Mono } from '../../components/Typography';
+import { HeadlineMd, Title, BodySm, Label, Mono, FONT } from '../../components/Typography';
 import { UsersIcon, SearchIcon, CheckIcon } from '../../components/Icons';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 
@@ -135,7 +135,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
     borderRadius: 14, paddingHorizontal: 14, height: 42,
   },
-  searchInput: { flex: 1, fontSize: 14, color: '#111827' },
+  searchInput: { fontFamily: FONT.regular, flex: 1, fontSize: 14, color: '#111827' },
   scrollContent: { paddingBottom: 32 },
   emptyCard: { marginHorizontal: 24 },
   docCard: { marginHorizontal: 24, marginBottom: 12, gap: 10 },

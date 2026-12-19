@@ -25,6 +25,11 @@ export interface DocumentRow {
   status: DocStatus;
   wilayah: string | null;
   insentifTotal: number | null;
+  subtotal?: number | null;
+  discountTotal?: number | null;
+  taxRate?: number | null;
+  taxTotal?: number | null;
+  grandTotal?: number | null;
   divisi: string | null;
   createdAt: string;
   updatedAt: string;

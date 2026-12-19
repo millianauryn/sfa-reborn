@@ -14,7 +14,7 @@ import { useAuth } from '../../context/AuthContext';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { StatusBadge } from '../../components/Badge';
-import { Typography, HeadlineMd, Title, Body, BodySm, Label, LabelSm, Mono } from '../../components/Typography';
+import { Typography, HeadlineMd, Title, Body, BodySm, Label, LabelSm, Mono, FONT } from '../../components/Typography';
 import {
   ForwardIcon, ChevronRightIcon, PlayIcon, CalendarIcon,
   TargetIcon, PackageIcon, DollarIcon, ClockIcon, MapPinIcon,
@@ -317,7 +317,7 @@ const styles = StyleSheet.create({
   // stays clipped and unreachable.
   scrollContent: { paddingBottom: 140 },
   loading: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F8FAFC' },
-  loadingText: { color: '#475569', fontSize: 14 },
+  loadingText: { fontFamily: FONT.regular, color: '#475569', fontSize: 14 },
   header: {
     position: 'relative',
     paddingHorizontal: 24,
@@ -340,7 +340,7 @@ const styles = StyleSheet.create({
     shadowColor: '#111827', shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1, shadowRadius: 12, elevation: 4,
   },
-  avatarText: { fontSize: 24, fontWeight: '700', color: '#FFFFFF' },
+  avatarText: { fontFamily: FONT.bold, fontSize: 24, color: '#FFFFFF' },
   profileInfo: { flex: 1, minWidth: 0, gap: 2 },
   profileNameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   pillsRow: {
@@ -421,20 +421,20 @@ const styles = StyleSheet.create({
     backgroundColor: '#F1F5F9', overflow: 'hidden',
   },
   miniProgressFill: { height: '100%', borderRadius: 2, backgroundColor: '#84CC16' },
-  menuSection: { marginTop: 24, marginHorizontal: 24 },
+  menuSection: { marginTop: 16, marginHorizontal: 16 },
   menuHeader: {
     flexDirection: 'row', alignItems: 'center',
     justifyContent: 'space-between', gap: 8, marginBottom: 8,
   },
   menuGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   menuBtn: {
-    width: '23.5%', height: 92,
-    alignItems: 'center', justifyContent: 'center', gap: 6,
-    paddingVertical: 16, paddingHorizontal: 8,
+    width: '23.5%', height: 84,
+    alignItems: 'center', justifyContent: 'center', gap: 4,
+    paddingVertical: 10, paddingHorizontal: 6,
     borderRadius: 12,
   },
   menuIcon: {
-    width: 36, height: 36, borderRadius: 8,
+    width: 32, height: 32, borderRadius: 8,
     justifyContent: 'center', alignItems: 'center',
   },
 });

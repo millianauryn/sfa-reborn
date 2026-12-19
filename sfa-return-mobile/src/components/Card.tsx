@@ -19,7 +19,7 @@ const variantStyles: Record<CardVariant, ViewStyle> = {
     backgroundColor: themeColors.surfaceContainer,
     borderWidth: 1,
     borderColor: themeColors.outlineVariant,
-    borderRadius: 24,
+    borderRadius: 16,
     shadowColor: '#111827',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
@@ -28,7 +28,7 @@ const variantStyles: Record<CardVariant, ViewStyle> = {
   },
   elevated: {
     backgroundColor: themeColors.surfaceContainer,
-    borderRadius: 24,
+    borderRadius: 16,
     shadowColor: '#111827',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.05,
@@ -39,7 +39,7 @@ const variantStyles: Record<CardVariant, ViewStyle> = {
     backgroundColor: themeColors.surfaceContainer,
     borderWidth: 1,
     borderColor: themeColors.outlineVariant,
-    borderRadius: 20,
+    borderRadius: 14,
     shadowColor: '#111827',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
@@ -50,7 +50,7 @@ const variantStyles: Record<CardVariant, ViewStyle> = {
     backgroundColor: themeColors.surfaceContainer,
     borderWidth: 1,
     borderColor: themeColors.outlineVariant,
-    borderRadius: 24,
+    borderRadius: 16,
     shadowColor: '#111827',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
@@ -61,7 +61,7 @@ const variantStyles: Record<CardVariant, ViewStyle> = {
     backgroundColor: themeColors.surfaceContainer,
     borderWidth: 1,
     borderColor: themeColors.outlineVariant,
-    borderRadius: 20,
+    borderRadius: 14,
     shadowColor: '#111827',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
@@ -72,9 +72,9 @@ const variantStyles: Record<CardVariant, ViewStyle> = {
 
 const paddingValues: Record<CardPadding, number> = {
   none: 0,
-  sm: 8,
-  md: 16,
-  lg: 24,
+  sm: 6,
+  md: 12,
+  lg: 16,
 };
 
 export const Card: React.FC<CardProps> = ({

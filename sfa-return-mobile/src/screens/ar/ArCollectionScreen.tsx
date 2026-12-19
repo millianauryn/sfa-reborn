@@ -9,7 +9,7 @@ import { useOffline } from '../../hooks/useOffline';
 import { useOfflineStore } from '../../stores';
 import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
-import { HeadlineMd, Title, Body, BodySm, Label, LabelSm, Mono } from '../../components/Typography';
+import { HeadlineMd, Title, Body, BodySm, Label, LabelSm, Mono, FONT } from '../../components/Typography';
 import { DollarIcon, BackIcon, CheckIcon } from '../../components/Icons';
 import { enqueue } from '../../services/offlineQueue';
 import { formatCurrency, formatDate } from '../../utils/formatters';
@@ -384,9 +384,10 @@ const styles = StyleSheet.create({
   },
   methodChipActive: { backgroundColor: '#111827', borderColor: '#111827' },
   amountInput: {
+    fontFamily: FONT.semibold,
     borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12,
     paddingHorizontal: 14, paddingVertical: 10,
-    fontSize: 18, fontWeight: '700', color: '#111827', backgroundColor: '#FFFFFF',
+    fontSize: 18, color: '#111827', backgroundColor: '#FFFFFF',
   },
   historyCard: { marginHorizontal: 16, marginBottom: 10, gap: 6 },
 });
