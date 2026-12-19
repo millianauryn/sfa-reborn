@@ -2,9 +2,12 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Icon } from '../components/Icon';
 import PageHeader from '../components/PageHeader';
+import Select from '../components/Select';
 import { ErrorBanner } from '../components/Feedback';
 import { api } from '../api';
 import { formatDate, localDateISO } from '../types';
+
+interface OutletRow { id: number; name: string }
 
 interface PlanRow {
   id: number; salesman: string; planDate: string; outletId: number | null;
@@ -21,6 +24,16 @@ const STATUS_LABEL: Record<string, string> = { planned: 'Terencana', visited: 'D
 export default function CallPlanPage() {
   const queryClient = useQueryClient();
   const [date, setDate] = useState(localDateISO());
+  const [newSalesman, setNewSalesman] = useState('');
+  const [newOutletId, setNewOutletId] = useState('');
+  const [assignError, setAssignError] = useState<string | null>(null);
+  const [assigning, setAssigning] = useState(false);
+  const { data: outletsData } = useQuery<{ outlets: OutletRow[] }>({
+    queryKey: ['outlets'],
+    queryFn: () => api.get('/api/outlets'),
+    staleTime: 300_000,
+  });
+  const outlets = outletsData?.outlets ?? [];
   const { data, isError, refetch } = useQuery<PlansResponse>({
     queryKey: ['call-plans', date],
     queryFn: () => api.get(`/api/call-plans?date=${date}`),
@@ -30,6 +43,27 @@ export default function CallPlanPage() {
     await api.patch(`/api/call-plans/${plan.id}`, { status });
     queryClient.invalidateQueries({ queryKey: ['call-plans', date] });
     queryClient.invalidateQueries({ queryKey: ['reports-p1'] });
+  };
+
+  // Supervisor assigns which outlet a salesman visits on a date.
+  const assignPlan = async () => {
+    setAssignError(null);
+    if (!newSalesman.trim()) return setAssignError('Nama salesman wajib diisi.');
+    if (!newOutletId) return setAssignError('Pilih outlet.');
+    setAssigning(true);
+    try {
+      await api.post('/api/call-plans', {
+        salesman: newSalesman.trim(),
+        planDate: date,
+        outletId: Number(newOutletId),
+      });
+      setNewOutletId('');
+      queryClient.invalidateQueries({ queryKey: ['call-plans', date] });
+    } catch (e: any) {
+      setAssignError(e?.message ?? 'Rencana gagal disimpan.');
+    } finally {
+      setAssigning(false);
+    }
   };
 
   const summary = Object.entries(data?.summary ?? {});
@@ -59,6 +93,37 @@ export default function CallPlanPage() {
         <span className="ml-auto font-mono text-mono-sm tabular-nums text-light-on-surface-variant">
           {totalPlanned} rencana • {totalVisited} dikunjungi • EC {ec.toFixed(1)}%
         </span>
+      </section>
+
+      <section aria-label="Assign Rencana" className="bg-pure-white border border-light-outline-variant rounded-md p-3 grid gap-2.5 grid-cols-1 sm:grid-cols-4 items-end">
+        <label className="flex flex-col gap-1">
+          <span className="font-label text-label-sm text-light-on-surface-variant">Salesman</span>
+          <input
+            type="text"
+            value={newSalesman}
+            onChange={(e) => setNewSalesman(e.target.value)}
+            placeholder="username salesman"
+            className="h-8 rounded-DEFAULT border border-light-outline-variant bg-pure-white px-2.5 font-body text-body-md text-light-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal"
+          />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="font-label text-label-sm text-light-on-surface-variant">Outlet</span>
+          <Select
+            ariaLabel="Pilih outlet untuk rencana"
+            value={newOutletId}
+            onChange={setNewOutletId}
+            options={[{ value: '', label: 'Pilih outlet' }, ...outlets.map((o) => ({ value: String(o.id), label: o.name }))]}
+          />
+        </label>
+        <button
+          type="button"
+          onClick={assignPlan}
+          disabled={assigning}
+          className="h-8 px-4 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal font-label text-label-lg hover:bg-sidebar-hover disabled:opacity-50 transition-colors duration-state-change ease-state-change"
+        >
+          {assigning ? 'Menyimpan...' : 'Assign Rencana'}
+        </button>
+        {assignError && <p role="alert" className="font-body text-body-sm text-crimson-red sm:col-span-4">{assignError}</p>}
       </section>
 
       <section aria-label="Ringkasan per Salesman" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">

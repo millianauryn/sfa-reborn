@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { api } from '../../utils/api';
 import { useOffline } from '../../hooks/useOffline';
-import { useOfflineStore } from '../../stores';
+import { useOfflineStore, useAuthStore } from '../../stores';
 import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
 import { StatusBadge } from '../../components/Badge';
@@ -21,6 +21,8 @@ import { formatCurrency, generatePeriodOptions, isValidPeriod, parseMoney } from
 
 interface CriteriaDef { id: number; label: string; targetUnit: string | null }
 interface OutletsResponse { outlets: Array<{ id: number; name: string }> }
+interface CallPlanRow { id: number; outletId: number | null; outletName: string | null; status: string }
+interface CallPlansResponse { plans: CallPlanRow[] }
 interface CatalogBrand {
   id: number;
   principalId: number;
@@ -55,11 +57,15 @@ export function OrderEntryScreen() {
   const { isOnline } = useOffline();
   const incrementPendingSync = useOfflineStore((s) => s.incrementPendingSync);
 
-  const [salesman, setSalesman] = useState('');
-  const [product, setProduct] = useState('');
-  const [period, setPeriod] = useState('');
+  const user = useAuthStore((s) => s.user);
+  // Salesman and document kind are session facts, not user input.
+  const salesman = user?.username ?? '';
+  const docKind = 'sales' as const;
+  const [period, setPeriod] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  });
   const [wilayah, setWilayah] = useState('');
-  const [insentifTotal, setInsentifTotal] = useState('');
   // Order meta, stored in kwitansi JSON like the ESKA header extras.
   const [pono, setPono] = useState('');
   const [topDays, setTopDays] = useState('');
@@ -87,7 +93,6 @@ export function OrderEntryScreen() {
       setStep(3);
     }
   };
-  const [docKind, setDocKind] = useState<'sales' | 'spv'>('sales');
   const [golongan, setGolongan] = useState<GolonganDraft[]>([
     { key: 'g-1', label: '', target: '', achievement: '' },
   ]);
@@ -109,6 +114,26 @@ export function OrderEntryScreen() {
     staleTime: 600_000,
   });
   const outlets = outletsData?.outlets ?? [];
+
+  // The outlet is assigned by the supervisor through the daily call plan;
+  // sales does not pick any store they like.
+  const todayStr = (() => {
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  })();
+  const { data: plansData } = useQuery({
+    queryKey: ['call-plans-today', salesman, todayStr],
+    queryFn: () => api.get<CallPlansResponse>(`/call-plans?date=${todayStr}&salesman=${encodeURIComponent(salesman)}`),
+    enabled: !!salesman,
+  });
+  const assignedOutlets = (plansData?.plans ?? [])
+    .map((p) => outlets.find((o) => o.id === p.outletId))
+    .filter((o): o is OutletsResponse['outlets'][number] => !!o);
+  useEffect(() => {
+    if (outletId == null && assignedOutlets.length > 0) setOutletId(assignedOutlets[0].id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plansData, outletsData]);
   const [outletId, setOutletId] = useState<number | null>(null);
 
   // Multi-unit SKU order items
@@ -195,12 +220,6 @@ export function OrderEntryScreen() {
     return () => { cancelled = true; };
   }, []);
 
-  const refreshGps = async () => {
-    const fix = await getCurrentLocation();
-    setGpsFix(fix);
-    if (!fix) Alert.alert('GPS', 'Izin lokasi ditolak atau tidak tersedia.');
-  };
-
   const takePhoto = async () => {
     const permissionResult = await ImagePicker.requestCameraPermissionsAsync();
     if (!permissionResult.granted) {
@@ -247,15 +266,13 @@ export function OrderEntryScreen() {
     const payload: Record<string, unknown> = {
       salesman: salesman.trim(),
       // Multi-unit SKU order: computed from catalog prices
-      product: orderSummary || (product.trim() || null),
+      product: orderSummary || null,
       period,
       // shortcut: one default document format; add a picker when multiple
       // formats are active (backend requires formatId).
       formatId: 1,
       wilayah: wilayah.trim() || null,
-      insentifTotal: orderItems.some((it) => it.karton + it.box + it.pcs > 0)
-        ? orderTotal
-        : (parseMoney(insentifTotal) ?? 0),
+      insentifTotal: orderItems.some((it) => it.karton + it.box + it.pcs > 0) ? orderTotal : 0,
       // Server recomputes subtotal, discount, PPN and grand total from the
       // lines; these are the inputs it uses.
       discountTotal: discountValue,
@@ -333,30 +350,11 @@ export function OrderEntryScreen() {
         </BodySm>
       </View>
 
-      {/* GPS status */}
-      <Card variant="action" style={styles.card}>
-        <View style={styles.gpsRow}>
-          <GpsIcon size={18} color={gpsFix ? '#16A34A' : '#94A3B8'} />
-          <Mono>{gpsStatusLabel(gpsFix)}</Mono>
-          <TouchableOpacity onPress={refreshGps} style={styles.gpsRefresh}>
-            <LabelSm style={{ color: '#1E40AF' }}>Perbarui</LabelSm>
-          </TouchableOpacity>
-        </View>
-        {gpsFix && (
-          <Mono style={styles.gpsCoords}>
-            {gpsFix.latitude.toFixed(5)}, {gpsFix.longitude.toFixed(5)}
-          </Mono>
-        )}
-      </Card>
-
       {/* Main fields */}
       <Card variant="outlined" style={styles.card}>
         {step === 1 && (<>
-        <Label style={styles.fieldLabel}>Salesman *</Label>
-        <TextInput style={styles.input} value={salesman} onChangeText={setSalesman} placeholder="Nama salesman" placeholderTextColor="#94A3B8" />
-
-        <Label style={styles.fieldLabel}>Produk</Label>
-        <TextInput style={styles.input} value={product} onChangeText={setProduct} placeholder="Nama produk" placeholderTextColor="#94A3B8" />
+        <Label style={styles.fieldLabel}>Salesman</Label>
+        <Mono style={{ color: '#111827' }}>{salesman}</Mono>
 
         <Label style={styles.fieldLabel}>Periode * (YYYY-MM)</Label>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.periodScroll}>
@@ -405,46 +403,27 @@ export function OrderEntryScreen() {
 
         <Label style={styles.fieldLabel}>Split Invoice (Rp, opsional)</Label>
         <TextInput style={styles.input} value={splitInvoice} onChangeText={setSplitInvoice} placeholder="0" placeholderTextColor="#94A3B8" keyboardType="numeric" />
-
-        <Label style={styles.fieldLabel}>Insentif Total (Rp)</Label>
-        <TextInput
-          style={styles.input}
-          value={insentifTotal}
-          onChangeText={setInsentifTotal}
-          placeholder="0"
-          placeholderTextColor="#94A3B8"
-          keyboardType="numeric"
-        />
-
-        <Label style={styles.fieldLabel}>Jenis Dokumen</Label>
-        <View style={styles.kindRow}>
-          {(['sales', 'spv'] as const).map((k) => (
-            <TouchableOpacity
-              key={k}
-              onPress={() => setDocKind(k)}
-              style={[styles.kindChip, docKind === k && styles.kindChipActive]}
-            >
-              <LabelSm style={{ color: docKind === k ? '#FFFFFF' : '#475569' }}>{k.toUpperCase()}</LabelSm>
-            </TouchableOpacity>
-          ))}
-        </View>
         </>)}
 
-        {/* Outlet link — ties this faktur to a fixed outlet for AR collection */}
-        {step === 1 && outlets.length > 0 && (
+        {/* Outlet comes from the supervisor's call plan, not free choice. */}
+        {step === 1 && (
           <>
-            <Label style={styles.fieldLabel}>Outlet (opsional — untuk penagihan AR):</Label>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.outletScroll}>
-              {outlets.map((o) => (
-                <TouchableOpacity
-                  key={o.id}
-                  onPress={() => setOutletId((prev) => (prev === o.id ? null : o.id))}
-                  style={[styles.outletChip, outletId === o.id && styles.outletChipActive]}
-                >
-                  <LabelSm style={{ color: outletId === o.id ? '#FFFFFF' : '#475569' }}>{o.name}</LabelSm>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
+            <Label style={styles.fieldLabel}>Outlet (dari rencana supervisor):</Label>
+            {assignedOutlets.length > 0 ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.outletScroll}>
+                {assignedOutlets.map((o) => (
+                  <TouchableOpacity
+                    key={o.id}
+                    onPress={() => setOutletId(o.id)}
+                    style={[styles.outletChip, outletId === o.id && styles.outletChipActive]}
+                  >
+                    <LabelSm style={{ color: outletId === o.id ? '#FFFFFF' : '#475569' }}>{o.name}</LabelSm>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            ) : (
+              <BodySm style={styles.productHint}>Belum ada outlet di-assign. Hubungi supervisor.</BodySm>
+            )}
           </>
         )}
       </Card>

@@ -68,18 +68,6 @@ export function CallPlanScreen() {
   });
   const plans = plansData?.plans ?? [];
 
-  const addPlan = async (outletId: number) => {
-    try {
-      await api.post('/call-plans', {
-        salesman: user?.username, planDate: today, outletId,
-        outletName: outlets.find((o) => o.id === outletId)?.name,
-      });
-      queryClient.invalidateQueries({ queryKey: ['call-plans-today'] });
-    } catch (e: any) {
-      Alert.alert('Gagal', e?.message ?? 'Rencana tidak dapat disimpan');
-    }
-  };
-
   const markVisited = async (planId: number) => {
     try {
       await api.patch(`/call-plans/${planId}`, { status: 'visited' });
@@ -217,15 +205,6 @@ export function CallPlanScreen() {
                   </TouchableOpacity>
                 ))}
               </ScrollView>
-              {selectedOutletId != null && (
-                <TouchableOpacity
-                  style={styles.planAddBtn}
-                  onPress={() => addPlan(selectedOutletId)}
-                >
-                  <PlusIcon size={14} color="#006E2D" />
-                  <LabelSm style={{ color: '#006E2D' }}>Tambah ke Rencana Hari Ini</LabelSm>
-                </TouchableOpacity>
-              )}
             </View>
           )}
           <Button
