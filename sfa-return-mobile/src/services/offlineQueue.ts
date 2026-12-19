@@ -1,6 +1,7 @@
 // SFA Return — offline write queue, persisted in on-device SQLite (src/db/local.ts).
 // Drained to POST /api/sync/batch in batches of 10 (size proven by ESKAMOBILE).
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { PermissionsAndroid, Platform } from 'react-native';
 import DeviceInfo from 'react-native-device-info';
 import { api } from '../utils/api';
 import { getLocalDb } from '../db/local';
@@ -86,20 +87,34 @@ export async function removeOps(ids: string[]): Promise<void> {
 }
 
 export async function getDeviceId(): Promise<string> {
-  // Prefer a hardware marker so a reinstall does not change the identity:
-  // serial number (older Android, needs READ_PHONE_STATE), then Android ID
-  // (stable per device + signing key). Fall back to an install UUID.
+  // Stable marker: compute once and keep it. Prefer a hardware marker so a
+  // reinstall keeps the identity: serial number (older Android, needs
+  // READ_PHONE_STATE), then Android ID (stable per device + signing key),
+  // then an install UUID.
+  const stored = await AsyncStorage.getItem(DEVICE_KEY);
+  if (stored) return stored;
+
+  let id: string | null = null;
   try {
-    const serial = await DeviceInfo.getSerialNumber();
-    if (serial && serial !== 'unknown') return `SN-${serial}`;
-    const androidId = await DeviceInfo.getAndroidId();
-    if (androidId && androidId !== 'unknown') return `AID-${androidId}`;
+    // Serial needs READ_PHONE_STATE on Android 8+, a runtime permission.
+    let serialAllowed = false;
+    if (Platform.OS === 'android') {
+      const perm = PermissionsAndroid.PERMISSIONS.READ_PHONE_STATE;
+      serialAllowed = await PermissionsAndroid.check(perm)
+        || (await PermissionsAndroid.request(perm)) === PermissionsAndroid.RESULTS.GRANTED;
+    }
+    if (serialAllowed) {
+      const serial = await DeviceInfo.getSerialNumber();
+      if (serial && serial !== 'unknown') id = `SN-${serial}`;
+    }
+    if (!id) {
+      const androidId = await DeviceInfo.getAndroidId();
+      if (androidId && androidId !== 'unknown') id = `AID-${androidId}`;
+    }
   } catch { /* module unavailable: use the install id */ }
-  let id = await AsyncStorage.getItem(DEVICE_KEY);
-  if (!id) {
-    id = `dev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-    await AsyncStorage.setItem(DEVICE_KEY, id);
-  }
+
+  if (!id) id = `dev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  await AsyncStorage.setItem(DEVICE_KEY, id);
   return id;
 }
 

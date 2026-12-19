@@ -25,6 +25,12 @@
   --color-sidebar-muted: #A4ABBF;
   --color-sidebar-hover: #1F2937;
 
+  /* Variant B navigation: rail + slide-over drawer */
+  --color-deep-slate: #0F172A;
+  --color-rail-divider: #1F2937;
+  --color-drawer-active: #1E293B;
+  --color-signal-green: #16A34A;
+
   /* Accent */
   --color-enterprise-blue: #1E40AF;
   --color-royal-cobalt: #2563EB;
@@ -103,7 +109,7 @@
      per-page padding edits. */
   --spacing: 0.23rem;
   --spacing-sidebar-width: 224px;
-  --spacing-header-height: 52px;
+  --spacing-header-height: 60px;
 
   /* Radius */
   --radius-sm: 6px;

@@ -1,13 +1,77 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { useEffect, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Icon } from './Icon';
+import {
+  Activity, BadgePercent, BarChart3, Box, CalendarCheck, ChartLine, CheckCircle2,
+  ClipboardList, Database, Download, Factory, History, LayoutDashboard, Map, MapPin,
+  Package, PanelLeftClose, PanelLeftOpen, Pin, PinOff, ReceiptText, ScrollText,
+  Search, ShieldCheck, Star, Store, Tag, Undo2, UserRound, Users, Wallet, Warehouse, X,
+  type LucideIcon,
+} from 'lucide-react';
 import CommandPalette from './CommandPalette';
 import { api } from '../api';
 import { useAuthStore } from '../stores/auth';
 
-interface NavItem { to: string; label: string; icon: string }
-interface NavGroup { label: string; items: NavItem[] }
+interface NavItem {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  badge?: 'live' | 'draft' | 'approval';
+}
+interface NavGroup { key: string; label: string; icon: LucideIcon; items: NavItem[] }
+
+const GROUPS: NavGroup[] = [
+  {
+    key: 'overview', label: 'Overview', icon: LayoutDashboard,
+    items: [{ to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard }],
+  },
+  {
+    key: 'field', label: 'Field Operations', icon: MapPin,
+    items: [
+      { to: '/live-map', label: 'Live Tracking Map', icon: MapPin, badge: 'live' },
+      { to: '/orders', label: 'Orders', icon: ReceiptText, badge: 'draft' },
+      { to: '/visits', label: 'Visits & Time Audit', icon: ClipboardList },
+      { to: '/visit-history', label: 'History of Visit', icon: History },
+      { to: '/activity-progress', label: 'Activity Progress', icon: Activity },
+      { to: '/call-plan', label: 'Call Plan', icon: CalendarCheck },
+      { to: '/payments', label: 'Payments & AR', icon: Wallet },
+      { to: '/approvals', label: 'Approval Center', icon: CheckCircle2, badge: 'approval' },
+      { to: '/returns', label: 'Returns', icon: Undo2 },
+      { to: '/outlet-stocks', label: 'Stock Outlet', icon: Package },
+      { to: '/location-stocks', label: 'Stock Gudang & Van', icon: Warehouse },
+    ],
+  },
+  {
+    key: 'master', label: 'Master Data', icon: Database,
+    items: [
+      { to: '/outlets', label: 'Outlets', icon: Store },
+      { to: '/sales', label: 'Sales', icon: UserRound },
+      { to: '/products', label: 'Products', icon: Box },
+      { to: '/principals', label: 'Principals', icon: Factory },
+      { to: '/territories', label: 'Territories', icon: Map },
+    ],
+  },
+  {
+    key: 'trade', label: 'Trade & Promo', icon: Tag,
+    items: [{ to: '/trade-promo', label: 'Trade Promo & Bonus', icon: BadgePercent }],
+  },
+  {
+    key: 'analytics', label: 'Analytics & Reports', icon: BarChart3,
+    items: [
+      { to: '/sales-reports', label: 'Sales Reports', icon: BarChart3 },
+      { to: '/reports-p1', label: 'Reports P1', icon: ChartLine },
+      { to: '/territory-reports', label: 'Territory Reports', icon: ChartLine },
+      { to: '/export-center', label: 'Export Center', icon: Download },
+    ],
+  },
+  {
+    key: 'admin', label: 'Administration', icon: ShieldCheck,
+    items: [
+      { to: '/users-rbac', label: 'Users & RBAC', icon: Users },
+      { to: '/audit-logs', label: 'Audit Logs', icon: ScrollText },
+    ],
+  },
+];
 
 const roleLabel: Record<string, string> = {
   superadmin: 'Super Admin',
@@ -19,90 +83,76 @@ const roleLabel: Record<string, string> = {
   observer: 'Observer',
 };
 
-// 15 items per the Stitch design. The four pending-domain pages render an
-// honest "modul menyusul" placeholder until their backend exists.
-const NAV: NavGroup[] = [
-  {
-    label: 'Overview',
-    items: [{ to: '/dashboard', label: 'Dashboard', icon: 'space_dashboard' }],
-  },
-  {
-    label: 'Field Operations',
-    items: [
-      { to: '/live-map', label: 'Live Tracking Map', icon: 'location_searching' },
-      { to: '/orders', label: 'Orders', icon: 'receipt_long' },
-      { to: '/payments', label: 'Payments & AR', icon: 'payments' },
-      { to: '/approvals', label: 'Approval Center', icon: 'approval' },
-      { to: '/returns', label: 'Returns', icon: 'assignment_return' },
-      { to: '/outlet-stocks', label: 'Stock Outlet', icon: 'inventory' },
-      { to: '/location-stocks', label: 'Stock Gudang & Van', icon: 'warehouse' },
-      { to: '/visits', label: 'Visits', icon: 'where_to_vote' },
-      { to: '/call-plan', label: 'Call Plan', icon: 'event_note' },
-    ],
-  },
-  {
-    label: 'Master Data',
-    items: [
-      { to: '/outlets', label: 'Outlets', icon: 'storefront' },
-      { to: '/sales', label: 'Sales', icon: 'badge' },
-      { to: '/products', label: 'Products', icon: 'inventory_2' },
-      { to: '/principals', label: 'Principals', icon: 'factory' },
-      { to: '/territories', label: 'Territories', icon: 'map' },
-    ],
-  },
-  {
-    label: 'Analytics',
-    items: [
-      { to: '/sales-reports', label: 'Sales Reports', icon: 'bar_chart' },
-      { to: '/reports-p1', label: 'Reports P1', icon: 'query_stats' },
-      { to: '/territory-reports', label: 'Territory Reports', icon: 'analytics' },
-      { to: '/export-center', label: 'Export Center', icon: 'ios_share' },
-    ],
-  },
-  {
-    label: 'Administration',
-    items: [
-      { to: '/users-rbac', label: 'Users & RBAC', icon: 'admin_panel_settings' },
-      { to: '/audit-logs', label: 'Audit Logs', icon: 'policy' },
-    ],
-  },
-];
-
-const SIDEBAR_KEY = 'sfa-sidebar-collapsed';
+const ALL_ITEMS = GROUPS.flatMap((g) => g.items.map((i) => ({ ...i, group: g })));
+const PINNED_KEY = 'sfa-pinned';
+const DOCKED_KEY = 'sfa-drawer-docked';
+const OPEN_KEY = 'sfa-drawer-open';
+const DEFAULT_PINNED = ['/live-map', '/visits', '/orders'];
 
 export default function Layout() {
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(SIDEBAR_KEY) === '1');
-  const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 1023px)').matches);
+  const location = useLocation();
+
+  const [drawerOpen, setDrawerOpen] = useState(() => {
+    // Narrow screens always start closed (overlay default).
+    if (window.matchMedia('(max-width: 1279px)').matches) return false;
+    const saved = localStorage.getItem(OPEN_KEY);
+    if (saved != null) return saved === '1';
+    return true;
+  });
+  const [docked, setDocked] = useState(() => localStorage.getItem(DOCKED_KEY) === '1');
+  const [pinned, setPinned] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(PINNED_KEY);
+      return raw ? (JSON.parse(raw) as string[]) : DEFAULT_PINNED;
+    } catch { return DEFAULT_PINNED; }
+  });
+  const [selectedGroup, setSelectedGroup] = useState<string>('field');
+  const [filter, setFilter] = useState('');
   const [paletteOpen, setPaletteOpen] = useState(false);
-  // Below lg the sidebar becomes an icon rail automatically; the user's own
-  // collapse preference is kept for wide screens and persisted separately.
-  const rail = collapsed || narrow;
+  const [isNarrow, setIsNarrow] = useState(() => window.matchMedia('(max-width: 1023px)').matches);
+  // Dock only makes sense when there is room next to the rail.
+  const dockedActive = docked && !isNarrow && !window.matchMedia('(max-width: 1023px)').matches;
+
+  const current = useMemo(
+    () => ALL_ITEMS.find((i) => i.to === location.pathname),
+    [location.pathname],
+  );
+  // The drawer follows the clicked category; the breadcrumb follows the page.
+  const activeGroup = GROUPS.find((g) => g.key === selectedGroup) ?? GROUPS[0];
+  const currentGroup = current?.group ?? activeGroup;
 
   useEffect(() => {
-    localStorage.setItem(SIDEBAR_KEY, collapsed ? '1' : '0');
-  }, [collapsed]);
+    if (current) setSelectedGroup(current.group.key);
+  }, [current]);
 
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 1023px)');
-    const apply = () => setNarrow(mq.matches);
+    const apply = () => setIsNarrow(mq.matches);
     apply();
     mq.addEventListener('change', apply);
     return () => mq.removeEventListener('change', apply);
   }, []);
 
-  // Global shortcut: Ctrl+K (Windows/Linux) or Cmd+K (macOS).
+  // Narrow screens always start the drawer closed (overlay default).
+  useEffect(() => { if (isNarrow) setDrawerOpen(false); }, [isNarrow]);
+
+  useEffect(() => { localStorage.setItem(OPEN_KEY, drawerOpen ? '1' : '0'); }, [drawerOpen]);
+  useEffect(() => { localStorage.setItem(DOCKED_KEY, docked ? '1' : '0'); }, [docked]);
+  useEffect(() => { localStorage.setItem(PINNED_KEY, JSON.stringify(pinned)); }, [pinned]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPaletteOpen((open) => !open);
       }
+      if (e.key === 'Escape' && drawerOpen) setDrawerOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [drawerOpen]);
 
   const { data: sync } = useQuery<{ pending: number }>({
     queryKey: ['sync-queue'],
@@ -110,135 +160,354 @@ export default function Layout() {
     staleTime: 60_000,
     retry: false,
   });
+  const { data: docsData } = useQuery<{ documents: Array<{ status: string }> }>({
+    queryKey: ['documents'],
+    queryFn: () => api.get('/api/documents?limit=500'),
+    staleTime: 60_000,
+    retry: false,
+  });
+  const { data: approvalsData } = useQuery<{ pending: number }>({
+    queryKey: ['approvals-pending-count'],
+    queryFn: () => api.get('/api/approvals?status=pending&limit=1'),
+    staleTime: 60_000,
+    retry: false,
+  });
+
+  const pendingBatches = sync?.pending ?? 0;
+  const draftCount = (docsData?.documents ?? []).filter((d) => d.status === 'Draft').length;
+  const pendingApprovals = approvalsData?.pending ?? 0;
+
+  const togglePin = (to: string) => {
+    setPinned((list) => (list.includes(to) ? list.filter((x) => x !== to) : [...list, to]));
+  };
 
   const handleLogout = async () => {
     try {
       await api.post('/api/auth/logout');
-    } catch {
-      // Session cleanup is server-best-effort; always sign out locally.
-    }
+    } catch { /* best effort */ }
     logout();
     navigate('/login', { replace: true });
   };
 
-  const pending = sync?.pending ?? 0;
+  const openGroup = (key: string) => {
+    setSelectedGroup(key);
+    setDrawerOpen(true);
+  };
+
+  const badgeFor = (item: NavItem) => {
+    if (item.badge === 'live') {
+      return (
+        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-gps-verified-soft text-light-on-surface font-label text-label-sm whitespace-nowrap">
+          <span className="w-1.5 h-1.5 rounded-full bg-signal-green" />LIVE
+        </span>
+      );
+    }
+    if (item.badge === 'draft' && draftCount > 0) {
+      return <span className="px-1.5 py-0.5 rounded-full bg-warm-amber-soft text-on-warm-amber font-label text-label-sm tabular-nums whitespace-nowrap">{draftCount} Draft</span>;
+    }
+    if (item.badge === 'approval' && pendingApprovals > 0) {
+      return <span className="px-1.5 py-0.5 rounded-full bg-warm-amber-soft text-on-warm-amber font-label text-label-sm tabular-nums whitespace-nowrap">{pendingApprovals}</span>;
+    }
+    return null;
+  };
+
+  const pinnedItems = pinned
+    .map((to) => ALL_ITEMS.find((i) => i.to === to))
+    .filter(Boolean) as Array<NavItem & { group: NavGroup }>;
+
+  const filteredGroups = GROUPS
+    .map((g) => ({
+      ...g,
+      items: g.items.filter((i) => i.label.toLowerCase().includes(filter.trim().toLowerCase())),
+    }))
+    .filter((g) => g.items.length > 0);
+
+  const showPinnedView = selectedGroup === '__pinned';
+  const drawerTitle = showPinnedView
+    ? 'Pinned Favorites'
+    : filter.trim() ? 'Search Results' : activeGroup.label;
+  const drawerCount = showPinnedView
+    ? pinnedItems.length
+    : filter.trim()
+      ? filteredGroups.reduce((s, g) => s + g.items.length, 0)
+      : activeGroup.items.length;
 
   return (
     <div className="h-screen w-full flex overflow-hidden bg-cool-alabaster text-light-on-surface font-body antialiased">
-      {/* Sidebar */}
+      {/* 72px primary icon rail */}
       <aside
-        data-collapsed={rail}
-        id="app-sidebar"
-        className={`relative shrink-0 h-full overflow-y-auto bg-obsidian-charcoal text-on-obsidian-charcoal flex flex-col justify-between py-3 px-2.5 select-none transition-[width,padding] duration-200 ease-out ${
-          rail ? 'w-16 px-2' : 'w-sidebar-width'
-        }`}
+        aria-label="Primary navigation rail"
+        className="relative z-50 w-[72px] shrink-0 h-full bg-obsidian-charcoal text-on-obsidian-charcoal flex flex-col items-center py-3 gap-2 select-none"
       >
-        {!narrow && (
-          <button
-            type="button"
-            aria-label="Toggle sidebar"
-            aria-expanded={!rail}
-            onClick={() => setCollapsed((c) => !c)}
-            className="absolute -right-3 top-4 z-30 w-6 h-6 rounded-DEFAULT bg-sidebar-hover border border-sidebar-hover text-sidebar-muted hover:text-on-obsidian-charcoal flex items-center justify-center shadow-md transition-colors duration-state-change ease-state-change"
-          >
-            <Icon name={rail ? 'chevron_right' : 'chevron_left'} size={16} />
-          </button>
-        )}
-
-        <div className="flex flex-col gap-3">
-          {/* Collapsed brand monogram */}
-          <div className={`${rail ? 'flex' : 'hidden'} items-center justify-center pt-1 pb-1`}>
-            <div className="w-9 h-9 rounded-DEFAULT bg-electric-lime text-on-electric-lime flex items-center justify-center font-headline font-bold text-headline-md tracking-tight shrink-0">
-              SR
-            </div>
-          </div>
-
-          {/* Brand header */}
-          <div className={`${rail ? 'hidden' : 'flex'} items-center gap-2.5 px-1.5 pt-1 pb-1`}>
-            <div className="w-8 h-8 rounded-DEFAULT bg-electric-lime text-on-electric-lime flex items-center justify-center shrink-0">
-              <Icon name="deployed_code" size={18} fill />
-            </div>
-            <div className="flex flex-col items-start gap-1 min-w-0">
-              <span className="font-title text-title-md text-on-obsidian-charcoal leading-none whitespace-nowrap">
-                SFA Return
-              </span>
-              <span className="inline-flex items-center px-2 py-0.5 rounded-sm bg-sidebar-hover text-electric-lime font-label text-label-sm whitespace-nowrap">
-                {roleLabel[user?.role ?? ''] ?? user?.role}
-              </span>
-            </div>
-          </div>
-
-          {/* Navigation */}
-          <nav aria-label="Primary Sidebar Navigation" className="flex flex-col gap-2.5">
-            {NAV.map((group) => (
-              <div key={group.label} className="flex flex-col gap-0.5">
-                <span
-                  className={`${rail ? 'h-px bg-sidebar-hover mx-2 my-1 p-0 text-transparent overflow-hidden' : 'px-2 pb-0.5'} font-label text-label-sm uppercase tracking-wider text-sidebar-muted`}
-                >
-                  {group.label}
-                </span>
-                {group.items.map((item) => (
-                  <NavLink
-                    key={item.to}
-                    to={item.to}
-                    title={item.label}
-                    className={({ isActive }) =>
-                      `flex items-center gap-2.5 px-2 py-1 rounded-DEFAULT transition-colors duration-state-change ease-state-change ${
-                        rail ? 'w-10 h-10 mx-auto justify-center' : 'justify-between'
-                      } ${
-                        isActive
-                          ? 'bg-sidebar-hover text-on-obsidian-charcoal'
-                          : 'text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal'
-                      }`
-                    }
-                  >
-                    {({ isActive }) => (
-                      <>
-                        <span className="flex items-center gap-2.5 min-w-0">
-                          <Icon name={item.icon} size={17} className={isActive ? 'text-electric-lime' : ''} fill={isActive} />
-                          <span className={`${rail ? 'hidden' : 'font-body text-body-sm truncate'}`}>{item.label}</span>
-                        </span>
-                        {isActive && !rail && (
-                          <span className="w-1.5 h-1.5 rounded-full bg-electric-lime lime-glow shrink-0" />
-                        )}
-                      </>
-                    )}
-                  </NavLink>
-                ))}
-              </div>
-            ))}
-          </nav>
+        <div className="w-10 h-10 rounded-[10px] bg-electric-lime text-on-electric-lime flex items-center justify-center font-headline font-bold text-headline-md tracking-tight">
+          SR
         </div>
 
-        {/* Footer */}
-        <div className={`${rail ? 'flex justify-center' : 'flex justify-between px-2'} pt-2.5 border-t border-sidebar-hover items-center`}>
-          <span className={`${rail ? 'hidden' : 'font-mono text-mono-sm text-sidebar-muted'}`}>v4.12 • KSL-BJM</span>
-          <span className="font-label text-label-sm text-electric-lime">LIVE</span>
+        <button
+          type="button"
+          onClick={() => setPaletteOpen(true)}
+          aria-label="Pencarian cepat (Ctrl+K)"
+          title="Search (Ctrl + K)"
+          className="w-11 h-11 rounded-[10px] flex items-center justify-center text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change"
+        >
+          <Search size={19} aria-hidden="true" />
+        </button>
+
+        <nav aria-label="Module categories" className="flex flex-col items-center gap-1">
+          {GROUPS.map((group) => {
+            const GroupIcon = group.icon;
+            const active = drawerOpen && activeGroup.key === group.key && !showPinnedView;
+            return (
+              <button
+                key={group.key}
+                type="button"
+                onClick={() => openGroup(group.key)}
+                aria-label={group.label}
+                aria-current={active ? 'true' : undefined}
+                title={group.label}
+                className={`relative w-11 h-11 rounded-[10px] flex items-center justify-center transition-colors duration-state-change ease-state-change ${
+                  active ? 'bg-sidebar-hover text-electric-lime' : 'text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal'
+                }`}
+              >
+                {active && <span aria-hidden="true" className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-6 rounded-r-full bg-electric-lime" />}
+                <GroupIcon size={19} aria-hidden="true" />
+                {group.key === 'field' && <span aria-hidden="true" className="absolute right-1.5 top-1.5 w-1.5 h-1.5 rounded-full bg-signal-green lime-glow" />}
+              </button>
+            );
+          })}
+          <span aria-hidden="true" className="w-7 h-px bg-rail-divider my-1" />
+          <button
+            type="button"
+            onClick={() => openGroup('__pinned')}
+            aria-label="Pinned Favorites"
+            title="Pinned Favorites"
+            className={`w-11 h-11 rounded-[10px] flex items-center justify-center transition-colors duration-state-change ease-state-change ${
+              showPinnedView && drawerOpen ? 'bg-sidebar-hover text-electric-lime' : 'text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal'
+            }`}
+          >
+            <Star size={19} aria-hidden="true" />
+          </button>
+        </nav>
+
+        <div className="mt-auto flex flex-col items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setDrawerOpen((open) => !open)}
+            aria-label={drawerOpen ? 'Tutup drawer' : 'Buka drawer'}
+            aria-expanded={drawerOpen}
+            title={drawerOpen ? 'Close drawer' : 'Open drawer'}
+            className="w-11 h-11 rounded-[10px] flex items-center justify-center text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change"
+          >
+            {drawerOpen ? <PanelLeftClose size={19} aria-hidden="true" /> : <PanelLeftOpen size={19} aria-hidden="true" />}
+          </button>
+          <span
+            title={pendingBatches > 0 ? `${pendingBatches} batches pending` : 'All batches synced'}
+            className={`w-2 h-2 rounded-full ${pendingBatches > 0 ? 'bg-warm-amber' : 'bg-signal-green'}`}
+          />
+          <div
+            title={`${user?.username ?? 'Admin'} (${roleLabel[user?.role ?? ''] ?? user?.role})`}
+            className="w-8 h-8 rounded-full bg-electric-lime text-on-electric-lime flex items-center justify-center font-headline font-bold text-body-sm"
+          >
+            {(user?.username ?? 'SA').slice(0, 2).toUpperCase()}
+          </div>
         </div>
       </aside>
 
-      {/* Main column */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-0">
-        {/* Top header */}
-        <header className="h-header-height shrink-0 bg-pure-white border-b border-light-outline-variant px-4 flex items-center justify-between gap-3 z-20">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="inline-flex items-center gap-2 px-2 py-1 rounded-full bg-map-ground border border-light-outline-variant">
-              <span className={`w-2 h-2 rounded-full shrink-0 ${pending > 0 ? 'bg-warm-amber' : 'bg-electric-lime lime-glow'}`} />
-              <span className="font-label text-label-md text-light-on-surface whitespace-nowrap hidden sm:inline">
-                {pending > 0 ? `${pending} Batches Pending` : 'All Batches Synced'}
+      {/* 280px slide-over drawer */}
+      {drawerOpen && !dockedActive && (
+        <div
+          aria-hidden="true"
+          onClick={() => setDrawerOpen(false)}
+          className="fixed inset-0 z-30 bg-[rgba(15,23,42,0.22)]"
+        />
+      )}
+      {drawerOpen && (
+        <aside
+          aria-label="Module drawer"
+          className={`w-[280px] h-full bg-deep-slate text-on-obsidian-charcoal flex flex-col ${
+            dockedActive ? 'relative z-20 shrink-0 border-r border-rail-divider' : 'fixed left-[72px] top-0 z-40 shadow-[0_12px_32px_rgba(15,23,42,0.32)]'
+          }`}
+        >
+          {/* Drawer header */}
+          <div className="h-14 shrink-0 px-3 flex items-center justify-between gap-2 border-b border-rail-divider">
+            <div className="flex items-center gap-2 min-w-0">
+              <h2 className="font-headline font-bold text-title-md text-on-obsidian-charcoal truncate">{drawerTitle}</h2>
+              <span className="px-1.5 py-0.5 rounded-full bg-rail-divider text-sidebar-muted font-label text-label-sm tabular-nums whitespace-nowrap">
+                {drawerCount} {drawerCount === 1 ? 'Page' : 'Pages'}
               </span>
             </div>
+            <div className="flex items-center gap-1 shrink-0">
+              {!isNarrow && (
+                <button
+                  type="button"
+                  onClick={() => setDocked((d) => !d)}
+                  aria-label={dockedActive ? 'Lepas dock (mode overlay)' : 'Dock drawer'}
+                  aria-pressed={dockedActive}
+                  title={dockedActive ? 'Overlay mode' : 'Dock / pin mode'}
+                  className={`w-[30px] h-[30px] rounded-DEFAULT flex items-center justify-center transition-colors duration-state-change ease-state-change ${
+                    dockedActive ? 'bg-electric-lime text-on-electric-lime' : 'text-sidebar-muted hover:bg-rail-divider hover:text-on-obsidian-charcoal'
+                  }`}
+                >
+                  {dockedActive ? <Pin size={15} aria-hidden="true" /> : <PinOff size={15} aria-hidden="true" />}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(false)}
+                aria-label="Tutup drawer"
+                className="w-[30px] h-[30px] rounded-DEFAULT flex items-center justify-center text-sidebar-muted hover:bg-rail-divider hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change"
+              >
+                <X size={15} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          {/* Inline drawer search */}
+          <div className="px-3 pt-3 shrink-0">
+            <div className="relative flex items-center">
+              <Search size={14} aria-hidden="true" className="absolute left-2.5 text-sidebar-muted pointer-events-none" />
+              <input
+                type="search"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                placeholder="Filter menu..."
+                aria-label="Filter menu"
+                className="w-full h-8 pl-8 pr-14 rounded-DEFAULT bg-rail-divider text-on-obsidian-charcoal placeholder:text-sidebar-muted font-body text-body-sm outline-none focus-visible:ring-2 focus-visible:ring-electric-lime"
+              />
+              <kbd className="absolute right-2 font-mono text-mono-sm text-sidebar-muted bg-deep-slate border border-rail-divider rounded-sm px-1 py-0.5">Ctrl K</kbd>
+            </div>
+          </div>
+
+          {/* Pinned favorites strip */}
+          {pinnedItems.length > 0 && !showPinnedView && (
+            <div className="px-3 pt-3 shrink-0">
+              <p className="font-label text-label-sm uppercase tracking-wider text-sidebar-muted mb-1.5">Pinned</p>
+              <div className="flex flex-wrap gap-1">
+                {pinnedItems.map((item) => (
+                  <span key={item.to} className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full bg-rail-divider text-on-obsidian-charcoal font-label text-label-sm">
+                    <NavLink to={item.to} className="hover:text-electric-lime transition-colors duration-state-change ease-state-change">
+                      {item.label}
+                    </NavLink>
+                    <button
+                      type="button"
+                      onClick={() => togglePin(item.to)}
+                      aria-label={`Lepas pin ${item.label}`}
+                      className="text-electric-lime hover:text-on-obsidian-charcoal"
+                    >
+                      <Star size={11} fill="currentColor" aria-hidden="true" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Scrollable module list */}
+          <nav aria-label="Modules" className="flex-1 min-h-0 overflow-y-auto px-2 py-3 flex flex-col gap-3">
+            {(showPinnedView ? [] : filteredGroups).map((group) => (
+              <div key={group.key} className="flex flex-col gap-0.5">
+                <p className="px-2 pb-1 font-label text-label-sm uppercase tracking-wider text-sidebar-muted">
+                  {group.label}
+                </p>
+                {group.items.map((item) => {
+                  const active = location.pathname === item.to;
+                  const ItemIcon = item.icon;
+                  const isPinned = pinned.includes(item.to);
+                  return (
+                    <div
+                      key={item.to}
+                      className={`group relative flex items-center h-[38px] rounded-DEFAULT transition-colors duration-state-change ease-state-change ${
+                        active ? 'bg-drawer-active' : 'hover:bg-rail-divider'
+                      }`}
+                    >
+                      {active && <span aria-hidden="true" className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-electric-lime" />}
+                      <NavLink
+                        to={item.to}
+                        className={`flex-1 min-w-0 h-full flex items-center gap-2.5 pl-3 pr-1 font-label font-semibold text-label-lg ${
+                          active ? 'text-on-obsidian-charcoal' : 'text-sidebar-muted group-hover:text-on-obsidian-charcoal'
+                        }`}
+                      >
+                        <ItemIcon size={15} aria-hidden="true" className={active ? 'text-electric-lime' : ''} />
+                        <span className="truncate">{item.label}</span>
+                        {active && <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-electric-lime shrink-0" />}
+                        <span className="ml-auto flex items-center gap-1 shrink-0">{badgeFor(item)}</span>
+                      </NavLink>
+                      <button
+                        type="button"
+                        onClick={() => togglePin(item.to)}
+                        aria-label={isPinned ? `Lepas pin ${item.label}` : `Pin ${item.label}`}
+                        className={`w-7 h-7 mr-1 rounded-DEFAULT flex items-center justify-center shrink-0 transition-opacity duration-state-change ease-state-change ${
+                          isPinned ? 'text-electric-lime' : 'text-sidebar-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-electric-lime'
+                        }`}
+                      >
+                        <Star size={12} fill={isPinned ? 'currentColor' : 'none'} aria-hidden="true" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+
+            {showPinnedView && pinnedItems.map((item) => {
+              const PinnedIcon = item.icon;
+              return (
+                <div key={item.to} className="flex items-center h-[38px] rounded-DEFAULT hover:bg-rail-divider">
+                  <NavLink to={item.to} className="flex-1 h-full flex items-center gap-2.5 px-3 font-label font-semibold text-label-lg text-sidebar-muted hover:text-on-obsidian-charcoal">
+                    <PinnedIcon size={15} aria-hidden="true" />
+                    <span className="truncate">{item.label}</span>
+                  </NavLink>
+                  <button type="button" onClick={() => togglePin(item.to)} aria-label={`Lepas pin ${item.label}`} className="w-7 h-7 mr-1 text-electric-lime flex items-center justify-center">
+                    <Star size={12} fill="currentColor" aria-hidden="true" />
+                  </button>
+                </div>
+              );
+            })}
+
+            {!showPinnedView && filteredGroups.length === 0 && (
+              <p className="px-2 py-4 font-body text-body-sm text-sidebar-muted">Tidak ada menu yang cocok.</p>
+            )}
+          </nav>
+
+          {/* Sticky drawer footer */}
+          <div className="shrink-0 h-12 px-3 flex items-center justify-between gap-2 border-t border-rail-divider">
+            <span className="inline-flex items-center gap-1.5 min-w-0">
+              <span className={`w-2 h-2 rounded-full shrink-0 ${pendingBatches > 0 ? 'bg-warm-amber' : 'bg-signal-green'}`} />
+              <span className="font-mono text-mono-sm text-sidebar-muted truncate">
+                {pendingBatches > 0 ? `${pendingBatches} Batches Pending` : 'All Batches Synced'} • 10/batch
+              </span>
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-rail-divider text-on-obsidian-charcoal font-label text-label-sm whitespace-nowrap">
+              {roleLabel[user?.role ?? ''] ?? user?.role ?? 'Admin'}
+            </span>
+          </div>
+        </aside>
+      )}
+
+      {/* Main column */}
+      <div className="flex-1 flex flex-col min-w-0 min-h-0">
+        <header className="h-header-height shrink-0 bg-pure-white border-b border-light-outline-variant px-4 flex items-center justify-between gap-3 z-20">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <p className="font-body text-body-sm text-light-on-surface-variant truncate">
+              <span className="text-light-on-surface font-label text-label-md">{currentGroup.label}</span>
+              {current && <><span className="mx-1.5">/</span><span className="font-label text-label-md text-light-on-surface">{current.label}</span></>}
+            </p>
+            <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-map-ground border border-light-outline-variant shrink-0">
+              <span className={`w-1.5 h-1.5 rounded-full ${pendingBatches > 0 ? 'bg-warm-amber' : 'bg-signal-green'}`} />
+              <span className="font-label text-label-sm text-light-on-surface whitespace-nowrap">
+                {pendingBatches > 0 ? `${pendingBatches} Pending` : 'All Batches Synced'}
+              </span>
+            </span>
           </div>
 
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              aria-label="Buka pencarian cepat (Ctrl+K)"
-              className="relative flex items-center gap-2 w-9 sm:w-52 xl:w-64 pl-0 sm:pl-8 pr-0 sm:pr-2 py-1 rounded-DEFAULT bg-map-ground border border-light-outline-variant text-left justify-center sm:justify-start hover:bg-pure-white hover:border-obsidian-charcoal transition-colors duration-state-change ease-state-change"
+              aria-label="Buka pencarian (Ctrl+K)"
+              className="relative flex items-center gap-2 w-9 sm:w-56 lg:w-64 pl-0 sm:pl-8 pr-0 sm:pr-2 py-1 rounded-DEFAULT bg-map-ground border border-light-outline-variant text-left justify-center sm:justify-start hover:bg-pure-white hover:border-obsidian-charcoal transition-colors duration-state-change ease-state-change"
             >
-              <Icon name="search" size={16} className="text-light-on-surface-variant sm:absolute sm:left-2.5 pointer-events-none" />
-              <span className="font-body text-body-sm text-light-on-surface-variant truncate hidden sm:inline">Cari halaman, outlet, sales...</span>
+              <Search size={15} aria-hidden="true" className="text-light-on-surface-variant sm:absolute sm:left-2.5 pointer-events-none" />
+              <span className="font-body text-body-sm text-light-on-surface-variant truncate hidden sm:inline">Cari halaman, outlet...</span>
               <kbd className="ml-auto font-mono text-mono-sm text-light-on-surface-variant bg-pure-white border border-light-outline-variant rounded-sm px-1.5 py-0.5 shrink-0 hidden lg:inline">Ctrl K</kbd>
             </button>
 
@@ -252,18 +521,13 @@ export default function Layout() {
                 {(user?.username ?? 'S').charAt(0).toUpperCase()}
               </div>
               <div className="hidden md:flex flex-col text-left">
-                <span className="font-label text-label-md text-light-on-surface leading-tight whitespace-nowrap">
-                  {user?.username}
-                </span>
-                <span className="font-label text-label-sm text-light-on-surface-variant leading-tight group-hover:text-crimson-red whitespace-nowrap">
-                  Keluar
-                </span>
+                <span className="font-label text-label-md text-light-on-surface leading-tight whitespace-nowrap">{user?.username}</span>
+                <span className="font-label text-label-sm text-light-on-surface-variant leading-tight group-hover:text-crimson-red whitespace-nowrap">Keluar</span>
               </div>
             </button>
           </div>
         </header>
 
-        {/* Scrollable content only: sidebar + top header stay fixed */}
         <div className="flex-1 min-h-0 overflow-y-auto flex flex-col">
           <Outlet />
         </div>

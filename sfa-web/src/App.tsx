@@ -27,6 +27,9 @@ import OutletStocksPage from './pages/OutletStocksPage'
 import LocationStocksPage from './pages/LocationStocksPage'
 import CallPlanPage from './pages/CallPlanPage'
 import ReportsP1Page from './pages/ReportsP1Page'
+import VisitHistoryPage from './pages/VisitHistoryPage'
+import ActivityProgressPage from './pages/ActivityProgressPage'
+import TradePromoPage from './pages/TradePromoPage'
 
 function Splash() {
   return (
@@ -95,6 +98,9 @@ export default function App() {
         <Route path="/outlet-stocks" element={<OutletStocksPage />} />
         <Route path="/location-stocks" element={<LocationStocksPage />} />
         <Route path="/reports-p1" element={<ReportsP1Page />} />
+        <Route path="/visit-history" element={<VisitHistoryPage />} />
+        <Route path="/activity-progress" element={<ActivityProgressPage />} />
+        <Route path="/trade-promo" element={<TradePromoPage />} />
         <Route path="/outlets" element={<OutletsPage />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>
