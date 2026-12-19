@@ -3,14 +3,14 @@ import {
   View, Text, ScrollView, TouchableOpacity, RefreshControl, StyleSheet, Alert,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
 import { useOffline } from '../../hooks/useOffline';
 import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
 import { StatusBadge } from '../../components/Badge';
 import { HeadlineMd, Title, Body, BodySm, Label, LabelSm, Mono } from '../../components/Typography';
-import { CalendarIcon, GpsIcon, ActivityIcon, ChevronRightIcon } from '../../components/Icons';
+import { CalendarIcon, GpsIcon, ActivityIcon, ChevronRightIcon, PlusIcon, CheckIcon } from '../../components/Icons';
 import { getCurrentLocation, saveCheckIn } from '../../services/location';
 import { enqueue } from '../../services/offlineQueue';
 import { useOfflineStore, useAuthStore } from '../../stores';
@@ -21,9 +21,21 @@ import { formatCurrency } from '../../utils/formatters';
 interface DocumentsResponse { documents: any[]; total: number }
 interface PositionsResponse { positions: Array<{ id: number; name: string; positionType: 'BM' | 'SPV' | 'SALES'; salesCode?: string }> }
 interface OutletsResponse { outlets: Array<{ id: number; name: string; city: string | null }> }
+interface CallPlanRow {
+  id: number; salesman: string; planDate: string; outletId: number | null;
+  outletName: string | null; isPjp: number; status: 'planned' | 'visited' | 'skipped';
+}
+interface CallPlansResponse { plans: CallPlanRow[]; summary: Record<string, { planned: number; visited: number }> }
+
+const localToday = (): string => {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
 
 export function CallPlanScreen() {
   const navigation = useNavigation<any>();
+  const queryClient = useQueryClient();
   const { queueCount } = useOffline();
   const incrementPendingSync = useOfflineStore((s) => s.incrementPendingSync);
   const user = useAuthStore((s) => s.user);
@@ -47,6 +59,35 @@ export function CallPlanScreen() {
     staleTime: 600_000,
   });
   const outlets = outletsData?.outlets ?? [];
+  const today = localToday();
+
+  const { data: plansData } = useQuery<CallPlansResponse>({
+    queryKey: ['call-plans-today', user?.username, today],
+    queryFn: () => api.get(`/call-plans?date=${today}&salesman=${encodeURIComponent(user?.username ?? '')}`),
+    enabled: !!user?.username,
+  });
+  const plans = plansData?.plans ?? [];
+
+  const addPlan = async (outletId: number) => {
+    try {
+      await api.post('/call-plans', {
+        salesman: user?.username, planDate: today, outletId,
+        outletName: outlets.find((o) => o.id === outletId)?.name,
+      });
+      queryClient.invalidateQueries({ queryKey: ['call-plans-today'] });
+    } catch (e: any) {
+      Alert.alert('Gagal', e?.message ?? 'Rencana tidak dapat disimpan');
+    }
+  };
+
+  const markVisited = async (planId: number) => {
+    try {
+      await api.patch(`/call-plans/${planId}`, { status: 'visited' });
+      queryClient.invalidateQueries({ queryKey: ['call-plans-today'] });
+    } catch (e: any) {
+      Alert.alert('Gagal', e?.message ?? 'Status tidak dapat diubah');
+    }
+  };
 
   const documents = docsData?.documents ?? [];
   const salesmen = useMemo(
@@ -176,6 +217,15 @@ export function CallPlanScreen() {
                   </TouchableOpacity>
                 ))}
               </ScrollView>
+              {selectedOutletId != null && (
+                <TouchableOpacity
+                  style={styles.planAddBtn}
+                  onPress={() => addPlan(selectedOutletId)}
+                >
+                  <PlusIcon size={14} color="#006E2D" />
+                  <LabelSm style={{ color: '#006E2D' }}>Tambah ke Rencana Hari Ini</LabelSm>
+                </TouchableOpacity>
+              )}
             </View>
           )}
           <Button
@@ -190,6 +240,39 @@ export function CallPlanScreen() {
             {selectedOutletId != null ? 'Check-in Kunjungan Outlet' : 'Check-in GPS'}
           </Button>
         </Card>
+
+        {/* Today's PJP plan */}
+        <Title style={styles.sectionTitle}>Rencana Hari Ini (PJP)</Title>
+        {plans.length === 0 && (
+          <Card variant="outlined" style={styles.emptyCard}>
+            <BodySm>Belum ada rencana. Pilih outlet lalu tambahkan ke rencana.</BodySm>
+          </Card>
+        )}
+        {plans.map((p) => (
+          <Card key={p.id} variant="outlined" style={styles.rowCard}>
+            <View style={styles.rowTop}>
+              <View style={styles.rowName}>
+                <CalendarIcon size={18} color="#111827" />
+                <Title numberOfLines={1}>{p.outletName ?? `Outlet #${p.outletId}`}</Title>
+              </View>
+              <StatusBadge
+                status={p.status === 'visited' ? 'success' : p.status === 'skipped' ? 'error' : 'info'}
+                label={p.status === 'visited' ? 'Dikunjungi' : p.status === 'skipped' ? 'Dilewati' : 'Terencana'}
+              />
+            </View>
+            {p.status === 'planned' && (
+              <Button
+                variant="with-icon"
+                fullWidth
+                onPress={() => markVisited(p.id)}
+                icon={<CheckIcon size={16} color="#FFFFFF" />}
+                iconPosition="left"
+              >
+                Tandai Dikunjungi
+              </Button>
+            )}
+          </Card>
+        ))}
 
         {/* Per-salesman plan */}
         <Title style={styles.sectionTitle}>Aktivitas per Salesman</Title>
@@ -254,6 +337,11 @@ const styles = StyleSheet.create({
   checkInBtn: { marginTop: 4 },
   outletLabel: { color: '#475569', fontSize: 12 },
   outletScroll: { marginTop: 6, marginBottom: 8 },
+  planAddBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start',
+    marginTop: 6, marginBottom: 8, paddingHorizontal: 10, paddingVertical: 5,
+    borderRadius: 9999, backgroundColor: '#F6FFF1', borderWidth: 1, borderColor: 'rgba(22,163,74,0.3)',
+  },
   outletChip: {
     borderRadius: 9999, paddingHorizontal: 14, paddingVertical: 7,
     backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',

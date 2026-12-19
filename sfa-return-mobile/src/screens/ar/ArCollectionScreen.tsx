@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
-  View, Text, ScrollView, Alert, StyleSheet, TouchableOpacity, RefreshControl,
+  View, Text, ScrollView, Alert, StyleSheet, TouchableOpacity, RefreshControl, TextInput,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -33,6 +33,18 @@ interface ArResponse {
   utilization: number;
   invoices: ArInvoice[];
 }
+interface PaymentRow {
+  id: number;
+  outletId: number | null;
+  documentId: number | null;
+  amount: number;
+  method: string | null;
+  note: string | null;
+  createdAt: string;
+}
+interface PaymentsResponse { payments: PaymentRow[]; total: number }
+
+const PAYMENT_METHODS = ['Tunai', 'Transfer', 'Cheq', 'Giro'] as const;
 
 export function ArCollectionScreen() {
   const navigation = useNavigation<any>();
@@ -42,6 +54,8 @@ export function ArCollectionScreen() {
 
   const [outletId, setOutletId] = useState<number | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
+  const [method, setMethod] = useState<string>('Tunai');
+  const [partialAmount, setPartialAmount] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [paying, setPaying] = useState(false);
 
@@ -59,18 +73,40 @@ export function ArCollectionScreen() {
     enabled: activeOutletId != null,
   });
 
+  const { data: history } = useQuery<PaymentsResponse>({
+    queryKey: ['payments', activeOutletId],
+    queryFn: () => api.get(`/payments?outlet_id=${activeOutletId}&limit=5`),
+    enabled: activeOutletId != null,
+  });
+
   const selectedTotal = useMemo(
     () => (ar?.invoices ?? []).filter((i) => selected.includes(i.id)).reduce((s, i) => s + i.open, 0),
     [ar, selected],
   );
 
   const toggleInvoice = (id: number) => {
-    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    const next = selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id];
+    setSelected(next);
+    // A single selected invoice can be paid partially; default to its open amount.
+    const inv = (ar?.invoices ?? []).find((i) => i.id === id);
+    setPartialAmount(next.length === 1 && inv ? String(inv.open) : '');
   };
 
   const recordPayment = async () => {
     if (activeOutletId == null || selected.length === 0 || selectedTotal <= 0) {
       Alert.alert('Validasi', 'Pilih minimal satu faktur terbuka.');
+      return;
+    }
+    const single = selected.length === 1
+      ? ar?.invoices.find((i) => i.id === selected[0])
+      : undefined;
+    const parsedPartial = Number(partialAmount.replace(/[^0-9]/g, ''));
+    if (single && (!Number.isFinite(parsedPartial) || parsedPartial <= 0)) {
+      Alert.alert('Validasi', 'Nominal pembayaran harus lebih dari 0.');
+      return;
+    }
+    if (single && parsedPartial > single.open) {
+      Alert.alert('Validasi', `Nominal melebihi sisa tagihan (${formatCurrency(single.open)}).`);
       return;
     }
     setPaying(true);
@@ -80,8 +116,8 @@ export function ArCollectionScreen() {
         const payload = {
           outletId: activeOutletId,
           documentId,
-          amount: invoice?.open ?? 0,
-          method: 'Tunai',
+          amount: single ? parsedPartial : (invoice?.open ?? 0),
+          method,
           note: `Penagihan AR • ${invoice?.faktur ?? ''}`,
         };
         if (isOnline) {
@@ -91,15 +127,17 @@ export function ArCollectionScreen() {
             entity: 'payment',
             operation: 'create',
             payload,
-            label: `Pembayaran ${invoice?.faktur ?? ''} • ${formatCurrency(invoice?.open ?? 0)}`,
+            label: `Pembayaran ${invoice?.faktur ?? ''} • ${formatCurrency(payload.amount)}`,
           });
           incrementPendingSync();
         }
       }
       setSelected([]);
+      setPartialAmount('');
       if (isOnline) {
         await refetch();
         queryClient.invalidateQueries({ queryKey: ['ar', activeOutletId] });
+        queryClient.invalidateQueries({ queryKey: ['payments', activeOutletId] });
         Alert.alert('Berhasil', 'Pembayaran tercatat di server.');
       } else {
         Alert.alert('Tersimpan Offline', 'Pembayaran masuk antrian sync.');
@@ -114,6 +152,7 @@ export function ArCollectionScreen() {
   const onRefresh = async () => {
     setRefreshing(true);
     await refetch();
+    queryClient.invalidateQueries({ queryKey: ['payments', activeOutletId] });
     setRefreshing(false);
   };
 
@@ -218,6 +257,31 @@ export function ArCollectionScreen() {
             <Label style={{ color: '#475569' }}>Total Faktur Dipilih</Label>
             <Title>{formatCurrency(selectedTotal)}</Title>
           </View>
+          <Label style={{ color: '#475569', fontSize: 12 }}>Metode Pembayaran</Label>
+          <View style={styles.methodRow}>
+            {PAYMENT_METHODS.map((m) => (
+              <TouchableOpacity
+                key={m}
+                onPress={() => setMethod(m)}
+                style={[styles.methodChip, method === m && styles.methodChipActive]}
+              >
+                <LabelSm style={{ color: method === m ? '#FFFFFF' : '#475569' }}>{m}</LabelSm>
+              </TouchableOpacity>
+            ))}
+          </View>
+          {selected.length === 1 && (
+            <>
+              <Label style={{ color: '#475569', fontSize: 12 }}>Nominal Bayar (bisa sebagian)</Label>
+              <TextInput
+                style={styles.amountInput}
+                value={partialAmount}
+                onChangeText={setPartialAmount}
+                keyboardType="numeric"
+                placeholder="0"
+                placeholderTextColor="#94A3B8"
+              />
+            </>
+          )}
           <Button
             variant="primary"
             fullWidth
@@ -228,6 +292,26 @@ export function ArCollectionScreen() {
           >
             Catat Pembayaran
           </Button>
+        </Card>
+      )}
+
+      {/* Payment history */}
+      <Label style={styles.sectionLabel}>Riwayat Pembayaran Terakhir</Label>
+      {(history?.payments ?? []).map((p) => (
+        <Card key={p.id} variant="outlined" style={styles.historyCard} padding="sm">
+          <View style={styles.totalRow}>
+            <Mono style={{ color: '#111827', fontWeight: '600' }}>{p.method ?? 'Tunai'}</Mono>
+            <Title style={{ fontSize: 16 }}>{formatCurrency(p.amount)}</Title>
+          </View>
+          <Mono style={styles.invoiceMeta}>
+            {p.documentId != null ? `Faktur #${p.documentId} • ` : ''}{formatDate(p.createdAt)}
+          </Mono>
+          {p.note ? <BodySm numberOfLines={1}>{p.note}</BodySm> : null}
+        </Card>
+      ))}
+      {history && history.payments.length === 0 && (
+        <Card variant="outlined" style={styles.card}>
+          <BodySm>Belum ada pembayaran untuk outlet ini.</BodySm>
         </Card>
       )}
     </ScrollView>
@@ -293,6 +377,18 @@ const styles = StyleSheet.create({
     backgroundColor: '#111827', justifyContent: 'center', alignItems: 'center', marginTop: 2,
   },
   totalRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  methodRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  methodChip: {
+    borderRadius: 9999, paddingHorizontal: 14, paddingVertical: 7,
+    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
+  },
+  methodChipActive: { backgroundColor: '#111827', borderColor: '#111827' },
+  amountInput: {
+    borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12,
+    paddingHorizontal: 14, paddingVertical: 10,
+    fontSize: 18, fontWeight: '700', color: '#111827', backgroundColor: '#FFFFFF',
+  },
+  historyCard: { marginHorizontal: 16, marginBottom: 10, gap: 6 },
 });
 
 export default ArCollectionScreen;

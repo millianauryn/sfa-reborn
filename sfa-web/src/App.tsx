@@ -20,7 +20,12 @@ import ExportCenter from './pages/ExportCenter'
 import LiveTrackingMap from './pages/LiveTrackingMap'
 import VisitsMap from './pages/VisitsMap'
 import OutletsPage from './pages/OutletsPage'
-import PendingModule from './pages/PendingModule'
+import PaymentsPage from './pages/PaymentsPage'
+import ApprovalsPage from './pages/ApprovalsPage'
+import ReturnsPage from './pages/ReturnsPage'
+import OutletStocksPage from './pages/OutletStocksPage'
+import CallPlanPage from './pages/CallPlanPage'
+import ReportsP1Page from './pages/ReportsP1Page'
 
 function Splash() {
   return (
@@ -64,6 +69,7 @@ export default function App() {
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/orders" element={<Orders />} />
+        <Route path="/payments" element={<PaymentsPage />} />
         <Route path="/sales-reports" element={<SalesReports />} />
         <Route path="/territory-reports" element={<TerritoryReports />} />
         <Route path="/export-center" element={<ExportCenter />} />
@@ -82,9 +88,11 @@ export default function App() {
         {/* Pending-domain pages: design exists, backend data does not (yet). */}
         <Route path="/live-map" element={<LiveTrackingMap />} />
         <Route path="/visits" element={<VisitsMap />} />
-        <Route path="/call-plan" element={
-          <PendingModule title="Call Plan" description="Jadwal kunjungan (PJP) per salesman dan outlet" icon="event_note" />
-        } />
+        <Route path="/call-plan" element={<CallPlanPage />} />
+        <Route path="/approvals" element={<ApprovalsPage />} />
+        <Route path="/returns" element={<ReturnsPage />} />
+        <Route path="/outlet-stocks" element={<OutletStocksPage />} />
+        <Route path="/reports-p1" element={<ReportsP1Page />} />
         <Route path="/outlets" element={<OutletsPage />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>

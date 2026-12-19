@@ -344,6 +344,10 @@ export type RootStackParamList = {
   ARCollection: undefined;
   Catalog: undefined;
   RegisterOutlet: undefined;
+  Approvals: undefined;
+  Returns: undefined;
+  OutletStock: undefined;
+  Inbox: undefined;
   NoOrder: undefined;
 };
 

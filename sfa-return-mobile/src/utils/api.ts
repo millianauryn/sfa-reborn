@@ -70,6 +70,8 @@ export const api = {
     request<T>(endpoint, { method: 'POST', body: data !== undefined ? JSON.stringify(data) : undefined }),
   patch: <T = any>(endpoint: string, data?: unknown): Promise<T> =>
     request<T>(endpoint, { method: 'PATCH', body: data !== undefined ? JSON.stringify(data) : undefined }),
+  put: <T = any>(endpoint: string, data?: unknown): Promise<T> =>
+    request<T>(endpoint, { method: 'PUT', body: data !== undefined ? JSON.stringify(data) : undefined }),
   delete: <T = any>(endpoint: string): Promise<T> => request<T>(endpoint, { method: 'DELETE' }),
 };
 

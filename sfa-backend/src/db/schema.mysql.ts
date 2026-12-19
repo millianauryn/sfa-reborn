@@ -241,6 +241,69 @@ export const timeSessions = mysqlTable('time_sessions', {
   createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
 });
 
+// ============ P1 field modules ============
+
+export const approvalRequests = mysqlTable('approval_requests', {
+  id: int('id').autoincrement().primaryKey(),
+  type: varchar('type', { length: 16 }).notNull(),
+  status: varchar('status', { length: 16 }).notNull().default('pending'),
+  payload: text('payload').notNull(),
+  requestedById: int('requested_by_id').notNull(),
+  requestedBy: varchar('requested_by', { length: 255 }),
+  decidedById: int('decided_by_id'),
+  decidedBy: varchar('decided_by', { length: 255 }),
+  decidedAt: varchar('decided_at', { length: 64 }),
+  note: text('note'),
+  createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
+});
+
+export const returnsTable = mysqlTable('returns', {
+  id: int('id').autoincrement().primaryKey(),
+  outletId: int('outlet_id'),
+  outletName: varchar('outlet_name', { length: 255 }),
+  documentId: int('document_id'),
+  salesman: varchar('salesman', { length: 255 }),
+  product: varchar('product', { length: 255 }),
+  reason: varchar('reason', { length: 255 }).notNull(),
+  amount: double('amount').notNull().default(0),
+  note: text('note'),
+  createdById: int('created_by_id'),
+  createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
+});
+
+export const outletStocks = mysqlTable('outlet_stocks', {
+  id: int('id').autoincrement().primaryKey(),
+  outletId: int('outlet_id').notNull(),
+  productId: int('product_id').notNull(),
+  productName: varchar('product_name', { length: 255 }),
+  qty: int('qty').notNull().default(0),
+  updatedById: int('updated_by_id'),
+  updatedAt: varchar('updated_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
+});
+
+export const callPlans = mysqlTable('call_plans', {
+  id: int('id').autoincrement().primaryKey(),
+  salesman: varchar('salesman', { length: 255 }).notNull(),
+  planDate: varchar('plan_date', { length: 10 }).notNull(),
+  outletId: int('outlet_id'),
+  outletName: varchar('outlet_name', { length: 255 }),
+  isPjp: int('is_pjp').notNull().default(1),
+  status: varchar('status', { length: 16 }).notNull().default('planned'),
+  visitedAt: varchar('visited_at', { length: 64 }),
+  createdById: int('created_by_id'),
+  createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
+});
+
+export const notifications = mysqlTable('notifications', {
+  id: int('id').autoincrement().primaryKey(),
+  userId: int('user_id').notNull(),
+  type: varchar('type', { length: 32 }).notNull().default('info'),
+  title: varchar('title', { length: 255 }).notNull(),
+  body: text('body'),
+  isRead: int('is_read').notNull().default(0),
+  createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
+});
+
 // ============ Audit ============
 export const auditLogs = mysqlTable('audit_logs', {
   id: int('id').autoincrement().primaryKey(),

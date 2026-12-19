@@ -3,6 +3,7 @@
 import React, { useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useGeofenceStore } from './geofence';
+import { startBackgroundTracking, stopBackgroundTracking } from './backgroundLocation';
 
 export function GeofenceGate({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
@@ -17,6 +18,15 @@ export function GeofenceGate({ children }: { children: React.ReactNode }) {
       stopWatching();
     }
   }, [isAuthenticated, watching]);
+
+  // OS-level background tracking follows the session, not the screen.
+  useEffect(() => {
+    if (isAuthenticated) {
+      startBackgroundTracking();
+    } else {
+      stopBackgroundTracking();
+    }
+  }, [isAuthenticated]);
 
   return <>{children}</>;
 }

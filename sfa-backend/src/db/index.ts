@@ -268,6 +268,63 @@ if (dbDialect === 'mariadb') {
       duration_ms INT NOT NULL,
       created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+    CREATE TABLE IF NOT EXISTS approval_requests (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      type VARCHAR(16) NOT NULL,
+      status VARCHAR(16) NOT NULL DEFAULT 'pending',
+      payload TEXT NOT NULL,
+      requested_by_id INT NOT NULL,
+      requested_by VARCHAR(255),
+      decided_by_id INT,
+      decided_by VARCHAR(255),
+      decided_at VARCHAR(64),
+      note TEXT,
+      created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS returns (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      outlet_id INT,
+      outlet_name VARCHAR(255),
+      document_id INT,
+      salesman VARCHAR(255),
+      product VARCHAR(255),
+      reason VARCHAR(255) NOT NULL,
+      amount DOUBLE NOT NULL DEFAULT 0,
+      note TEXT,
+      created_by_id INT,
+      created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS outlet_stocks (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      outlet_id INT NOT NULL,
+      product_id INT NOT NULL,
+      product_name VARCHAR(255),
+      qty INT NOT NULL DEFAULT 0,
+      updated_by_id INT,
+      updated_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_outletstocks_outlet_product (outlet_id, product_id)
+    );
+    CREATE TABLE IF NOT EXISTS call_plans (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      salesman VARCHAR(255) NOT NULL,
+      plan_date VARCHAR(10) NOT NULL,
+      outlet_id INT,
+      outlet_name VARCHAR(255),
+      is_pjp INT NOT NULL DEFAULT 1,
+      status VARCHAR(16) NOT NULL DEFAULT 'planned',
+      visited_at VARCHAR(64),
+      created_by_id INT,
+      created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS notifications (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      user_id INT NOT NULL,
+      type VARCHAR(32) NOT NULL DEFAULT 'info',
+      title VARCHAR(255) NOT NULL,
+      body TEXT,
+      is_read INT NOT NULL DEFAULT 0,
+      created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
   `);
 
   // MariaDB has no CREATE INDEX IF NOT EXISTS — create, tolerate "exists" errors.
@@ -281,6 +338,10 @@ if (dbDialect === 'mariadb') {
     'CREATE INDEX idx_tracking_salesman ON location_points (salesman)',
     'CREATE INDEX idx_timesessions_date ON time_sessions (session_date)',
     'CREATE INDEX idx_timesessions_salesman ON time_sessions (salesman)',
+    'CREATE INDEX idx_approvals_status ON approval_requests (status)',
+    'CREATE INDEX idx_returns_outlet ON returns (outlet_id)',
+    'CREATE INDEX idx_callplans_date ON call_plans (plan_date, salesman)',
+    'CREATE INDEX idx_notifications_user ON notifications (user_id, is_read)',
   ];
   for (const ddl of indexes) {
     try { await mariadbPool.query(ddl); } catch { /* already exists */ }
@@ -579,6 +640,68 @@ if (dbDialect === 'mariadb') {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
 
+    CREATE TABLE IF NOT EXISTS approval_requests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      type TEXT NOT NULL CHECK (type IN ('outlet', 'attendance', 'deposit')),
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+      payload TEXT NOT NULL,
+      requested_by_id INTEGER NOT NULL,
+      requested_by TEXT,
+      decided_by_id INTEGER,
+      decided_by TEXT,
+      decided_at TEXT,
+      note TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS returns (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      outlet_id INTEGER,
+      outlet_name TEXT,
+      document_id INTEGER,
+      salesman TEXT,
+      product TEXT,
+      reason TEXT NOT NULL,
+      amount REAL NOT NULL DEFAULT 0,
+      note TEXT,
+      created_by_id INTEGER,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS outlet_stocks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      outlet_id INTEGER NOT NULL REFERENCES outlets(id),
+      product_id INTEGER NOT NULL,
+      product_name TEXT,
+      qty INTEGER NOT NULL DEFAULT 0,
+      updated_by_id INTEGER,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE (outlet_id, product_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS call_plans (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      salesman TEXT NOT NULL,
+      plan_date TEXT NOT NULL,
+      outlet_id INTEGER REFERENCES outlets(id),
+      outlet_name TEXT,
+      is_pjp INTEGER NOT NULL DEFAULT 1,
+      status TEXT NOT NULL DEFAULT 'planned' CHECK (status IN ('planned', 'visited', 'skipped')),
+      visited_at TEXT,
+      created_by_id INTEGER,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS notifications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      type TEXT NOT NULL DEFAULT 'info',
+      title TEXT NOT NULL,
+      body TEXT,
+      is_read INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
     CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token_hash);
     CREATE INDEX IF NOT EXISTS idx_docs_owner ON incentive_documents(owner_id);
     CREATE INDEX IF NOT EXISTS idx_docs_period ON incentive_documents(period);
@@ -588,6 +711,10 @@ if (dbDialect === 'mariadb') {
     CREATE INDEX IF NOT EXISTS idx_tracking_salesman ON location_points(salesman);
     CREATE INDEX IF NOT EXISTS idx_timesessions_date ON time_sessions(session_date);
     CREATE INDEX IF NOT EXISTS idx_timesessions_salesman ON time_sessions(salesman);
+    CREATE INDEX IF NOT EXISTS idx_approvals_status ON approval_requests(status);
+    CREATE INDEX IF NOT EXISTS idx_returns_outlet ON returns(outlet_id);
+    CREATE INDEX IF NOT EXISTS idx_callplans_date ON call_plans(plan_date, salesman);
+    CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, is_read);
   `);
 
   // Existing DBs: add late-arriving columns (idempotent)

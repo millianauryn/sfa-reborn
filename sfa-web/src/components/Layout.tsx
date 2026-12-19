@@ -31,6 +31,10 @@ const NAV: NavGroup[] = [
     items: [
       { to: '/live-map', label: 'Live Tracking Map', icon: 'location_searching' },
       { to: '/orders', label: 'Orders', icon: 'receipt_long' },
+      { to: '/payments', label: 'Payments & AR', icon: 'payments' },
+      { to: '/approvals', label: 'Approval Center', icon: 'approval' },
+      { to: '/returns', label: 'Returns', icon: 'assignment_return' },
+      { to: '/outlet-stocks', label: 'Stock Outlet', icon: 'inventory' },
       { to: '/visits', label: 'Visits', icon: 'where_to_vote' },
       { to: '/call-plan', label: 'Call Plan', icon: 'event_note' },
     ],
@@ -49,6 +53,7 @@ const NAV: NavGroup[] = [
     label: 'Analytics',
     items: [
       { to: '/sales-reports', label: 'Sales Reports', icon: 'bar_chart' },
+      { to: '/reports-p1', label: 'Reports P1', icon: 'query_stats' },
       { to: '/territory-reports', label: 'Territory Reports', icon: 'analytics' },
       { to: '/export-center', label: 'Export Center', icon: 'ios_share' },
     ],

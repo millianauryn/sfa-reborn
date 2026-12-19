@@ -3,7 +3,7 @@ import {
   View, Text, TextInput, ScrollView, Alert, StyleSheet, TouchableOpacity,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { api } from '../../utils/api';
 import { useOffline } from '../../hooks/useOffline';
 import { useOfflineStore } from '../../stores';
@@ -21,7 +21,6 @@ interface MasterDataResponse {
 
 export function RegisterOutletScreen() {
   const navigation = useNavigation<any>();
-  const queryClient = useQueryClient();
   const { isOnline } = useOffline();
   const incrementPendingSync = useOfflineStore((s) => s.incrementPendingSync);
 
@@ -73,28 +72,28 @@ export function RegisterOutletScreen() {
 
     setSaving(true);
     try {
+      const requestBody = { type: 'outlet', payload, note: 'Pendaftaran outlet dari mobile' };
       if (isOnline) {
-        await api.post('/outlets', payload);
-        queryClient.invalidateQueries({ queryKey: ['outlets'] });
-        Alert.alert('Tersimpan', 'Outlet baru berhasil didaftarkan di server.', [
+        await api.post('/approvals', requestBody);
+        Alert.alert('Terkirim', 'Pengajuan outlet dikirim. Menunggu approval supervisor.', [
           { text: 'OK', onPress: () => navigation.goBack() },
         ]);
       } else {
         await enqueue({
-          entity: 'outlet',
+          entity: 'approval',
           operation: 'create',
-          payload,
-          label: `Outlet baru • ${name.trim()}`,
+          payload: requestBody,
+          label: `Pengajuan outlet • ${name.trim()}`,
         });
         incrementPendingSync();
         Alert.alert(
           'Tersimpan Offline',
-          'Outlet masuk antrian sync dan akan dikirim saat online.',
+          'Pengajuan outlet masuk antrian sync dan akan dikirim saat online.',
           [{ text: 'OK', onPress: () => navigation.goBack() }],
         );
       }
     } catch (e: any) {
-      Alert.alert('Gagal', e?.message ?? 'Outlet tidak dapat disimpan');
+      Alert.alert('Gagal', e?.message ?? 'Pengajuan outlet tidak dapat disimpan');
     } finally {
       setSaving(false);
     }

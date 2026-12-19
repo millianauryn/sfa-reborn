@@ -18,7 +18,7 @@ import { Typography, HeadlineMd, Title, Body, BodySm, Label, LabelSm, Mono } fro
 import {
   ForwardIcon, ChevronRightIcon, PlayIcon, CalendarIcon,
   TargetIcon, PackageIcon, DollarIcon, ClockIcon, MapPinIcon,
-  SyncIcon,
+  SyncIcon, BellIcon, ReturnIcon,
 } from '../../components/Icons';
 import { useOfflineStore, useDocumentsStore, useMasterDataStore } from '../../stores';
 import { useGeofenceStore } from '../../services/geofence';
@@ -281,6 +281,10 @@ export function DashboardScreen() {
               { label: 'Batch Sync', screen: 'Sync', icon: <SyncIcon size={24} color="#D97706" />, bg: '#FFFBEB' },
               { label: 'Absensi', screen: 'Profile', icon: <ClockIcon size={24} color="#16A34A" />, bg: '#F6FFF1' },
               { label: 'Outlet Baru', screen: 'RegisterOutlet', icon: <MapPinIcon size={24} color="#DC2626" />, bg: '#FEF2F2' },
+              { label: 'Pengajuan', screen: 'Approvals', icon: <ClockIcon size={24} color="#D97706" />, bg: '#FFFBEB' },
+              { label: 'Retur', screen: 'Returns', icon: <ReturnIcon size={24} color="#DC2626" />, bg: '#FEF2F2' },
+              { label: 'Stock Outlet', screen: 'OutletStock', icon: <PackageIcon size={24} color="#1E40AF" />, bg: '#EFF6FF' },
+              { label: 'Inbox', screen: 'Inbox', icon: <BellIcon size={24} color="#111827" />, bg: '#F1F5F9' },
             ].map((item) => (
               <TouchableOpacity
                 key={item.label}

@@ -242,6 +242,74 @@ export const timeSessions = sqliteTable('time_sessions', {
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
+// ============ P1 field modules ============
+
+// Generic approval queue (outlet baru, absensi, setoran bank)
+export const approvalRequests = sqliteTable('approval_requests', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  type: text('type', { enum: ['outlet', 'attendance', 'deposit'] }).notNull(),
+  status: text('status', { enum: ['pending', 'approved', 'rejected'] }).notNull().default('pending'),
+  payload: text('payload').notNull(), // JSON, shape depends on type
+  requestedById: integer('requested_by_id').notNull(),
+  requestedBy: text('requested_by'),
+  decidedById: integer('decided_by_id'),
+  decidedBy: text('decided_by'),
+  decidedAt: text('decided_at'),
+  note: text('note'),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+// Sales return with reason code
+export const returnsTable = sqliteTable('returns', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  outletId: integer('outlet_id'),
+  outletName: text('outlet_name'),
+  documentId: integer('document_id'),
+  salesman: text('salesman'),
+  product: text('product'),
+  reason: text('reason').notNull(),
+  amount: real('amount').notNull().default(0),
+  note: text('note'),
+  createdById: integer('created_by_id'),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+// Outlet stock snapshot (stock opname per kunjungan)
+export const outletStocks = sqliteTable('outlet_stocks', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  outletId: integer('outlet_id').notNull().references(() => outlets.id),
+  productId: integer('product_id').notNull(),
+  productName: text('product_name'),
+  qty: integer('qty').notNull().default(0),
+  updatedById: integer('updated_by_id'),
+  updatedAt: text('updated_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+// Daily call plan (PJP route) per salesman
+export const callPlans = sqliteTable('call_plans', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  salesman: text('salesman').notNull(),
+  planDate: text('plan_date').notNull(), // YYYY-MM-DD
+  outletId: integer('outlet_id').references(() => outlets.id),
+  outletName: text('outlet_name'),
+  isPjp: integer('is_pjp').notNull().default(1),
+  status: text('status', { enum: ['planned', 'visited', 'skipped'] }).notNull().default('planned'),
+  visitedAt: text('visited_at'),
+  createdById: integer('created_by_id'),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+// In-app inbox
+export const notifications = sqliteTable('notifications', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  userId: integer('user_id').notNull(),
+  type: text('type').notNull().default('info'),
+  title: text('title').notNull(),
+  body: text('body'),
+  isRead: integer('is_read').notNull().default(0),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
 // ============ Audit ============
 export const auditLogs = sqliteTable('audit_logs', {
   id: integer('id').primaryKey({ autoIncrement: true }),

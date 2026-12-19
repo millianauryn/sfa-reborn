@@ -3,7 +3,7 @@
 // mariadb (prod) drivers — see src/db/index.ts.
 import Elysia from 'elysia';
 import { cors } from '@elysiajs/cors';
-import { eq, and, desc, asc, sql } from 'drizzle-orm';
+import { eq, and, desc, asc, sql, inArray, count } from 'drizzle-orm';
 import { db, schema, insertReturningId } from './db';
 import { hashPassword, verifyPassword, createToken, hashToken } from './auth';
 import { extractToken, getSessionUser, audit, hasRole, type Role } from './session';
@@ -34,6 +34,10 @@ const ALLOWED_ORIGINS = new Set(
 //   officer (legacy)  → same as supervisor
 //   direksi / observer → read-only
 const DOC_MUTATION_ROLES: Role[] = ['superadmin', 'admin', 'supervisor', 'sales', 'officer'];
+// Methods a collection can be recorded with. Mirrors the ESKA payment types.
+const PAYMENT_METHODS = ['Tunai', 'Transfer', 'Cheq', 'Giro'];
+const APPROVAL_ROLES: Role[] = ['superadmin', 'admin', 'supervisor', 'direksi'];
+const APPROVAL_TYPES = ['outlet', 'attendance', 'deposit'];
 const ADMIN_ROLES: Role[] = ['superadmin', 'admin'];
 
 async function publicUser(user: typeof schema.users.$inferSelect) {
@@ -187,6 +191,14 @@ function unauthorized(set: { status?: number | string | undefined }) {
 function forbidden(set: { status?: number | string | undefined }) {
   set.status = 403;
   return { error: { code: 'FORBIDDEN', message: 'Insufficient role' } };
+}
+
+// In-app inbox row. Fire-and-forget on purpose: a notification must never
+// fail the business action that triggered it.
+async function notify(userId: number, type: string, title: string, body?: string): Promise<void> {
+  try {
+    await db.insert(schema.notifications).values({ userId, type, title, body: body ?? null });
+  } catch { /* inbox is best-effort */ }
 }
 
 // Master-data entity registry for the web inline-editing CRUD: writable
@@ -928,6 +940,39 @@ export const app = new Elysia()
     };
   })
 
+  .get('/api/payments', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+
+    const url = new URL(request.url);
+    const outletId = url.searchParams.get('outlet_id');
+    const documentId = url.searchParams.get('document_id');
+    const limit = Math.min(Number(url.searchParams.get('limit') || 50), 200);
+    const offset = Math.max(Number(url.searchParams.get('offset') || 0), 0);
+
+    const conditions = [];
+    if (outletId) conditions.push(eq(schema.payments.outletId, Number(outletId)));
+    if (documentId) conditions.push(eq(schema.payments.documentId, Number(documentId)));
+
+    const base = db.select().from(schema.payments);
+    const filtered = conditions.length ? base.where(and(...conditions)) : base;
+    const rows = await filtered
+      .orderBy(desc(schema.payments.id)).limit(limit).offset(offset).all();
+    const countBase = db.select({ n: count() }).from(schema.payments);
+    const totalRow = await (conditions.length ? countBase.where(and(...conditions)) : countBase).get();
+
+    const outletIds = [...new Set(rows.map((r: any) => r.outletId).filter(Boolean))] as number[];
+    const outletRows = outletIds.length
+      ? await db.select().from(schema.outlets).where(inArray(schema.outlets.id, outletIds)).all()
+      : [];
+    const outletNames = new Map(outletRows.map((o: any) => [o.id, o.name]));
+
+    return {
+      payments: rows.map((r: any) => ({ ...r, outletName: outletNames.get(r.outletId) ?? null })),
+      total: Number(totalRow?.n ?? 0),
+    };
+  })
+
   .post('/api/payments', async ({ body, set, request }) => {
     const user = await getSessionUser(request);
     if (!user) return unauthorized(set);
@@ -938,6 +983,10 @@ export const app = new Elysia()
     if (!input.outletId || !Number.isFinite(amount) || amount <= 0) {
       set.status = 422;
       return { error: { code: 'VALIDATION_ERROR', message: 'outletId dan amount (> 0) wajib' } };
+    }
+    if (input.method != null && !PAYMENT_METHODS.includes(input.method)) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: `method harus salah satu: ${PAYMENT_METHODS.join(', ')}` } };
     }
 
     // shortcut: open-amount check is read-then-insert, not one transaction;
@@ -968,6 +1017,420 @@ export const app = new Elysia()
       .where(eq(schema.payments.id, paymentId)).limit(1);
     set.status = 201;
     return { payment: rows[0] };
+  })
+
+  // ============ P1: Approval queue (outlet, attendance, deposit) ============
+  .post('/api/approvals', async ({ body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+
+    const input = body as Record<string, any>;
+    if (!APPROVAL_TYPES.includes(input.type)) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: `type harus salah satu: ${APPROVAL_TYPES.join(', ')}` } };
+    }
+    const payload = input.payload;
+    if (!payload || typeof payload !== 'object') {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'payload wajib (object)' } };
+    }
+    if (input.type === 'outlet'
+      && (!payload.name || typeof payload.latitude !== 'number' || typeof payload.longitude !== 'number')) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'payload outlet: name, latitude, longitude wajib' } };
+    }
+    if (input.type === 'deposit' && !(Number(payload.amount) > 0)) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'payload deposit: amount (> 0) wajib' } };
+    }
+    if (input.type === 'attendance' && !['in', 'out'].includes(payload.action)) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: "payload attendance: action 'in' atau 'out' wajib" } };
+    }
+
+    const id = await insertReturningId(schema.approvalRequests, {
+      type: input.type,
+      payload: JSON.stringify(payload),
+      requestedById: user.id,
+      requestedBy: user.username,
+      note: input.note ?? null,
+    });
+    await audit(user.id, 'approval.create', 'approval', id, null, { type: input.type });
+    // Approvers get an inbox ping.
+    const approvers = await db.select().from(schema.users).all();
+    for (const approver of approvers) {
+      if (hasRole(approver, APPROVAL_ROLES)) {
+        await notify(approver.id, 'approval', `Pengajuan ${input.type} baru`, `Dari ${user.username}`);
+      }
+    }
+    const created = await db.select().from(schema.approvalRequests)
+      .where(eq(schema.approvalRequests.id, id)).limit(1);
+    set.status = 201;
+    return { approval: created[0] };
+  })
+
+  .get('/api/approvals', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+
+    const url = new URL(request.url);
+    const type = url.searchParams.get('type');
+    const status = url.searchParams.get('status');
+    const limit = Math.min(Number(url.searchParams.get('limit') || 100), 500);
+
+    const conditions = [];
+    if (type) conditions.push(eq(schema.approvalRequests.type, type as any));
+    if (status) conditions.push(eq(schema.approvalRequests.status, status as any));
+    // Non-approvers only see their own requests.
+    if (!hasRole(user, APPROVAL_ROLES)) {
+      conditions.push(eq(schema.approvalRequests.requestedById, user.id));
+    }
+
+    const base = db.select().from(schema.approvalRequests);
+    const rows = await (conditions.length ? base.where(and(...conditions)) : base)
+      .orderBy(desc(schema.approvalRequests.id)).limit(limit).all();
+    return {
+      approvals: rows.map((r: any) => ({ ...r, payload: JSON.parse(r.payload) })),
+      pending: rows.filter((r: any) => r.status === 'pending').length,
+    };
+  })
+
+  .post('/api/approvals/:id/decide', async ({ params, body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, APPROVAL_ROLES)) return forbidden(set);
+
+    const input = (body ?? {}) as Record<string, any>;
+    const decision = input.status;
+    if (!['approved', 'rejected'].includes(decision)) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: "status harus 'approved' atau 'rejected'" } };
+    }
+
+    const rows = await db.select().from(schema.approvalRequests)
+      .where(eq(schema.approvalRequests.id, Number(params.id))).limit(1);
+    const req = rows[0];
+    if (!req) {
+      set.status = 404;
+      return { error: { code: 'NOT_FOUND', message: 'Approval not found' } };
+    }
+    if (req.status !== 'pending') {
+      set.status = 409;
+      return { error: { code: 'ALREADY_DECIDED', message: `Sudah ${req.status}` } };
+    }
+
+    const payload = JSON.parse(req.payload);
+    let createdOutletId: number | null = null;
+    if (decision === 'approved' && req.type === 'outlet') {
+      createdOutletId = await insertReturningId(schema.outlets, {
+        name: payload.name,
+        ownerName: payload.ownerName ?? null,
+        phone: payload.phone ?? null,
+        address: payload.address ?? null,
+        city: payload.city ?? null,
+        branchId: payload.branchId ?? null,
+        creditLimit: payload.creditLimit ?? null,
+        latitude: payload.latitude,
+        longitude: payload.longitude,
+        isActive: 1,
+      });
+    }
+
+    const now = new Date().toISOString();
+    await db.update(schema.approvalRequests).set({
+      status: decision,
+      decidedById: user.id,
+      decidedBy: user.username,
+      decidedAt: now,
+      note: input.note ?? req.note,
+    }).where(eq(schema.approvalRequests.id, req.id));
+
+    await notify(
+      req.requestedById,
+      'approval',
+      `Pengajuan ${req.type} ${decision === 'approved' ? 'disetujui' : 'ditolak'}`,
+      input.note ?? undefined,
+    );
+    await audit(user.id, `approval.${decision}`, 'approval', req.id, { status: 'pending' }, { status: decision });
+
+    const updated = await db.select().from(schema.approvalRequests)
+      .where(eq(schema.approvalRequests.id, req.id)).limit(1);
+    return {
+      approval: { ...updated[0], payload: JSON.parse(updated[0].payload) },
+      ...(createdOutletId ? { outletId: createdOutletId } : {}),
+    };
+  })
+
+  // ============ P1: Returns with reason ============
+  .get('/api/returns', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    const url = new URL(request.url);
+    const outletId = url.searchParams.get('outlet_id');
+    const salesman = url.searchParams.get('salesman');
+    const limit = Math.min(Number(url.searchParams.get('limit') || 100), 500);
+    const conditions = [];
+    if (outletId) conditions.push(eq(schema.returnsTable.outletId, Number(outletId)));
+    if (salesman) conditions.push(eq(schema.returnsTable.salesman, salesman));
+    const base = db.select().from(schema.returnsTable);
+    const rows = await (conditions.length ? base.where(and(...conditions)) : base)
+      .orderBy(desc(schema.returnsTable.id)).limit(limit).all();
+    const total = rows.length;
+    return { returns: rows, total };
+  })
+
+  .post('/api/returns', async ({ body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, DOC_MUTATION_ROLES)) return forbidden(set);
+
+    const input = body as Record<string, any>;
+    if (!input.reason || typeof input.reason !== 'string') {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'reason wajib' } };
+    }
+    const amount = Number(input.amount ?? 0);
+    if (!Number.isFinite(amount) || amount < 0) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'amount harus angka >= 0' } };
+    }
+    let outletName: string | null = input.outletName ?? null;
+    if (input.outletId != null) {
+      const o = await db.select().from(schema.outlets)
+        .where(eq(schema.outlets.id, Number(input.outletId))).limit(1);
+      outletName = o[0]?.name ?? outletName;
+    }
+    const id = await insertReturningId(schema.returnsTable, {
+      outletId: input.outletId != null ? Number(input.outletId) : null,
+      outletName,
+      documentId: input.documentId != null ? Number(input.documentId) : null,
+      salesman: input.salesman ?? user.username,
+      product: input.product ?? null,
+      reason: input.reason,
+      amount,
+      note: input.note ?? null,
+      createdById: user.id,
+    });
+    await audit(user.id, 'return.create', 'return', id, null, { reason: input.reason, amount });
+    const row = await db.select().from(schema.returnsTable)
+      .where(eq(schema.returnsTable.id, id)).limit(1);
+    set.status = 201;
+    return { return: row[0] };
+  })
+
+  // ============ P1: Outlet stock (opname) ============
+  .get('/api/outlet-stocks', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    const url = new URL(request.url);
+    const outletId = url.searchParams.get('outlet_id');
+    const base = db.select().from(schema.outletStocks);
+    const rows = await (outletId ? base.where(eq(schema.outletStocks.outletId, Number(outletId))) : base)
+      .orderBy(asc(schema.outletStocks.id)).all();
+    return { stocks: rows };
+  })
+
+  .put('/api/outlet-stocks', async ({ body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, DOC_MUTATION_ROLES)) return forbidden(set);
+
+    const input = body as Record<string, any>;
+    if (input.outletId == null || input.productId == null || !Number.isFinite(Number(input.qty))) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'outletId, productId, qty wajib' } };
+    }
+    const outletId = Number(input.outletId);
+    const productId = Number(input.productId);
+    const qty = Math.max(0, Math.round(Number(input.qty)));
+    const now = new Date().toISOString();
+
+    const existing = await db.select().from(schema.outletStocks)
+      .where(and(eq(schema.outletStocks.outletId, outletId), eq(schema.outletStocks.productId, productId)))
+      .limit(1);
+    if (existing[0]) {
+      await db.update(schema.outletStocks)
+        .set({ qty, productName: input.productName ?? existing[0].productName, updatedById: user.id, updatedAt: now })
+        .where(eq(schema.outletStocks.id, existing[0].id));
+    } else {
+      await insertReturningId(schema.outletStocks, {
+        outletId, productId,
+        productName: input.productName ?? null,
+        qty, updatedById: user.id, updatedAt: now,
+      });
+    }
+    const row = await db.select().from(schema.outletStocks)
+      .where(and(eq(schema.outletStocks.outletId, outletId), eq(schema.outletStocks.productId, productId)))
+      .limit(1);
+    return { stock: row[0] };
+  })
+
+  // ============ P1: Daily call plan (PJP) ============
+  .get('/api/call-plans', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    const url = new URL(request.url);
+    const date = url.searchParams.get('date');
+    const salesman = url.searchParams.get('salesman');
+    const conditions = [];
+    if (date) conditions.push(eq(schema.callPlans.planDate, date));
+    if (salesman) conditions.push(eq(schema.callPlans.salesman, salesman));
+    const base = db.select().from(schema.callPlans);
+    const rows = await (conditions.length ? base.where(and(...conditions)) : base)
+      .orderBy(asc(schema.callPlans.salesman), asc(schema.callPlans.id)).all();
+    const bySalesman: Record<string, { planned: number; visited: number; pjp: number; nonPjp: number }> = {};
+    for (const r of rows as any[]) {
+      const entry = bySalesman[r.salesman] ?? { planned: 0, visited: 0, pjp: 0, nonPjp: 0 };
+      entry.planned += 1;
+      if (r.status === 'visited') entry.visited += 1;
+      if (r.isPjp) entry.pjp += 1; else entry.nonPjp += 1;
+      bySalesman[r.salesman] = entry;
+    }
+    return { plans: rows, summary: bySalesman };
+  })
+
+  .post('/api/call-plans', async ({ body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, DOC_MUTATION_ROLES)) return forbidden(set);
+
+    const input = body as Record<string, any>;
+    if (!input.salesman || !input.planDate || input.outletId == null) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'salesman, planDate, outletId wajib' } };
+    }
+    // Idempotent: the same outlet on the same day for the same salesman is one plan row.
+    const existing = await db.select().from(schema.callPlans)
+      .where(and(
+        eq(schema.callPlans.salesman, input.salesman),
+        eq(schema.callPlans.planDate, input.planDate),
+        eq(schema.callPlans.outletId, Number(input.outletId)),
+      )).limit(1);
+    if (existing[0]) return { plan: existing[0] };
+
+    let outletName: string | null = input.outletName ?? null;
+    const o = await db.select().from(schema.outlets)
+      .where(eq(schema.outlets.id, Number(input.outletId))).limit(1);
+    outletName = o[0]?.name ?? outletName;
+
+    const id = await insertReturningId(schema.callPlans, {
+      salesman: input.salesman,
+      planDate: input.planDate,
+      outletId: Number(input.outletId),
+      outletName,
+      isPjp: input.isPjp === false ? 0 : 1,
+      createdById: user.id,
+    });
+    const row = await db.select().from(schema.callPlans)
+      .where(eq(schema.callPlans.id, id)).limit(1);
+    set.status = 201;
+    return { plan: row[0] };
+  })
+
+  .patch('/api/call-plans/:id', async ({ params, body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, DOC_MUTATION_ROLES)) return forbidden(set);
+
+    const input = (body ?? {}) as Record<string, any>;
+    if (!['planned', 'visited', 'skipped'].includes(input.status)) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'status harus planned, visited, atau skipped' } };
+    }
+    const rows = await db.select().from(schema.callPlans)
+      .where(eq(schema.callPlans.id, Number(params.id))).limit(1);
+    if (!rows[0]) {
+      set.status = 404;
+      return { error: { code: 'NOT_FOUND', message: 'Call plan not found' } };
+    }
+    await db.update(schema.callPlans).set({
+      status: input.status,
+      visitedAt: input.status === 'visited' ? new Date().toISOString() : null,
+    }).where(eq(schema.callPlans.id, Number(params.id)));
+    const updated = await db.select().from(schema.callPlans)
+      .where(eq(schema.callPlans.id, Number(params.id))).limit(1);
+    return { plan: updated[0] };
+  })
+
+  // ============ P1: In-app inbox ============
+  .get('/api/notifications', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    const rows = await db.select().from(schema.notifications)
+      .where(eq(schema.notifications.userId, user.id))
+      .orderBy(desc(schema.notifications.id)).limit(50).all();
+    return { notifications: rows, unread: rows.filter((r: any) => !r.isRead).length };
+  })
+
+  .post('/api/notifications/:id/read', async ({ params, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    const rows = await db.select().from(schema.notifications)
+      .where(eq(schema.notifications.id, Number(params.id))).limit(1);
+    if (!rows[0] || rows[0].userId !== user.id) {
+      set.status = 404;
+      return { error: { code: 'NOT_FOUND', message: 'Notification not found' } };
+    }
+    await db.update(schema.notifications).set({ isRead: 1 })
+      .where(eq(schema.notifications.id, Number(params.id)));
+    return { ok: true };
+  })
+
+  // ============ P1: Summary report (PJP/EC, sales, collection, target) ============
+  .get('/api/reports/p1', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+
+    const url = new URL(request.url);
+    const period = url.searchParams.get('period'); // YYYY-MM, optional
+    const date = url.searchParams.get('date');     // YYYY-MM-DD for call plan, optional
+    const inPeriod = (value: string | null | undefined) => !period || String(value ?? '').startsWith(period);
+
+    const docs = (await db.select().from(schema.incentiveDocuments).all())
+      .filter((d: any) => inPeriod(d.period));
+    const finalDocs = docs.filter((d: any) => d.status === 'Final');
+    const pays = (await db.select().from(schema.payments).all())
+      .filter((p: any) => inPeriod(String(p.createdAt ?? '').slice(0, 7)));
+    const plans = (await db.select().from(schema.callPlans).all())
+      .filter((p: any) => !date || p.planDate === date);
+
+    const golongan = await db.select().from(schema.golonganRows).all();
+    const docIds = new Set(docs.map((d: any) => d.id));
+    const targetRows = golongan.filter((g: any) => docIds.has(g.documentId));
+    const targetTotal = targetRows.reduce((s: number, g: any) => s + (g.target ?? 0), 0);
+    const achievementTotal = targetRows.reduce((s: number, g: any) => s + (g.achievement ?? 0), 0);
+
+    const byMethod: Record<string, number> = {};
+    for (const p of pays as any[]) {
+      const key = p.method ?? 'Tunai';
+      byMethod[key] = (byMethod[key] ?? 0) + p.amount;
+    }
+
+    return {
+      sales: {
+        documents: docs.length,
+        final: finalDocs.length,
+        draft: docs.length - finalDocs.length,
+        totalValue: docs.reduce((s: number, d: any) => s + (d.insentifTotal ?? 0), 0),
+      },
+      collection: {
+        payments: pays.length,
+        total: pays.reduce((s: number, p: any) => s + p.amount, 0),
+        byMethod,
+      },
+      callPlan: {
+        planned: plans.length,
+        visited: plans.filter((p: any) => p.status === 'visited').length,
+        pjp: plans.filter((p: any) => p.isPjp).length,
+        nonPjp: plans.filter((p: any) => !p.isPjp).length,
+      },
+      target: {
+        golonganRows: targetRows.length,
+        targetTotal,
+        achievementTotal,
+        percentage: targetTotal > 0 ? (achievementTotal / targetTotal) * 100 : 0,
+      },
+    };
   })
 
   // ============ Live Tracking (2D map) ============
@@ -1246,6 +1709,9 @@ export const app = new Elysia()
           if (p.outletId == null || !Number.isFinite(amount) || amount <= 0) {
             throw new Error('payload.outletId dan payload.amount (> 0) wajib');
           }
+          if (p.method != null && !PAYMENT_METHODS.includes(p.method)) {
+            throw new Error(`payload.method harus salah satu: ${PAYMENT_METHODS.join(', ')}`);
+          }
           if (p.documentId != null) {
             const open = await documentOpenAmount(Number(p.documentId));
             if (open != null && amount > open) {
@@ -1314,6 +1780,83 @@ export const app = new Elysia()
           }
           await recordSyncOp(deviceId, user.id, 'create', 'time_session', op.payload, 'synced', op.id ? String(op.id) : undefined);
           results.push({ ...base, status: 'synced' });
+        } else if (op.entity === 'approval' && op.operation === 'create') {
+          const p = op.payload ?? {};
+          if (!APPROVAL_TYPES.includes(p.type)) {
+            throw new Error(`payload.type harus salah satu: ${APPROVAL_TYPES.join(', ')}`);
+          }
+          const approvalId = await insertReturningId(schema.approvalRequests, {
+            type: p.type,
+            payload: JSON.stringify(p.payload ?? {}),
+            requestedById: user.id,
+            requestedBy: user.username,
+            note: p.note ?? null,
+          });
+          await recordSyncOp(deviceId, user.id, 'create', 'approval', op.payload, 'synced', op.id ? String(op.id) : undefined, approvalId);
+          results.push({ ...base, status: 'synced', serverId: approvalId });
+        } else if (op.entity === 'return' && op.operation === 'create') {
+          const p = op.payload ?? {};
+          if (!p.reason) throw new Error('payload.reason wajib');
+          const amount = Number(p.amount ?? 0);
+          if (!Number.isFinite(amount) || amount < 0) throw new Error('payload.amount harus angka >= 0');
+          const returnId = await insertReturningId(schema.returnsTable, {
+            outletId: p.outletId != null ? Number(p.outletId) : null,
+            outletName: p.outletName ?? null,
+            documentId: p.documentId != null ? Number(p.documentId) : null,
+            salesman: p.salesman ?? user.username,
+            product: p.product ?? null,
+            reason: p.reason,
+            amount,
+            note: p.note ?? null,
+            createdById: user.id,
+          });
+          await recordSyncOp(deviceId, user.id, 'create', 'return', op.payload, 'synced', op.id ? String(op.id) : undefined, returnId);
+          results.push({ ...base, status: 'synced', serverId: returnId });
+        } else if (op.entity === 'outlet_stock' && op.operation === 'create') {
+          const p = op.payload ?? {};
+          if (p.outletId == null || p.productId == null || !Number.isFinite(Number(p.qty))) {
+            throw new Error('payload.outletId, payload.productId, payload.qty wajib');
+          }
+          const outletId = Number(p.outletId);
+          const productId = Number(p.productId);
+          const qty = Math.max(0, Math.round(Number(p.qty)));
+          const now = new Date().toISOString();
+          const existing = await db.select().from(schema.outletStocks)
+            .where(and(eq(schema.outletStocks.outletId, outletId), eq(schema.outletStocks.productId, productId)))
+            .limit(1);
+          let stockId: number;
+          if (existing[0]) {
+            stockId = existing[0].id;
+            await db.update(schema.outletStocks)
+              .set({ qty, productName: p.productName ?? existing[0].productName, updatedById: user.id, updatedAt: now })
+              .where(eq(schema.outletStocks.id, stockId));
+          } else {
+            stockId = await insertReturningId(schema.outletStocks, {
+              outletId, productId, productName: p.productName ?? null, qty, updatedById: user.id, updatedAt: now,
+            });
+          }
+          await recordSyncOp(deviceId, user.id, 'create', 'outlet_stock', op.payload, 'synced', op.id ? String(op.id) : undefined, stockId);
+          results.push({ ...base, status: 'synced', serverId: stockId });
+        } else if (op.entity === 'call_plan' && op.operation === 'create') {
+          const p = op.payload ?? {};
+          if (!p.planDate || p.outletId == null) throw new Error('payload.planDate dan payload.outletId wajib');
+          const salesman = p.salesman ?? user.username;
+          const existing = await db.select().from(schema.callPlans)
+            .where(and(
+              eq(schema.callPlans.salesman, salesman),
+              eq(schema.callPlans.planDate, p.planDate),
+              eq(schema.callPlans.outletId, Number(p.outletId)),
+            )).limit(1);
+          const planId = existing[0]?.id ?? await insertReturningId(schema.callPlans, {
+            salesman,
+            planDate: p.planDate,
+            outletId: Number(p.outletId),
+            outletName: p.outletName ?? null,
+            isPjp: p.isPjp === false ? 0 : 1,
+            createdById: user.id,
+          });
+          await recordSyncOp(deviceId, user.id, 'create', 'call_plan', op.payload, 'synced', op.id ? String(op.id) : undefined, planId);
+          results.push({ ...base, status: 'synced', serverId: planId });
         } else {
           throw new Error(`Unsupported entity/operation: ${String(op.entity)}/${String(op.operation)}`);
         }

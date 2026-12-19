@@ -693,6 +693,50 @@ test('outlet registration, AR summary, and payment recording', async () => {
   expect(noId.status).toBe(422);
 });
 
+test('payment method validation and payment history', async () => {
+  const created = await call('POST', '/api/outlets', {
+    token: superToken,
+    body: { name: 'Toko Riwayat', branchId: 1, creditLimit: 5_000_000, latitude: -3.31, longitude: 114.59 },
+  });
+  const outletId = created.json.outlet.id;
+  const doc = await call('POST', '/api/documents', {
+    token: superToken,
+    body: { period: '2026-12', formatId: 1, salesman: 'SARI', outletId, insentifTotal: 2_000_000 },
+  });
+  const docId = doc.json.document.id;
+  await call('POST', `/api/documents/${docId}/finalize`, { token: superToken });
+
+  // Unknown method is rejected
+  const bad = await call('POST', '/api/payments', {
+    token: superToken,
+    body: { outletId, documentId: docId, amount: 100_000, method: 'Bitcoin' },
+  });
+  expect(bad.status).toBe(422);
+
+  // Partial payment with a real method
+  const ok = await call('POST', '/api/payments', {
+    token: superToken,
+    body: { outletId, documentId: docId, amount: 500_000, method: 'Transfer', note: 'Angsuran' },
+  });
+  expect(ok.status).toBe(201);
+
+  // History: filtered by outlet, joined with the outlet name
+  const list = await call('GET', `/api/payments?outlet_id=${outletId}`, { token: superToken });
+  expect(list.status).toBe(200);
+  expect(list.json.total).toBe(1);
+  expect(list.json.payments[0].amount).toBe(500_000);
+  expect(list.json.payments[0].method).toBe('Transfer');
+  expect(list.json.payments[0].outletName).toBe('Toko Riwayat');
+
+  // History: filtered by document
+  const byDoc = await call('GET', `/api/payments?document_id=${docId}`, { token: superToken });
+  expect(byDoc.json.total).toBe(1);
+
+  // History requires auth
+  const noAuth = await call('GET', '/api/payments');
+  expect(noAuth.status).toBe(401);
+});
+
 test('sync batch creates outlets and payments offline-first', async () => {
   const res = await call('POST', '/api/sync/batch', {
     token: superToken,
@@ -714,6 +758,148 @@ test('sync batch creates outlets and payments offline-first', async () => {
   expect(res.json.results[0].status).toBe('synced');
   expect(typeof res.json.results[0].serverId).toBe('number');
   expect(res.json.results[1].status).toBe('synced');
+});
+
+// ============ P1 modules ============
+
+test('approval queue: outlet request approved creates the outlet, double decide is 409', async () => {
+  const created = await call('POST', '/api/approvals', {
+    token: superToken,
+    body: {
+      type: 'outlet',
+      payload: { name: 'Toko Approval', ownerName: 'Bu Sari', latitude: -3.30, longitude: 114.58, creditLimit: 2_000_000 },
+      note: 'Outlet baru dari mobile',
+    },
+  });
+  expect(created.status).toBe(201);
+  expect(created.json.approval.status).toBe('pending');
+  const id = created.json.approval.id;
+
+  // Invalid type is rejected
+  const bad = await call('POST', '/api/approvals', { token: superToken, body: { type: 'saldo', payload: {} } });
+  expect(bad.status).toBe(422);
+
+  const list = await call('GET', '/api/approvals?type=outlet&status=pending', { token: superToken });
+  expect(list.status).toBe(200);
+  expect(list.json.approvals.some((a: any) => a.id === id)).toBe(true);
+  expect(typeof list.json.approvals[0].payload).toBe('object');
+
+  const decided = await call('POST', `/api/approvals/${id}/decide`, {
+    token: superToken, body: { status: 'approved', note: 'Lokasi valid' },
+  });
+  expect(decided.status).toBe(200);
+  expect(decided.json.approval.status).toBe('approved');
+  expect(typeof decided.json.outletId).toBe('number');
+
+  const outlet = db.select().from(schema.outlets)
+    .where(eq(schema.outlets.id, decided.json.outletId)).all()[0];
+  expect(outlet.name).toBe('Toko Approval');
+
+  const again = await call('POST', `/api/approvals/${id}/decide`, {
+    token: superToken, body: { status: 'rejected' },
+  });
+  expect(again.status).toBe(409);
+
+  // Approver inbox ping + requester decision ping
+  const inbox = await call('GET', '/api/notifications', { token: superToken });
+  expect(inbox.status).toBe(200);
+  expect(inbox.json.unread).toBeGreaterThan(0);
+  const firstId = inbox.json.notifications[0].id;
+  const read = await call('POST', `/api/notifications/${firstId}/read`, { token: superToken });
+  expect(read.status).toBe(200);
+});
+
+test('attendance approval validates action and rejects unknown decision status', async () => {
+  const created = await call('POST', '/api/approvals', {
+    token: superToken,
+    body: { type: 'attendance', payload: { action: 'in', latitude: -3.31, longitude: 114.59 } },
+  });
+  expect(created.status).toBe(201);
+
+  const bad = await call('POST', '/api/approvals', {
+    token: superToken, body: { type: 'attendance', payload: { action: 'lunch' } },
+  });
+  expect(bad.status).toBe(422);
+
+  const badDecision = await call('POST', `/api/approvals/${created.json.approval.id}/decide`, {
+    token: superToken, body: { status: 'maybe' },
+  });
+  expect(badDecision.status).toBe(422);
+});
+
+test('returns: create, validation, and filtering', async () => {
+  const created = await call('POST', '/api/returns', {
+    token: superToken,
+    body: { outletId: 1, product: 'Indomie Goreng', reason: 'Rusak', amount: 25_000, note: 'Kemasan sobek' },
+  });
+  expect(created.status).toBe(201);
+  expect(created.json.return.reason).toBe('Rusak');
+
+  const missingReason = await call('POST', '/api/returns', {
+    token: superToken, body: { outletId: 1, amount: 1000 },
+  });
+  expect(missingReason.status).toBe(422);
+
+  const list = await call('GET', '/api/returns?outlet_id=1', { token: superToken });
+  expect(list.status).toBe(200);
+  expect(list.json.returns.some((r: any) => r.reason === 'Rusak')).toBe(true);
+});
+
+test('outlet stock upsert keeps one row per outlet+product', async () => {
+  const first = await call('PUT', '/api/outlet-stocks', {
+    token: superToken,
+    body: { outletId: 1, productId: 1, productName: 'Brand A', qty: 10 },
+  });
+  expect(first.status).toBe(200);
+  expect(first.json.stock.qty).toBe(10);
+
+  const second = await call('PUT', '/api/outlet-stocks', {
+    token: superToken,
+    body: { outletId: 1, productId: 1, productName: 'Brand A', qty: 4 },
+  });
+  expect(second.status).toBe(200);
+  expect(second.json.stock.qty).toBe(4);
+
+  const list = await call('GET', '/api/outlet-stocks?outlet_id=1', { token: superToken });
+  expect(list.json.stocks.filter((s: any) => s.productId === 1).length).toBe(1);
+});
+
+test('call plan: idempotent create, summary, and visited status', async () => {
+  const body = { salesman: 'SARI', planDate: '2026-12-19', outletId: 1, isPjp: true };
+  const created = await call('POST', '/api/call-plans', { token: superToken, body });
+  expect([200, 201]).toContain(created.status);
+  const planId = created.json.plan.id;
+
+  const dup = await call('POST', '/api/call-plans', { token: superToken, body });
+  expect(dup.json.plan.id).toBe(planId);
+
+  const updated = await call('PATCH', `/api/call-plans/${planId}`, {
+    token: superToken, body: { status: 'visited' },
+  });
+  expect(updated.status).toBe(200);
+  expect(updated.json.plan.status).toBe('visited');
+  expect(updated.json.plan.visitedAt).toBeTruthy();
+
+  const list = await call('GET', '/api/call-plans?date=2026-12-19', { token: superToken });
+  expect(list.json.summary.SARI.planned).toBe(1);
+  expect(list.json.summary.SARI.visited).toBe(1);
+
+  const bad = await call('PATCH', `/api/call-plans/${planId}`, {
+    token: superToken, body: { status: 'late' },
+  });
+  expect(bad.status).toBe(422);
+});
+
+test('P1 summary report aggregates the modules', async () => {
+  const res = await call('GET', '/api/reports/p1?period=2026-12&date=2026-12-19', { token: superToken });
+  expect(res.status).toBe(200);
+  expect(res.json.sales.documents).toBeGreaterThan(0);
+  expect(typeof res.json.sales.totalValue).toBe('number');
+  expect(res.json.collection.payments).toBeGreaterThan(0);
+  expect(typeof res.json.collection.byMethod).toBe('object');
+  expect(res.json.callPlan.planned).toBeGreaterThan(0);
+  expect(res.json.callPlan.visited).toBeGreaterThan(0);
+  expect(typeof res.json.target.percentage).toBe('number');
 });
 
 // ============ Seed ============

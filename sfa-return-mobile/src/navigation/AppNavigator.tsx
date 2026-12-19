@@ -23,6 +23,10 @@ import { ActivityProgressScreen } from '../screens/activity/ActivityProgressScre
 import { RegisterOutletScreen } from '../screens/outlets/RegisterOutletScreen';
 import { ArCollectionScreen } from '../screens/ar/ArCollectionScreen';
 import { ProductCatalogScreen } from '../screens/catalog/ProductCatalogScreen';
+import { ApprovalsScreen } from '../screens/approvals/ApprovalsScreen';
+import { ReturnsScreen } from '../screens/returns/ReturnsScreen';
+import { OutletStockScreen } from '../screens/stock/OutletStockScreen';
+import { InboxScreen } from '../screens/inbox/InboxScreen';
 
 // Icons
 import { DashboardIcon, OrdersIcon, SyncIcon } from '../components/Icons';
@@ -53,6 +57,10 @@ function DashboardStack() {
       <MainStack.Screen name="RegisterOutlet" component={RegisterOutletScreen} />
       <MainStack.Screen name="ArCollection" component={ArCollectionScreen} />
       <MainStack.Screen name="ProductCatalog" component={ProductCatalogScreen} />
+      <MainStack.Screen name="Approvals" component={ApprovalsScreen} />
+      <MainStack.Screen name="Returns" component={ReturnsScreen} />
+      <MainStack.Screen name="OutletStock" component={OutletStockScreen} />
+      <MainStack.Screen name="Inbox" component={InboxScreen} />
       <MainStack.Screen name="Profile" component={ProfileScreen} />
     </MainStack.Navigator>
   );
