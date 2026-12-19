@@ -299,6 +299,31 @@ export default function Orders() {
               </div>
             )}
 
+            {(() => {
+              const meta = (doc.kwitansi && typeof doc.kwitansi === 'object')
+                ? doc.kwitansi as Record<string, any> : null;
+              const entries = meta
+                ? [
+                    ['PONO', meta.pono],
+                    ['TOP', meta.topDays != null ? `${meta.topDays} hari` : null],
+                    ['Tgl Kirim', meta.deliveryDate],
+                    ['Tipe Order', meta.orderType],
+                    ['Split Invoice', meta.splitInvoice != null ? formatIDR(Number(meta.splitInvoice)) : null],
+                  ].filter(([, v]) => v != null && v !== '')
+                : [];
+              if (entries.length === 0) return null;
+              return (
+                <div className="rounded-lg bg-map-ground p-3 border border-light-outline-variant grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {entries.map(([label, value]) => (
+                    <div key={String(label)} className="flex flex-col">
+                      <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">{String(label)}</span>
+                      <span className="font-mono text-mono-sm tabular-nums text-light-on-surface">{String(value)}</span>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
+
             {doc.photoUrl && (
               <a
                 href={doc.photoUrl}

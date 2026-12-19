@@ -60,6 +60,13 @@ export function OrderEntryScreen() {
   const [period, setPeriod] = useState('');
   const [wilayah, setWilayah] = useState('');
   const [insentifTotal, setInsentifTotal] = useState('');
+  // Order meta, stored in kwitansi JSON like the ESKA header extras.
+  const [pono, setPono] = useState('');
+  const [topDays, setTopDays] = useState('');
+  const [deliveryDate, setDeliveryDate] = useState('');
+  const [orderType, setOrderType] = useState('Reguler');
+  const [splitInvoice, setSplitInvoice] = useState('');
+  const [itemDiscounts, setItemDiscounts] = useState<Record<number, string>>({});
   const [docKind, setDocKind] = useState<'sales' | 'spv'>('sales');
   const [golongan, setGolongan] = useState<GolonganDraft[]>([
     { key: 'g-1', label: '', target: '', achievement: '' },
@@ -129,15 +136,28 @@ export function OrderEntryScreen() {
       return `${parts.join(', ')} ${brandById(it.productId)?.name ?? ''}`;
     })
     .join('; ');
-  // One line per product x unit, the ESKA FOrderD1 shape.
+  // One line per product x unit, the ESKA FOrderD1 shape. Item discounts are
+  // spread over the product's unit lines proportionally to each line's value.
+  const discountOf = (productId: number): number =>
+    Math.max(0, Number((itemDiscounts[productId] ?? '').replace(/[^0-9]/g, '')) || 0);
+
   const orderLines = orderItems.flatMap((it) => {
     const b = brandById(it.productId);
     if (!b) return [];
-    const lines: Array<Record<string, unknown>> = [];
-    if (it.karton > 0) lines.push({ productId: b.id, productName: b.name, uom: 'Karton', qty: it.karton, unitPrice: b.priceKarton ?? 0, amount: it.karton * (b.priceKarton ?? 0) });
-    if (it.box > 0) lines.push({ productId: b.id, productName: b.name, uom: 'Box', qty: it.box, unitPrice: b.priceBox ?? 0, amount: it.box * (b.priceBox ?? 0) });
-    if (it.pcs > 0) lines.push({ productId: b.id, productName: b.name, uom: 'PCS', qty: it.pcs, unitPrice: b.pricePcs ?? 0, amount: it.pcs * (b.pricePcs ?? 0) });
-    return lines;
+    const raw: Array<{ uom: string; qty: number; price: number }> = [];
+    if (it.karton > 0) raw.push({ uom: 'Karton', qty: it.karton, price: b.priceKarton ?? 0 });
+    if (it.box > 0) raw.push({ uom: 'Box', qty: it.box, price: b.priceBox ?? 0 });
+    if (it.pcs > 0) raw.push({ uom: 'PCS', qty: it.pcs, price: b.pricePcs ?? 0 });
+    const rawTotal = raw.reduce((s, l) => s + l.qty * l.price, 0);
+    const disc = Math.min(discountOf(it.productId), rawTotal);
+    return raw.map((l) => {
+      const gross = l.qty * l.price;
+      const lineDisc = rawTotal > 0 ? Math.round(disc * (gross / rawTotal)) : 0;
+      return {
+        productId: b.id, productName: b.name, uom: l.uom,
+        qty: l.qty, unitPrice: l.price, discount: lineDisc, amount: gross - lineDisc,
+      };
+    });
   });
   const criteria = criteriaData?.criteria ?? [];
 
@@ -237,6 +257,13 @@ export function OrderEntryScreen() {
           achievementValue: parseMoney(criteriaAch[c.id] ?? '') ?? 0,
         })),
       orderLines,
+      kwitansi: {
+        ...(pono.trim() ? { pono: pono.trim() } : {}),
+        ...(topDays.trim() ? { topDays: topDays.trim() } : {}),
+        ...(deliveryDate.trim() ? { deliveryDate: deliveryDate.trim() } : {}),
+        orderType,
+        ...(splitInvoice.trim() ? { splitInvoice: Number(splitInvoice.replace(/[^0-9]/g, '')) } : {}),
+      },
     };
 
     setSaving(true);
@@ -317,6 +344,36 @@ export function OrderEntryScreen() {
 
         <Label style={styles.fieldLabel}>Wilayah</Label>
         <TextInput style={styles.input} value={wilayah} onChangeText={setWilayah} placeholder="Wilayah / territory" placeholderTextColor="#94A3B8" />
+
+        <Label style={styles.fieldLabel}>PONO / No. Pesanan</Label>
+        <TextInput style={styles.input} value={pono} onChangeText={setPono} placeholder="Nomor pesanan (opsional)" placeholderTextColor="#94A3B8" />
+
+        <View style={styles.metaRow}>
+          <View style={styles.metaCol}>
+            <Label style={styles.fieldLabel}>TOP (hari)</Label>
+            <TextInput style={styles.input} value={topDays} onChangeText={setTopDays} placeholder="30" placeholderTextColor="#94A3B8" keyboardType="numeric" />
+          </View>
+          <View style={styles.metaCol}>
+            <Label style={styles.fieldLabel}>Tanggal Kirim</Label>
+            <TextInput style={styles.input} value={deliveryDate} onChangeText={setDeliveryDate} placeholder="YYYY-MM-DD" placeholderTextColor="#94A3B8" />
+          </View>
+        </View>
+
+        <Label style={styles.fieldLabel}>Tipe Order</Label>
+        <View style={styles.kindRow}>
+          {['Reguler', 'Back Order', 'Topping Up'].map((t) => (
+            <TouchableOpacity
+              key={t}
+              onPress={() => setOrderType(t)}
+              style={[styles.kindChip, orderType === t && styles.kindChipActive]}
+            >
+              <LabelSm style={{ color: orderType === t ? '#FFFFFF' : '#475569' }}>{t}</LabelSm>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        <Label style={styles.fieldLabel}>Split Invoice (Rp, opsional)</Label>
+        <TextInput style={styles.input} value={splitInvoice} onChangeText={setSplitInvoice} placeholder="0" placeholderTextColor="#94A3B8" keyboardType="numeric" />
 
         <Label style={styles.fieldLabel}>Insentif Total (Rp)</Label>
         <TextInput
@@ -414,6 +471,17 @@ export function OrderEntryScreen() {
                       </View>
                     </View>
                   ))}
+                  <View style={styles.itemDiscRow}>
+                    <Label style={{ color: '#475569' }}>Diskon item (Rp)</Label>
+                    <TextInput
+                      style={[styles.input, styles.itemDiscInput]}
+                      value={itemDiscounts[it.productId] ?? ''}
+                      onChangeText={(v) => setItemDiscounts((prev) => ({ ...prev, [it.productId]: v }))}
+                      keyboardType="numeric"
+                      placeholder="0"
+                      placeholderTextColor="#94A3B8"
+                    />
+                  </View>
                 </View>
               );
             })}
@@ -628,6 +696,10 @@ const styles = StyleSheet.create({
     paddingTop: 12, borderTopWidth: 1, borderTopColor: '#E2E8F0', marginTop: 8,
   },
   discInput: { flex: 1, marginLeft: 12, textAlign: 'right' },
+  metaRow: { flexDirection: 'row', gap: 8 },
+  metaCol: { flex: 1 },
+  itemDiscRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
+  itemDiscInput: { flex: 1, textAlign: 'right' },
   ppnRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
   ppnChip: {
     borderRadius: 9999, paddingHorizontal: 12, paddingVertical: 5,
