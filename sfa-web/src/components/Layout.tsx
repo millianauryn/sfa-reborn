@@ -329,7 +329,7 @@ export default function Layout() {
           }`}
         >
           {/* Drawer header */}
-          <div className="h-14 shrink-0 px-3 flex items-center justify-between gap-2 border-b border-light-outline-variant">
+          <div className="h-[56px] shrink-0 px-3 flex items-center justify-between gap-2 border-b border-light-outline-variant">
             <div className="flex items-center gap-2 min-w-0">
               <h2 className="font-headline font-bold text-title-md text-light-on-surface truncate">{drawerTitle}</h2>
               <span className="px-1.5 py-0.5 rounded-full bg-map-ground text-light-on-surface-variant font-label text-label-sm tabular-nums whitespace-nowrap">
@@ -469,7 +469,7 @@ export default function Layout() {
           </nav>
 
           {/* Sticky drawer footer */}
-          <div className="shrink-0 h-12 px-3 flex items-center justify-between gap-2 border-t border-light-outline-variant">
+          <div className="shrink-0 h-[48px] px-3 flex items-center justify-between gap-2 border-t border-light-outline-variant">
             <span className="inline-flex items-center gap-1.5 min-w-0">
               <span className={`w-2 h-2 rounded-full shrink-0 ${pendingBatches > 0 ? 'bg-warm-amber' : 'bg-signal-green'}`} />
               <span className="font-mono text-mono-sm text-light-on-surface-variant truncate">
