@@ -270,23 +270,24 @@ export function DashboardScreen() {
         <View style={styles.menuSection}>
           <View style={styles.menuHeader}>
             <Title>Menu Cepat</Title>
-            <Mono>12 Modul</Mono>
+            <Mono>13 Modul</Mono>
           </View>
           <View style={styles.menuGrid}>
             {[
-              { label: 'Input Order', screen: 'OrderEntry', icon: <PackageIcon size={24} color="#1E40AF" />, bg: '#EFF6FF' },
-              { label: 'Katalog', screen: 'ProductCatalog', icon: <PackageIcon size={24} color="#111827" />, bg: '#F1F5F9' },
-              { label: 'Penagihan AR', screen: 'ArCollection', icon: <DollarIcon size={24} color="#16A34A" />, bg: '#F6FFF1' },
-              { label: 'Activity', screen: 'ActivityProgress', icon: <TargetIcon size={24} color="#111827" />, bg: '#F1F5F9' },
-              { label: 'Batch Sync', screen: 'Sync', icon: <SyncIcon size={24} color="#D97706" />, bg: '#FFFBEB' },
-              { label: 'Absensi', screen: 'Profile', icon: <ClockIcon size={24} color="#16A34A" />, bg: '#F6FFF1' },
-              { label: 'Outlet Baru', screen: 'RegisterOutlet', icon: <MapPinIcon size={24} color="#DC2626" />, bg: '#FEF2F2' },
-              { label: 'Pengajuan', screen: 'Approvals', icon: <ClockIcon size={24} color="#D97706" />, bg: '#FFFBEB' },
-              { label: 'Retur', screen: 'Returns', icon: <ReturnIcon size={24} color="#DC2626" />, bg: '#FEF2F2' },
-              { label: 'Stock Outlet', screen: 'OutletStock', icon: <PackageIcon size={24} color="#1E40AF" />, bg: '#EFF6FF' },
-              { label: 'Stock Gudang', screen: 'StockLocation', icon: <PackageIcon size={24} color="#0369A1" />, bg: '#F0F9FF' },
-              { label: 'Inbox', screen: 'Inbox', icon: <BellIcon size={24} color="#111827" />, bg: '#F1F5F9' },
-            ].map((item) => (
+              { label: 'Input Order', screen: 'OrderEntry', icon: <PackageIcon size={22} color="#84CC16" />, bg: '#293040' },
+              { label: 'Call Plan', screen: 'CallPlan', icon: <CalendarIcon size={22} color="#111827" />, bg: '#F1F5F9' },
+              { label: 'Riwayat Order', screen: 'Orders', icon: <ReturnIcon size={22} color="#111827" />, bg: '#F1F5F9' },
+              { label: 'Outlet Baru', screen: 'RegisterOutlet', icon: <MapPinIcon size={22} color="#DC2626" />, bg: '#FEF2F2' },
+              { label: 'Retur Barang', screen: 'Returns', icon: <ReturnIcon size={22} color="#DC2626" />, bg: '#FEF2F2' },
+              { label: 'Penagihan AR', screen: 'ArCollection', icon: <DollarIcon size={22} color="#16A34A" />, bg: '#F6FFF1' },
+              { label: 'Activity', screen: 'ActivityProgress', icon: <TargetIcon size={22} color="#111827" />, bg: '#F1F5F9' },
+              { label: 'Katalog SKU', screen: 'ProductCatalog', icon: <PackageIcon size={22} color="#1E40AF" />, bg: '#EFF6FF' },
+              { label: 'Batch Sync', screen: 'Sync', icon: <SyncIcon size={22} color="#D97706" />, bg: '#FFFBEB' },
+              { label: 'Stock Outlet', screen: 'OutletStock', icon: <PackageIcon size={22} color="#1E40AF" />, bg: '#EFF6FF' },
+              { label: 'Stock Gudang', screen: 'StockLocation', icon: <PackageIcon size={22} color="#0369A1" />, bg: '#F0F9FF' },
+              { label: 'Inbox', screen: 'Inbox', icon: <BellIcon size={22} color="#111827" />, bg: '#F1F5F9' },
+              { label: 'Absensi', screen: 'Approvals', icon: <ClockIcon size={22} color="#16A34A" />, bg: '#F6FFF1' },
+            ].map((item, index) => (
               <TouchableOpacity
                 key={item.label}
                 style={styles.menuBtn}
@@ -427,11 +428,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center',
     justifyContent: 'space-between', gap: 8, marginBottom: 8,
   },
-  menuGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  menuGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   menuBtn: {
-    width: '23.5%', height: 84,
-    alignItems: 'center', justifyContent: 'center', gap: 4,
-    paddingVertical: 10, paddingHorizontal: 6,
+    width: '31.5%', height: 84,
+    alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: 10, paddingHorizontal: 4,
     borderRadius: 12,
   },
   menuIcon: {
