@@ -10,6 +10,7 @@ export const users = mysqlTable('users', {
   passwordHash: text('password_hash').notNull(),
   role: varchar('role', { length: 32 }).notNull(),
   salesCode: varchar('sales_code', { length: 64 }),
+  deviceId: varchar('device_id', { length: 128 }),
   positionId: int('position_id'),
   avatarKey: varchar('avatar_key', { length: 128 }),
   avatarColor: varchar('avatar_color', { length: 32 }),

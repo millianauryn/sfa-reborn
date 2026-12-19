@@ -89,8 +89,9 @@ export interface MasterData {
 export interface UserRow {
   id: number;
   username: string;
-  role: 'superadmin' | 'officer' | 'observer';
+  role: 'superadmin' | 'admin' | 'supervisor' | 'direksi' | 'sales' | 'officer' | 'observer';
   salesCode: string | null;
+  deviceId: string | null;
   positionId: number | null;
   active: boolean;
   createdAt: string;

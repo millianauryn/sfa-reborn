@@ -17,12 +17,18 @@ import { Button } from '../../components/Button';
 import { InputField } from '../../components/InputField';
 import { Label, BodySm, Mono } from '../../components/Typography';
 import { LogoIcon, EyeOffIcon, EyeOnIcon, ForwardIcon, CityGridWatermark } from '../../components/Icons';
+import { getDeviceId } from '../../services/offlineQueue';
 
 export function LoginScreen() {
   const { login } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [deviceId, setDeviceId] = useState('-');
+
+  useEffect(() => {
+    getDeviceId().then(setDeviceId);
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
@@ -167,6 +173,9 @@ export function LoginScreen() {
               <View style={styles.statusDot} />
               <Mono>Offline JWT Token Ready • SQLite</Mono>
             </View>
+            {/* Shown so the sales user can tell the super admin which device
+                to assign to this account. */}
+            <Mono style={styles.deviceText}>Device ID: {deviceId}</Mono>
           </View>
 
           {error ? (
@@ -278,6 +287,11 @@ const styles = StyleSheet.create({
     paddingBottom: 32,
     paddingTop: 16,
     alignItems: 'center',
+  },
+  deviceText: {
+    marginTop: 6,
+    color: '#94A3B8',
+    textAlign: 'center',
   },
   statusPill: {
     flexDirection: 'row',

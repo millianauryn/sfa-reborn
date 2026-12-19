@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { useAuthStore, type User } from '../stores';
 import { api, setAuthToken, getAuthToken, type LoginResponse } from '../utils/api';
+import { getDeviceId } from '../services/offlineQueue';
 import {
   clearSession,
   restoreSession,
@@ -18,6 +19,15 @@ const secureStore: KVStorage = {
 };
 
 interface MeResponse { user: User }
+
+// The mobile app is the salesman surface only. Admins and supervisors use
+// the web dashboard, so other roles are rejected at login and on restore.
+const MOBILE_ROLES = ['sales'];
+function assertMobileRole(user: User): void {
+  if (!MOBILE_ROLES.includes(user.role)) {
+    throw new Error('Aplikasi mobile hanya untuk Sales. Gunakan web SFA untuk admin dan supervisor.');
+  }
+}
 
 interface AuthContextType {
   user: User | null;
@@ -45,7 +55,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const restore = async () => {
       try {
         const restored = await restoreSession(secureStore, AsyncStorage);
-        if (restored) {
+        if (restored && !MOBILE_ROLES.includes(restored.user.role)) {
+          // Admin session on the phone: sign out and send them to the web.
+          await clearSession(secureStore, AsyncStorage);
+          setAuthToken(null);
+          storeLogout();
+        } else if (restored) {
           setAuthToken(restored.token);
           storeLogin(restored.user, restored.token);
           try {
@@ -69,10 +84,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = async (username: string, password: string) => {
-    const response = await api.post<LoginResponse>('/auth/login', { username, password });
+    // The device marker is part of the login: a sales account can be locked
+    // to exactly one phone by the admin.
+    const deviceId = await getDeviceId();
+    const response = await api.post<LoginResponse>('/auth/login', { username, password, deviceId });
     if (!response.user || !response.token) {
       throw new Error('Login gagal: respons server tidak valid');
     }
+    assertMobileRole(response.user);
     setAuthToken(response.token);
     storeLogin(response.user, response.token);
     await saveSession(secureStore, AsyncStorage, response.user, response.token);

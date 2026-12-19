@@ -313,7 +313,9 @@ export function DashboardScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F8FAFC' },
-  scrollContent: { paddingBottom: 32 },
+  // Room for the floating tab bar (height + margins), or the last menu row
+  // stays clipped and unreachable.
+  scrollContent: { paddingBottom: 140 },
   loading: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F8FAFC' },
   loadingText: { color: '#475569', fontSize: 14 },
   header: {
@@ -426,7 +428,7 @@ const styles = StyleSheet.create({
   },
   menuGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   menuBtn: {
-    flex: 1, minWidth: '23%', maxWidth: '24%',
+    width: '23.5%', height: 92,
     alignItems: 'center', justifyContent: 'center', gap: 6,
     paddingVertical: 16, paddingHorizontal: 8,
     borderRadius: 12,

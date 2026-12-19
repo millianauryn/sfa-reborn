@@ -10,6 +10,8 @@ export const users = sqliteTable('users', {
   passwordHash: text('password_hash').notNull(),
   role: text('role', { enum: ['superadmin', 'admin', 'supervisor', 'direksi', 'sales', 'officer', 'observer'] }).notNull(),
   salesCode: text('sales_code'),
+  // Device binding for sales: when set, only this mobile device may log in.
+  deviceId: text('device_id'),
   positionId: integer('position_id'),
   avatarKey: text('avatar_key'),
   avatarColor: text('avatar_color'),

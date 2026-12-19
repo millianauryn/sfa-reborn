@@ -902,6 +902,44 @@ test('P1 summary report aggregates the modules', async () => {
   expect(typeof res.json.target.percentage).toBe('number');
 });
 
+test('sales device binding: a locked account cannot log in from another phone', async () => {
+  const created = await call('POST', '/api/users', {
+    token: superToken,
+    body: { username: 'salesdev', password: 'sales1234', role: 'sales' },
+  });
+  expect(created.status).toBe(201);
+  const userId = created.json.user.id;
+
+  const first = await call('POST', '/api/auth/login', {
+    body: { username: 'salesdev', password: 'sales1234', deviceId: 'dev-phone-A' },
+  });
+  expect(first.status).toBe(200);
+
+  // Super admin locks the account to phone A
+  const bound = await call('PATCH', `/api/users/${userId}`, {
+    token: superToken, body: { deviceId: 'dev-phone-A' },
+  });
+  expect(bound.status).toBe(200);
+
+  const wrongPhone = await call('POST', '/api/auth/login', {
+    body: { username: 'salesdev', password: 'sales1234', deviceId: 'dev-phone-B' },
+  });
+  expect(wrongPhone.status).toBe(403);
+  expect(wrongPhone.json.error.code).toBe('DEVICE_MISMATCH');
+
+  const rightPhone = await call('POST', '/api/auth/login', {
+    body: { username: 'salesdev', password: 'sales1234', deviceId: 'dev-phone-A' },
+  });
+  expect(rightPhone.status).toBe(200);
+
+  // Unlocking lets another phone in again
+  await call('PATCH', `/api/users/${userId}`, { token: superToken, body: { deviceId: null } });
+  const unlocked = await call('POST', '/api/auth/login', {
+    body: { username: 'salesdev', password: 'sales1234', deviceId: 'dev-phone-B' },
+  });
+  expect(unlocked.status).toBe(200);
+});
+
 // ============ Seed ============
 
 test('re-seeding is rejected', async () => {

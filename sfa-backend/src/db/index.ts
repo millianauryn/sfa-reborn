@@ -40,6 +40,7 @@ if (dbDialect === 'mariadb') {
       password_hash TEXT NOT NULL,
       role VARCHAR(32) NOT NULL,
       sales_code VARCHAR(64),
+      device_id VARCHAR(128),
       position_id INT,
       avatar_key VARCHAR(128),
       avatar_color VARCHAR(32),
@@ -359,6 +360,7 @@ if (dbDialect === 'mariadb') {
   for (const col of ['owner_name VARCHAR(255)', 'phone VARCHAR(64)', 'credit_limit DOUBLE']) {
     try { await mariadbPool.query(`ALTER TABLE outlets ADD COLUMN ${col}`); } catch { /* exists */ }
   }
+  try { await mariadbPool.query('ALTER TABLE users ADD COLUMN device_id VARCHAR(128)'); } catch { /* exists */ }
   try { await mariadbPool.query('ALTER TABLE incentive_documents ADD COLUMN outlet_id INT'); } catch { /* exists */ }
   try { await mariadbPool.query('ALTER TABLE location_points ADD COLUMN outlet_id INT'); } catch { /* exists */ }
   try { await mariadbPool.query('ALTER TABLE sync_queue ADD COLUMN op_id VARCHAR(128)'); } catch { /* exists */ }
@@ -389,6 +391,7 @@ if (dbDialect === 'mariadb') {
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL CHECK (role IN ('superadmin', 'admin', 'supervisor', 'direksi', 'sales', 'officer', 'observer')),
       sales_code TEXT,
+      device_id TEXT,
       position_id INTEGER,
       avatar_key TEXT,
       avatar_color TEXT,
@@ -729,10 +732,38 @@ if (dbDialect === 'mariadb') {
   for (const col of ['owner_name TEXT', 'phone TEXT', 'credit_limit REAL']) {
     try { sqlite.exec(`ALTER TABLE outlets ADD COLUMN ${col}`); } catch { /* exists */ }
   }
+  try { sqlite.exec('ALTER TABLE users ADD COLUMN device_id TEXT'); } catch { /* exists */ }
   try { sqlite.exec('ALTER TABLE incentive_documents ADD COLUMN outlet_id INTEGER'); } catch { /* exists */ }
   try { sqlite.exec('ALTER TABLE location_points ADD COLUMN outlet_id INTEGER'); } catch { /* exists */ }
   try { sqlite.exec('ALTER TABLE sync_queue ADD COLUMN op_id TEXT'); } catch { /* exists */ }
   try { sqlite.exec('ALTER TABLE sync_queue ADD COLUMN server_id INTEGER'); } catch { /* exists */ }
+  // Older dev DBs kept a 3-role CHECK constraint. SQLite cannot alter a
+  // CHECK, so rebuild the users table once when 'sales' is not allowed.
+  const usersDdl = sqlite.query("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'").get() as { sql?: string } | null;
+  if (usersDdl?.sql && !usersDdl.sql.includes("'sales'")) {
+    sqlite.exec(`
+      PRAGMA foreign_keys = OFF;
+      CREATE TABLE users_rebuilt (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('superadmin', 'admin', 'supervisor', 'direksi', 'sales', 'officer', 'observer')),
+        sales_code TEXT,
+        device_id TEXT,
+        position_id INTEGER,
+        avatar_key TEXT,
+        avatar_color TEXT,
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      INSERT INTO users_rebuilt (id, username, password_hash, role, sales_code, device_id, position_id, avatar_key, avatar_color, active, created_at, updated_at)
+        SELECT id, username, password_hash, role, sales_code, device_id, position_id, avatar_key, avatar_color, active, created_at, updated_at FROM users;
+      DROP TABLE users;
+      ALTER TABLE users_rebuilt RENAME TO users;
+      PRAGMA foreign_keys = ON;
+    `);
+  }
   // Idempotent replay guard: one synced row per client op id (NULLs allowed).
   // After the ALTERs so existing DBs have the column first.
   sqlite.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_syncqueue_opid ON sync_queue(op_id)');

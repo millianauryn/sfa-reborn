@@ -48,6 +48,7 @@ interface NewUserForm {
   password: string;
   role: string;
   salesCode: string;
+  deviceId: string;
   positionId: number | null;
 }
 
@@ -56,7 +57,7 @@ export default function UsersRBAC() {
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<UserRow | null>(null);
   const [form, setForm] = useState<NewUserForm>({
-    username: '', password: '', role: 'sales', salesCode: '', positionId: null,
+    username: '', password: '', role: 'sales', salesCode: '', deviceId: '', positionId: null,
   });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -72,7 +73,7 @@ export default function UsersRBAC() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users'] });
       setShowModal(false);
-      setForm({ username: '', password: '', role: 'sales', salesCode: '', positionId: null });
+      setForm({ username: '', password: '', role: 'sales', salesCode: '', deviceId: '', positionId: null });
     },
     onError: (err: any) => setError(err?.message ?? 'Gagal membuat akun'),
   });
@@ -103,14 +104,14 @@ export default function UsersRBAC() {
   }, [showModal]);
 
   const openCreate = () => {
-    setForm({ username: '', password: '', role: 'sales', salesCode: '', positionId: null });
+    setForm({ username: '', password: '', role: 'sales', salesCode: '', deviceId: '', positionId: null });
     setEditing(null);
     setError(null);
     setShowModal(true);
   };
 
   const openEdit = (u: UserRow) => {
-    setForm({ username: u.username, password: '', role: u.role, salesCode: u.salesCode ?? '', positionId: u.positionId ?? null });
+    setForm({ username: u.username, password: '', role: u.role, salesCode: u.salesCode ?? '', deviceId: u.deviceId ?? '', positionId: u.positionId ?? null });
     setEditing(u);
     setError(null);
     setShowModal(true);
@@ -207,6 +208,11 @@ export default function UsersRBAC() {
                   {u.salesCode && (
                     <span className="inline-flex items-center px-2 py-0.5 rounded-sm bg-map-ground text-light-on-surface-variant border border-light-outline-variant font-label text-label-sm whitespace-nowrap">
                       {u.salesCode}
+                    </span>
+                  )}
+                  {u.deviceId && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-gps-verified-soft text-light-on-surface border border-gps-verified font-mono text-mono-sm whitespace-nowrap" title="HP yang terkunci ke akun ini">
+                      HP: {u.deviceId}
                     </span>
                   )}
                 </div>
@@ -362,6 +368,20 @@ export default function UsersRBAC() {
                   placeholder="SLS-001 (opsional)"
                   className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant px-3 py-2 text-body-md text-light-on-surface outline-none focus:border-obsidian-charcoal"
                 />
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <label className="font-label text-label-sm text-light-on-surface">Device ID (kunci HP sales)</label>
+                <input
+                  type="text"
+                  value={form.deviceId}
+                  onChange={(e) => setForm({ ...form, deviceId: e.target.value })}
+                  placeholder="dev-xxxx (lihat di layar login HP sales)"
+                  className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant px-3 py-2 text-body-md text-light-on-surface outline-none focus:border-obsidian-charcoal"
+                />
+                <span className="font-body text-body-sm text-light-on-surface-variant">
+                  Isi untuk mengunci akun sales ke satu HP. Kosongkan untuk membuka kunci.
+                </span>
               </div>
 
               <div className="flex flex-col gap-2">

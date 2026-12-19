@@ -48,6 +48,7 @@ async function publicUser(user: typeof schema.users.$inferSelect) {
     username: user.username,
     role: user.role,
     salesCode: user.salesCode,
+    deviceId: user.deviceId ?? null,
     positionId: user.positionId,
     branchIds: branches.map((b: any) => b.branchId),
   };
@@ -310,7 +311,7 @@ export const app = new Elysia()
   }))
   // ============ Auth ============
   .post('/api/auth/login', async ({ body, set }) => {
-    const { username, password } = body as { username: string; password: string };
+    const { username, password, deviceId } = body as { username: string; password: string; deviceId?: string };
     if (!username || !password) {
       set.status = 400;
       return { error: { code: 'VALIDATION_ERROR', message: 'Username dan password wajib diisi' } };
@@ -349,6 +350,19 @@ export const app = new Elysia()
     }
 
     loginAttempts.delete(attemptKey);
+
+    // Device binding: a sales account locked to one phone cannot log in from
+    // another. The binding is assigned by an admin in the web dashboard.
+    if (user.role === 'sales' && user.deviceId && String(deviceId ?? '') !== user.deviceId) {
+      await audit(user.id, 'auth.login.device_mismatch', 'user', user.id);
+      set.status = 403;
+      return {
+        error: {
+          code: 'DEVICE_MISMATCH',
+          message: 'Akun ini terkunci ke HP lain. Hubungi super admin untuk memindahkan perangkat.',
+        },
+      };
+    }
 
     const { token, tokenHash, expiresAt } = createToken();
     await db.insert(schema.sessions).values({ tokenHash, userId: user.id, expiresAt }).run();
@@ -719,6 +733,7 @@ export const app = new Elysia()
       passwordHash: hashPassword(password),
       role,
       salesCode: input.salesCode ? String(input.salesCode).trim() : null,
+      deviceId: input.deviceId ? String(input.deviceId).trim() : null,
       positionId: input.positionId ? Number(input.positionId) : null,
       active: true,
     });
@@ -767,6 +782,8 @@ export const app = new Elysia()
     }
     if (input.active !== undefined) updates.active = Boolean(input.active);
     if (input.salesCode !== undefined) updates.salesCode = input.salesCode ? String(input.salesCode).trim() : null;
+    // Device binding: set to lock the sales account to one phone, null to unlock.
+    if (input.deviceId !== undefined) updates.deviceId = input.deviceId ? String(input.deviceId).trim() : null;
     if (input.positionId !== undefined) updates.positionId = input.positionId ? Number(input.positionId) : null;
     if (input.password !== undefined) {
       if (String(input.password).length < 8) {
