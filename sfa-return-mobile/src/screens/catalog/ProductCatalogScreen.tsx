@@ -29,6 +29,7 @@ interface MasterDataResponse {
 export function ProductCatalogScreen() {
   const navigation = useNavigation<any>();
   const [search, setSearch] = useState('');
+  const [principalFilter, setPrincipalFilter] = useState<number | 'all'>('all');
   const [refreshing, setRefreshing] = useState(false);
 
   const { data, refetch } = useQuery({
@@ -50,9 +51,10 @@ export function ProductCatalogScreen() {
     const q = search.trim().toLowerCase();
     return all
       .filter((b) => b.isActive === 1)
+      .filter((b) => principalFilter === 'all' || b.principalId === principalFilter)
       .filter((b) => !q || b.name.toLowerCase().includes(q)
         || (principalNames.get(b.principalId) ?? '').toLowerCase().includes(q));
-  }, [data, search]);
+  }, [data, search, principalFilter]);
 
   return (
     <ScrollView
@@ -85,6 +87,19 @@ export function ProductCatalogScreen() {
         </View>
       </View>
 
+      {/* Principal filter pills */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.pillScroll}>
+        {([{ id: 'all' as const, name: 'Semua' }, ...(data?.principals ?? [])]).map((p) => (
+          <TouchableOpacity
+            key={String(p.id)}
+            onPress={() => setPrincipalFilter(p.id)}
+            style={[styles.pill, principalFilter === p.id && styles.pillActive]}
+          >
+            <LabelSm style={{ color: principalFilter === p.id ? '#FFFFFF' : '#475569' }}>{p.name}</LabelSm>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+
       {/* Catalog cards */}
       {brands.map((b) => (
         <Card key={b.id} variant="outlined" style={styles.card}>
@@ -94,7 +109,7 @@ export function ProductCatalogScreen() {
             </View>
             <View style={styles.brandTitle}>
               <Title>{b.name}</Title>
-              <Mono>{principalNames.get(b.principalId) ?? `principal #${b.principalId}`}</Mono>
+              <Mono>SKU-{b.id} • {principalNames.get(b.principalId) ?? `principal #${b.principalId}`}</Mono>
             </View>
             {b.promo ? (
               <View style={styles.promoBadge}>
@@ -150,6 +165,12 @@ const styles = StyleSheet.create({
   },
   topTitle: { flex: 1, minWidth: 0, gap: 2 },
   searchWrap: { paddingHorizontal: 16, marginBottom: 12 },
+  pillScroll: { paddingHorizontal: 16, marginBottom: 12 },
+  pill: {
+    borderRadius: 9999, paddingHorizontal: 14, paddingVertical: 6, marginRight: 8,
+    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
+  },
+  pillActive: { backgroundColor: '#111827', borderColor: '#111827' },
   searchBox: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
