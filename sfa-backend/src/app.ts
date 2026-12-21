@@ -427,6 +427,35 @@ export const app = new Elysia()
     return { user: await publicUser(user), token };
   })
 
+  // Self-service password change: any logged-in user, current password required.
+  .post('/api/auth/change-password', async ({ body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    const rows = await db.select().from(schema.users)
+      .where(eq(schema.users.id, user.id)).limit(1);
+    if (!rows[0]) return unauthorized(set);
+
+    const { currentPassword, newPassword } = (body ?? {}) as Record<string, string>;
+    if (!currentPassword || !newPassword) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'Password lama dan baru wajib diisi' } };
+    }
+    if (String(newPassword).length < 8) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'Password baru minimal 8 karakter' } };
+    }
+    if (!verifyPassword(String(currentPassword), rows[0].passwordHash)) {
+      set.status = 401;
+      return { error: { code: 'AUTH_INVALID', message: 'Password lama salah' } };
+    }
+    await db.update(schema.users).set({
+      passwordHash: hashPassword(String(newPassword)),
+      updatedAt: new Date().toISOString(),
+    }).where(eq(schema.users.id, user.id));
+    await audit(user.id, 'auth.password.change', 'user', user.id);
+    return { success: true };
+  })
+
   .post('/api/auth/logout', async ({ set, request }) => {
     const token = extractToken(request);
     if (token) {

@@ -1064,6 +1064,39 @@ test('warehouse and van stock upsert per location', async () => {
   expect(invalid.status).toBe(422);
 });
 
+test('change own password requires the current one', async () => {
+  const created = await call('POST', '/api/users', {
+    token: superToken,
+    body: { username: 'pwuser', password: 'password1', role: 'sales' },
+  });
+  expect(created.status).toBe(201);
+  const login = await call('POST', '/api/auth/login', {
+    body: { username: 'pwuser', password: 'password1', deviceId: 'dev-pw' },
+  });
+  expect(login.status).toBe(200);
+  const token = login.json.token;
+
+  const wrong = await call('POST', '/api/auth/change-password', {
+    token, body: { currentPassword: 'salah', newPassword: 'password2' },
+  });
+  expect(wrong.status).toBe(401);
+
+  const short = await call('POST', '/api/auth/change-password', {
+    token, body: { currentPassword: 'password1', newPassword: 'short' },
+  });
+  expect(short.status).toBe(422);
+
+  const ok = await call('POST', '/api/auth/change-password', {
+    token, body: { currentPassword: 'password1', newPassword: 'password2' },
+  });
+  expect(ok.status).toBe(200);
+
+  const relogin = await call('POST', '/api/auth/login', {
+    body: { username: 'pwuser', password: 'password2', deviceId: 'dev-pw' },
+  });
+  expect(relogin.status).toBe(200);
+});
+
 // ============ Seed ============
 
 test('re-seeding is rejected', async () => {
