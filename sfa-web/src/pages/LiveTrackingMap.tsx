@@ -110,9 +110,10 @@ function FitBounds({ points }: { points: Array<{ latitude: number; longitude: nu
 }
 
 export default function LiveTrackingMap() {
-  const [regionId, setRegionId] = useState('all');
-  const [branchId, setBranchId] = useState('all');
-  const [salesman, setSalesman] = useState('all');
+  // Nothing is loaded until a region is chosen: no default "All" query.
+  const [regionId, setRegionId] = useState('');
+  const [branchId, setBranchId] = useState('');
+  const [salesman, setSalesman] = useState('');
   const [legendOpen, setLegendOpen] = useState(true);
   // Playback (rekam jejak): one salesman, replayed along his GPS points
   const [playbackName, setPlaybackName] = useState<string | null>(null);
@@ -150,15 +151,16 @@ export default function LiveTrackingMap() {
   });
 
   const params = new URLSearchParams();
-  if (regionId !== 'all') params.set('region_id', regionId);
-  if (branchId !== 'all') params.set('branch_id', branchId);
-  if (salesman !== 'all') params.set('salesman', salesman);
+  if (regionId) params.set('region_id', regionId);
+  if (branchId) params.set('branch_id', branchId);
+  if (salesman) params.set('salesman', salesman);
 
-  // Live refresh every 30s
+  // Live refresh every 30s, only after a region is picked.
   const { data: tracking } = useQuery<TrackingResponse>({
     queryKey: ['tracking', regionId, branchId, salesman],
     queryFn: () => api.get(`/api/tracking?${params.toString()}`),
     refetchInterval: 30_000,
+    enabled: regionId !== '',
   });
 
   // Playback points: all GPS points of the selected salesman on the chosen date,
@@ -231,7 +233,7 @@ export default function LiveTrackingMap() {
 
   const regions = master?.regions ?? [];
   const branches = (master?.branches ?? [])
-    .filter((b) => regionId === 'all' || String(b.regionId) === regionId);
+    .filter((b) => !regionId || String(b.regionId) === regionId);
   // Stable option list (positions + any salesman seen in points), so selecting
   // one rep never collapses the dropdown.
   const salesOptions = Array.from(new Set([
@@ -247,30 +249,34 @@ export default function LiveTrackingMap() {
           <Select
             ariaLabel="Filter by Region"
             value={regionId}
-            onChange={(v) => { setRegionId(v); setBranchId('all'); setSalesman('all'); }}
-            options={[{ value: 'all', label: 'All Regions' }, ...regions.map((r) => ({ value: String(r.id), label: r.name }))]}
+            onChange={(v) => { setRegionId(v); setBranchId(''); setSalesman(''); }}
+            options={[{ value: '', label: 'Pilih Region' }, ...regions.map((r) => ({ value: String(r.id), label: r.name }))]}
           />
 
           <Select
             ariaLabel="Filter by Cabang"
             value={branchId}
-            onChange={(v) => { setBranchId(v); setSalesman('all'); }}
-            options={[{ value: 'all', label: 'All Cabang' }, ...branches.map((b) => ({ value: String(b.id), label: b.name }))]}
+            onChange={(v) => { setBranchId(v); setSalesman(''); }}
+            options={regionId
+              ? [{ value: '', label: 'Semua Cabang' }, ...branches.map((b) => ({ value: String(b.id), label: b.name }))]
+              : [{ value: '', label: 'Pilih Region dulu' }]}
           />
 
           <Select
             ariaLabel="Filter by Sales"
             value={salesman}
             onChange={setSalesman}
-            options={[
-              { value: 'all', label: 'All Sales' },
-              ...(salesOptions.length > 0 ? salesOptions : (positions?.positions ?? []).map((p) => p.name))
-                .map((s) => ({ value: s, label: s })),
-            ]}
+            options={regionId
+              ? [
+                  { value: '', label: 'Semua Sales' },
+                  ...(salesOptions.length > 0 ? salesOptions : (positions?.positions ?? []).map((p) => p.name))
+                    .map((s) => ({ value: s, label: s })),
+                ]
+              : [{ value: '', label: 'Pilih Region dulu' }]}
           />
 
           <span className="font-label text-label-md text-light-on-surface whitespace-nowrap tabular-nums ml-auto pl-1">
-            {salesmen.length} sales live • 30s
+            {regionId ? `${salesmen.length} sales live • 30s` : 'Pilih region untuk memuat'}
           </span>
 
           <button
