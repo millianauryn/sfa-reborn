@@ -62,7 +62,10 @@ export function SpvDocumentScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <HeadlineMd>Dokumen SPV</HeadlineMd>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <HeadlineMd>Dokumen SPV</HeadlineMd>
+          <StatusBadge status="info" label="SPV View" />
+        </View>
         <BodySm>Review dan finalisasi dokumen supervisor — {drafts} Draft menunggu.</BodySm>
       </View>
 

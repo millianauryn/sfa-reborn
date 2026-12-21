@@ -46,8 +46,8 @@ export function DocumentsScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <HeadlineMd>Dokumen Incentive</HeadlineMd>
-        <BodySm>Semua dokumen Draft/Final — sales dan SPV.</BodySm>
+        <HeadlineMd>Dokumen</HeadlineMd>
+        <BodySm>{documents.length} dokumen • Draft dan Final</BodySm>
       </View>
 
       <View style={styles.filterRow}>
@@ -95,7 +95,7 @@ export function DocumentsScreen() {
               <View style={styles.cardTitle}>
                 <FileIcon size={18} color="#1E40AF" />
                 <Title numberOfLines={1}>
-                  #{d.id} • {d.salesman ?? 'Tanpa salesman'}
+                  DOC-{String(d.id).padStart(4, '0')} • {d.salesman ?? 'Tanpa salesman'}
                 </Title>
               </View>
               <ChevronRightIcon size={16} color="#94A3B8" />

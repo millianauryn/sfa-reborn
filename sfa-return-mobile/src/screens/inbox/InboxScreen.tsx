@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
 import { Card } from '../../components/Card';
 import { HeadlineMd, Title, BodySm, Mono } from '../../components/Typography';
-import { BackIcon, BellIcon } from '../../components/Icons';
+import { BackIcon } from '../../components/Icons';
 import { formatDate } from '../../utils/formatters';
 
 interface NotificationRow {
@@ -20,6 +20,7 @@ export function InboxScreen() {
   const navigation = useNavigation<any>();
   const queryClient = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
+  const [filter, setFilter] = useState<'all' | 'unread'>('all');
 
   const { data, refetch } = useQuery<NotificationsResponse>({
     queryKey: ['notifications'],
@@ -32,6 +33,16 @@ export function InboxScreen() {
     await api.post(`/notifications/${n.id}/read`);
     queryClient.invalidateQueries({ queryKey: ['notifications'] });
   };
+
+  const markAllRead = async () => {
+    const unread = (data?.notifications ?? []).filter((n) => !n.isRead);
+    for (const n of unread) {
+      try { await api.post(`/notifications/${n.id}/read`); } catch { /* keep going */ }
+    }
+    queryClient.invalidateQueries({ queryKey: ['notifications'] });
+  };
+
+  const visible = (data?.notifications ?? []).filter((n) => filter === 'all' || !n.isRead);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -52,16 +63,35 @@ export function InboxScreen() {
           <HeadlineMd>Inbox</HeadlineMd>
           <BodySm>{data?.unread ?? 0} belum dibaca</BodySm>
         </View>
-        <View style={styles.bellWrap}>
-          <BellIcon size={20} color="#111827" />
-        </View>
+        {(data?.unread ?? 0) > 0 && (
+          <TouchableOpacity onPress={markAllRead} style={styles.markAllBtn}>
+            <Mono style={{ color: '#1E40AF' }}>Tandai Semua</Mono>
+          </TouchableOpacity>
+        )}
       </View>
 
-      {(data?.notifications ?? []).map((n) => (
+      <View style={styles.filterRow}>
+        {(['all', 'unread'] as const).map((f) => (
+          <TouchableOpacity
+            key={f}
+            onPress={() => setFilter(f)}
+            style={[styles.chip, filter === f && styles.chipActive]}
+          >
+            <Mono style={{ color: filter === f ? '#FFFFFF' : '#475569' }}>
+              {f === 'all' ? 'Semua' : `Belum Dibaca (${data?.unread ?? 0})`}
+            </Mono>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      {visible.map((n) => (
         <TouchableOpacity key={n.id} onPress={() => markRead(n)} activeOpacity={0.85}>
           <Card variant="outlined" style={n.isRead ? styles.card : { ...styles.card, borderColor: '#111827' }}>
             <View style={styles.rowBetween}>
               <Title numberOfLines={1} style={{ flex: 1 }}>{n.title}</Title>
+              <View style={styles.typeBadge}>
+                <Mono style={{ color: '#475569' }}>{n.type}</Mono>
+              </View>
               {!n.isRead && <View style={styles.unreadDot} />}
             </View>
             {n.body ? <BodySm numberOfLines={2}>{n.body}</BodySm> : null}
@@ -69,7 +99,7 @@ export function InboxScreen() {
           </Card>
         </TouchableOpacity>
       ))}
-      {data && data.notifications.length === 0 && (
+      {data && visible.length === 0 && (
         <Card variant="outlined" style={styles.card}>
           <BodySm>Inbox kosong.</BodySm>
         </Card>
@@ -83,7 +113,20 @@ const styles = StyleSheet.create({
   topBar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 },
   backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0', justifyContent: 'center', alignItems: 'center' },
   topTitle: { flex: 1, minWidth: 0, gap: 2 },
-  bellWrap: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0', justifyContent: 'center', alignItems: 'center' },
+  markAllBtn: {
+    borderRadius: 9999, borderWidth: 1, borderColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF', paddingHorizontal: 10, paddingVertical: 5,
+  },
+  filterRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, marginBottom: 4 },
+  chip: {
+    borderRadius: 9999, paddingHorizontal: 14, paddingVertical: 6,
+    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
+  },
+  chipActive: { backgroundColor: '#111827', borderColor: '#111827' },
+  typeBadge: {
+    borderRadius: 9999, backgroundColor: '#F1F5F9',
+    paddingHorizontal: 8, paddingVertical: 2,
+  },
   card: { marginHorizontal: 16, marginTop: 10, gap: 6 },
   unreadCard: { borderColor: '#111827' },
   rowBetween: { flexDirection: 'row', alignItems: 'center', gap: 8 },
