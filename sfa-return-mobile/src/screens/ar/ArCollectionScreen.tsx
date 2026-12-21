@@ -159,11 +159,8 @@ export function ArCollectionScreen() {
   const utilization = ar?.utilization ?? 0;
 
   return (
-    <ScrollView
-      style={styles.container}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#111827']} />}
-      keyboardShouldPersistTaps="handled"
-    >
+    <View style={styles.container}>
+    <ScrollView style={styles.scroll} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#111827']} />} keyboardShouldPersistTaps="handled">
       {/* Top bar */}
       <View style={styles.topBar}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
@@ -282,16 +279,6 @@ export function ArCollectionScreen() {
               />
             </>
           )}
-          <Button
-            variant="primary"
-            fullWidth
-            loading={paying}
-            onPress={recordPayment}
-            icon={<DollarIcon size={18} color="#FFFFFF" />}
-            iconPosition="left"
-          >
-            Catat Pembayaran
-          </Button>
         </Card>
       )}
 
@@ -315,11 +302,37 @@ export function ArCollectionScreen() {
         </Card>
       )}
     </ScrollView>
+
+    {/* Sticky checkout: total and save stay reachable while scrolling */}
+    <View style={styles.stickyBar}>
+      <View style={styles.stickyTotals}>
+        <Label style={{ color: '#475569' }}>Total Dipilih</Label>
+        <Title style={{ color: '#16A34A' }}>{formatCurrency(selectedTotal)}</Title>
+      </View>
+      <Button
+        variant="primary"
+        loading={paying}
+        disabled={selected.length === 0}
+        onPress={recordPayment}
+        icon={<DollarIcon size={18} color="#FFFFFF" />}
+        iconPosition="left"
+      >
+        Simpan Pembayaran
+      </Button>
+    </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F8FAFC' },
+  scroll: { flex: 1 },
+  stickyBar: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+    paddingHorizontal: 16, paddingVertical: 10,
+    backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: '#E2E8F0',
+  },
+  stickyTotals: { flex: 1, minWidth: 0, gap: 1 },
   topBar: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8,
