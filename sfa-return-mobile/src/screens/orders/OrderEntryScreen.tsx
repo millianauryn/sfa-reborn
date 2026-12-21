@@ -32,7 +32,7 @@ interface CatalogBrand {
   pricePcs: number | null;
   isActive: number;
 }
-interface CatalogMasterData { brands: CatalogBrand[] }
+interface CatalogMasterData { brands: CatalogBrand[]; principals: Array<{ id: number; name: string }> }
 
 interface OrderItem {
   productId: number;
@@ -83,13 +83,13 @@ export function OrderEntryScreen() {
     if (step === 1) {
       if (!salesman.trim()) return Alert.alert('Validasi', 'Salesman wajib diisi.');
       if (!period) return Alert.alert('Validasi', 'Periode wajib dipilih.');
+      setStep(2);
+    } else if (step === 2) {
       const hasItems = orderItems.some((it) => it.karton + it.box + it.pcs > 0)
         || Object.values(bonusQty).some((q) => q > 0);
       if (!hasItems && !noOrderReason) {
         return Alert.alert('Validasi', 'Pilih produk atau alasan tanpa order.');
       }
-      setStep(2);
-    } else if (step === 2) {
       setStep(3);
     }
   };
@@ -143,8 +143,11 @@ export function OrderEntryScreen() {
     staleTime: 600_000,
   });
   const catalog = (catalogData?.brands ?? []).filter((b) => b.isActive === 1);
+  const principals = catalogData?.principals ?? [];
+  const [principalFilter, setPrincipalFilter] = useState<number | 'all'>('all');
   const filteredCatalog = catalog.filter((b) =>
-    b.name.toLowerCase().includes(productSearch.trim().toLowerCase()));
+    (principalFilter === 'all' || b.principalId === principalFilter)
+    && b.name.toLowerCase().includes(productSearch.trim().toLowerCase()));
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
 
   const brandById = (id: number) => catalog.find((b) => b.id === id);
@@ -350,6 +353,25 @@ export function OrderEntryScreen() {
         </BodySm>
       </View>
 
+      {/* Step tabs, same sequence as the ESKA order flow */}
+      <View style={styles.stepTabs}>
+        {([
+          [1, 'Outlet & Info'],
+          [2, 'Produk & Harga'],
+          [3, 'Foto & Review'],
+        ] as const).map(([n, label]) => (
+          <TouchableOpacity
+            key={n}
+            onPress={() => setStep(n)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: step === n }}
+            style={[styles.stepTab, step === n && styles.stepTabActive]}
+          >
+            <LabelSm style={{ color: step === n ? '#FFFFFF' : '#475569' }}>{n}. {label}</LabelSm>
+          </TouchableOpacity>
+        ))}
+      </View>
+
       {/* Main fields */}
       <Card variant="outlined" style={styles.card}>
         {step === 1 && (<>
@@ -373,7 +395,7 @@ export function OrderEntryScreen() {
         <TextInput style={styles.input} value={wilayah} onChangeText={setWilayah} placeholder="Wilayah / territory" placeholderTextColor="#94A3B8" />
 
         </>)}
-        {step === 2 && (<>
+        {step === 3 && (<>
         <Label style={styles.fieldLabel}>PONO / No. Pesanan</Label>
         <TextInput style={styles.input} value={pono} onChangeText={setPono} placeholder="Nomor pesanan (opsional)" placeholderTextColor="#94A3B8" />
 
@@ -433,7 +455,7 @@ export function OrderEntryScreen() {
         <>
           <Title style={styles.sectionTitle}>Item Order (Multi-Unit)</Title>
           <Card variant="outlined" style={styles.card} padding="sm">
-            {step === 1 && (<>
+            {step === 2 && (<>
             <TextInput
               style={styles.input}
               value={productSearch}
@@ -441,6 +463,17 @@ export function OrderEntryScreen() {
               placeholder="Cari produk..."
               placeholderTextColor="#94A3B8"
             />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.productScroll}>
+              {([{ id: 'all' as const, name: 'Semua' }, ...principals]).map((p) => (
+                <TouchableOpacity
+                  key={String(p.id)}
+                  onPress={() => setPrincipalFilter(p.id)}
+                  style={[styles.productChip, principalFilter === p.id && styles.productChipActive]}
+                >
+                  <LabelSm style={{ color: principalFilter === p.id ? '#FFFFFF' : '#475569' }}>{p.name}</LabelSm>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.productScroll}>
               {filteredCatalog.map((b) => (
                 <TouchableOpacity
@@ -552,7 +585,7 @@ export function OrderEntryScreen() {
               </View>
             )}
             </>)}
-            {step === 2 && (<>
+            {step === 3 && (<>
             {orderItems.length > 0 && (
               <>
                 <View style={styles.orderTotalRow}>
@@ -702,9 +735,13 @@ export function OrderEntryScreen() {
         persistent order footer. */}
     <View style={styles.stickyBar}>
       <View style={styles.stickyTotals}>
-        <Label style={{ color: '#475569' }}>Langkah {step}/3 • Grand Total</Label>
-        <Title style={{ color: '#16A34A' }}>{formatCurrency(grandTotal)}</Title>
-        {taxRate > 0 && <Mono style={{ color: '#475569' }}>PPN {taxRate}% • {formatCurrency(taxValue)}</Mono>}
+        <Mono numberOfLines={1} style={{ color: '#475569' }}>
+          Subtotal {formatCurrency(orderTotal)} • Diskon -{formatCurrency(discountValue)} • PPN {taxRate}% {formatCurrency(taxValue)}
+        </Mono>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+          <Label style={{ color: '#475569' }}>Langkah {step}/3 • Grand Total</Label>
+          <Title style={{ color: '#16A34A' }}>{formatCurrency(grandTotal)}</Title>
+        </View>
       </View>
       {step > 1 && (
         <Button variant="outlined" onPress={() => setStep((s) => (s - 1) as 1 | 2 | 3)}>
@@ -744,6 +781,13 @@ const styles = StyleSheet.create({
   },
   stickyTotals: { flex: 1, minWidth: 0, gap: 1 },
   noOrderBox: { gap: 6, marginTop: 8 },
+  stepTabs: { flexDirection: 'row', gap: 6, paddingHorizontal: 16, marginTop: 8 },
+  stepTab: {
+    flex: 1, alignItems: 'center', paddingVertical: 8,
+    borderRadius: 9999, backgroundColor: '#FFFFFF',
+    borderWidth: 1, borderColor: '#E2E8F0',
+  },
+  stepTabActive: { backgroundColor: '#111827', borderColor: '#111827' },
   header: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 8, gap: 4 },
   card: { marginHorizontal: 24, marginTop: 12, gap: 10 },
   gpsRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
