@@ -171,7 +171,7 @@ export function CallPlanScreen() {
       >
         <View style={styles.header}>
           <HeadlineMd>Call Plan</HeadlineMd>
-          <BodySm>Rencana kunjungan dan aktivitas salesman hari ini.</BodySm>
+          <BodySm>Jadwal Rute Hari Ini • {outlets.length} Outlet</BodySm>
         </View>
 
         {/* Automatic geofence stopwatch — visit/travel/istirahat */}
