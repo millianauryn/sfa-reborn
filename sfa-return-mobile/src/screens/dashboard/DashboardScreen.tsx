@@ -153,7 +153,9 @@ export function DashboardScreen() {
             <View style={styles.dateInfo}>
               <View style={styles.dateRow}>
                 <View style={styles.dotGreenSmall} />
-                <Title>03 Des 2026</Title>
+                <Title>
+                  {new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })}
+                </Title>
                 <StatusBadge status="success" label="Hari Aktif" />
               </View>
               <BodySm>Input hanya untuk hari ini • Ganti hari via Absen Go</BodySm>
