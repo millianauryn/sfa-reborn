@@ -106,7 +106,7 @@ export function LoginScreen() {
                 <LogoIcon size={56} color="#FFFFFF" />
               </View>
               <Text style={styles.brandTitle}>SFA Return</Text>
-              <Text style={styles.brandSubtitle}>Field Sales Automation</Text>
+              <Text style={styles.brandSubtitle}>Mobile Sales Force Automation</Text>
             </View>
           </View>
 
@@ -152,6 +152,7 @@ export function LoginScreen() {
               />
 
               <View style={styles.buttonContainer}>
+                <BodySm style={styles.loginHint}>Siap masuk dengan akun sales terdaftar</BodySm>
                 <Button
                   variant="with-icon"
                   size="lg"
@@ -175,7 +176,7 @@ export function LoginScreen() {
             </View>
             {/* Shown so the sales user can tell the super admin which device
                 to assign to this account. */}
-            <Mono style={styles.deviceText}>Device ID: {deviceId}</Mono>
+            <Mono style={styles.deviceText}>Device ID: {deviceId} • Perangkat Terikat</Mono>
           </View>
 
           {error ? (
@@ -251,6 +252,10 @@ const styles = StyleSheet.create({
     fontFamily: FONT.medium,
     fontSize: 13,
     lineHeight: 18,
+    color: '#475569',
+    textAlign: 'center',
+  },
+  loginHint: {
     color: '#475569',
     textAlign: 'center',
   },

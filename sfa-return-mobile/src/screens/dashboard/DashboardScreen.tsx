@@ -31,6 +31,18 @@ interface MasterDataResponse { divisions: any[]; principals: any[]; brands: any[
 export function DashboardScreen() {
   const navigation = useNavigation<any>();
   const { user, loading: authLoading } = useAuth();
+  // Monday-first week for the date strip.
+  const weekDays = useMemo(() => {
+    const today = new Date();
+    const offset = (today.getDay() + 6) % 7;
+    const monday = new Date(today);
+    monday.setDate(today.getDate() - offset);
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(monday);
+      d.setDate(monday.getDate() + i);
+      return d;
+    });
+  }, []);
   const { queueCount } = useOfflineStore();
   const { setDocuments } = useDocumentsStore();
   const { setMasterData } = useMasterDataStore();
@@ -147,7 +159,7 @@ export function DashboardScreen() {
           </View>
         </View>
 
-        {/* Active Date Strip */}
+        {/* Active Date Strip with the week */}
         <Card variant="action" style={styles.dateCard}>
           <View style={styles.dateRowTop}>
             <View style={styles.dateInfo}>
@@ -167,6 +179,23 @@ export function DashboardScreen() {
               <Label style={{ color: '#FFFFFF' }}>Absen Go</Label>
               <ForwardIcon size={18} color="#FFFFFF" />
             </TouchableOpacity>
+          </View>
+
+          {/* Week strip: today is the active day */}
+          <View style={styles.weekStrip}>
+            {weekDays.map((d) => {
+              const isToday = d.toDateString() === new Date().toDateString();
+              return (
+                <View key={d.toISOString()} style={[styles.weekDay, isToday && styles.weekDayActive]}>
+                  <Mono style={{ color: isToday ? '#84CC16' : '#475569' }}>
+                    {d.toLocaleDateString('id-ID', { weekday: 'short' }).slice(0, 3)}
+                  </Mono>
+                  <Title style={{ color: isToday ? '#FFFFFF' : '#111827', fontSize: 14 }}>
+                    {String(d.getDate()).padStart(2, '0')}
+                  </Title>
+                </View>
+              );
+            })}
           </View>
         </Card>
 
@@ -271,7 +300,7 @@ export function DashboardScreen() {
         {/* Quick Menu */}
         <View style={styles.menuSection}>
           <View style={styles.menuHeader}>
-            <Title>Menu Cepat</Title>
+            <Title>Menu Utama</Title>
             <Mono>13 Modul</Mono>
           </View>
           <View style={styles.menuGrid}>
@@ -394,7 +423,13 @@ const styles = StyleSheet.create({
   dotGreen: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#16A34A' },
   dotAmber: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#D97706' },
   dotGreenSmall: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#16A34A' },
-  dateCard: { marginHorizontal: 24, marginTop: 16 },
+  dateCard: { marginHorizontal: 24, marginTop: 16, gap: 10 },
+  weekStrip: { flexDirection: 'row', gap: 4 },
+  weekDay: {
+    flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2,
+    paddingVertical: 6, borderRadius: 10, backgroundColor: '#F8FAFC',
+  },
+  weekDayActive: { backgroundColor: '#111827' },
   dateRowTop: {
     flexDirection: 'row', alignItems: 'center',
     justifyContent: 'space-between', gap: 12,
