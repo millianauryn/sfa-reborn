@@ -42,6 +42,7 @@ export function CallPlanScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [checkingIn, setCheckingIn] = useState(false);
   const [selectedOutletId, setSelectedOutletId] = useState<number | null>(null);
+  const [planFilter, setPlanFilter] = useState<'all' | 'planned' | 'visited' | 'skipped'>('all');
 
   const { data: docsData, refetch } = useQuery({
     queryKey: ['documents'],
@@ -67,6 +68,10 @@ export function CallPlanScreen() {
     enabled: !!user?.username,
   });
   const plans = plansData?.plans ?? [];
+  const visitedCount = plans.filter((p) => p.status === 'visited').length;
+  const plannedCount = plans.filter((p) => p.status === 'planned').length;
+  const skippedCount = plans.filter((p) => p.status === 'skipped').length;
+  const filteredPlans = plans.filter((p) => planFilter === 'all' || p.status === planFilter);
 
   const markVisited = async (planId: number) => {
     try {
@@ -174,6 +179,11 @@ export function CallPlanScreen() {
 
         {/* Summary */}
         <Card variant="action" style={styles.summaryCard}>
+          <View style={styles.progressHeader}>
+            <Label style={{ color: '#475569' }}>Progres Jadwal: {visitedCount} / {plans.length} Outlet</Label>
+            <Mono style={{ color: '#006E2D' }}>{plans.length > 0 ? Math.round((visitedCount / plans.length) * 100) : 0}%</Mono>
+          </View>
+          <BodySm>{plans.length - visitedCount} Belum Visit • {visitedCount} Dikunjungi</BodySm>
           <View style={styles.summaryRow}>
             <View style={styles.summaryItem}>
               <Label style={{ color: '#475569' }}>Dokumen Hari Ini</Label>
@@ -221,18 +231,37 @@ export function CallPlanScreen() {
         </Card>
 
         {/* Today's PJP plan */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.outletScroll}>
+          {([
+            ['all', `Semua (${plans.length})`],
+            ['planned', `Belum Visit (${plannedCount})`],
+            ['visited', `Dikunjungi (${visitedCount})`],
+            ['skipped', `Dilewati (${skippedCount})`],
+          ] as const).map(([key, label]) => (
+            <TouchableOpacity
+              key={key}
+              onPress={() => setPlanFilter(key)}
+              style={[styles.outletChip, planFilter === key && styles.outletChipActive]}
+            >
+              <LabelSm style={{ color: planFilter === key ? '#FFFFFF' : '#475569' }}>{label}</LabelSm>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
         <Title style={styles.sectionTitle}>Rencana Hari Ini (PJP)</Title>
         {plans.length === 0 && (
           <Card variant="outlined" style={styles.emptyCard}>
-            <BodySm>Belum ada rencana. Pilih outlet lalu tambahkan ke rencana.</BodySm>
+            <BodySm>Belum ada rencana. Supervisor meng-assign outlet dari web.</BodySm>
           </Card>
         )}
-        {plans.map((p) => (
+        {filteredPlans.map((p, index) => (
           <Card key={p.id} variant="outlined" style={styles.rowCard}>
             <View style={styles.rowTop}>
               <View style={styles.rowName}>
-                <CalendarIcon size={18} color="#111827" />
+                <View style={styles.planIndex}>
+                  <Mono style={{ color: '#FFFFFF' }}>{index + 1}</Mono>
+                </View>
                 <Title numberOfLines={1}>{p.outletName ?? `Outlet #${p.outletId}`}</Title>
+                {p.isPjp ? <StatusBadge status="info" label="PJP" /> : null}
               </View>
               <StatusBadge
                 status={p.status === 'visited' ? 'success' : p.status === 'skipped' ? 'error' : 'info'}
@@ -311,6 +340,11 @@ const styles = StyleSheet.create({
   scrollContent: { paddingBottom: 32 },
   header: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 8, gap: 4 },
   summaryCard: { marginHorizontal: 24, marginTop: 12, gap: 12 },
+  progressHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  planIndex: {
+    width: 24, height: 24, borderRadius: 12, backgroundColor: '#111827',
+    alignItems: 'center', justifyContent: 'center',
+  },
   summaryRow: { flexDirection: 'row', gap: 12 },
   summaryItem: { flex: 1, gap: 2 },
   checkInBtn: { marginTop: 4 },
