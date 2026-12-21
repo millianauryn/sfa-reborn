@@ -6,9 +6,15 @@ import Select from '../components/Select';
 import { ErrorBanner } from '../components/Feedback';
 import { api } from '../api';
 import { useAuthStore } from '../stores/auth';
-import { formatIDR, formatDate, type DocumentRow, type DocumentDetail, type MasterData } from '../types';
+import { formatIDR, formatDate, localDateISO, type DocumentRow, type DocumentDetail, type MasterData } from '../types';
 
 interface DocumentsResponse { documents: DocumentRow[]; total: number }
+interface TimeSessionLite {
+  salesman: string | null;
+  type: 'visit' | 'travel' | 'break';
+  startedAt: string | number;
+  endedAt: string | number | null;
+}
 type StatusFilter = 'all' | 'Draft' | 'Final';
 
 export default function Orders() {
@@ -36,6 +42,16 @@ export default function Orders() {
     queryFn: () => api.get(`/api/documents/${selectedId}`),
     enabled: selectedId !== null,
   });
+
+  // Active visits (moved from the Visits page): sales currently inside an outlet.
+  const todayStr = localDateISO();
+  const { data: sessionsData } = useQuery<{ sessions: TimeSessionLite[] }>({
+    queryKey: ['time-sessions-live', todayStr],
+    queryFn: () => api.get(`/api/tracking/time-sessions?date=${todayStr}`),
+    refetchInterval: 30_000,
+  });
+  const activeVisits = (sessionsData?.sessions ?? [])
+    .filter((s) => s.type === 'visit' && s.endedAt == null).length;
 
   const docs = data?.documents ?? [];
   const salesmen = useMemo(
@@ -104,6 +120,17 @@ export default function Orders() {
       />
 
       {isError && <ErrorBanner message="Gagal memuat dokumen." onRetry={() => refetch()} />}
+
+      {/* Active visits summary (moved here from Visits) */}
+      <section aria-label="Ringkasan Status Kunjungan">
+        <article className="bg-pure-white rounded-lg border border-light-outline-variant px-3.5 py-2.5 flex items-center justify-between gap-2 max-w-xs">
+          <div className="flex flex-col gap-0.5">
+            <span className="font-label text-label-sm text-light-on-surface-variant">Sedang Kunjungan (Active Visit)</span>
+            <p className="font-headline text-headline-md text-light-on-surface tabular-nums">{activeVisits} Sales di Outlet</p>
+          </div>
+          <span className="w-2.5 h-2.5 rounded-full bg-gps-verified animate-pulse shrink-0" />
+        </article>
+      </section>
 
       {/* Filter bar */}
       <section

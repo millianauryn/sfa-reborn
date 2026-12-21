@@ -32,7 +32,7 @@ const GROUPS: NavGroup[] = [
     items: [
       { to: '/live-map', label: 'Live Tracking Map', icon: MapPin, badge: 'live' },
       { to: '/orders', label: 'Orders', icon: ReceiptText, badge: 'draft' },
-      { to: '/visits', label: 'Visits & Time Audit', icon: ClipboardList },
+      { to: '/visits', label: 'Visits', icon: ClipboardList },
       { to: '/visit-history', label: 'History of Visit', icon: History },
       { to: '/activity-progress', label: 'Activity Progress', icon: Activity },
       { to: '/call-plan', label: 'Call Plan', icon: CalendarCheck },

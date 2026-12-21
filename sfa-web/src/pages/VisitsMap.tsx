@@ -280,31 +280,19 @@ export default function VisitsMap() {
     return true;
   });
 
-  const liveCount = rows.filter((r) => r.tanda.includes('live')).length;
   const selected = filtered.find((r) => r.session.id === selectedId) ?? filtered[0];
 
   return (
     <main className="flex-1 p-4 xl:p-5 flex flex-col gap-4 min-w-0">
       <PageHeader
-        title="Visits & Time Audit"
-        description="Real-time stopwatch audit kunjungan sales, waktu istirahat, dan verifikasi isi orderan"
+        title="Visits"
+        description="Kunjungan sales dan verifikasi isi orderan"
         actions={
           <span className="font-mono text-mono-sm text-light-on-surface-variant px-3 py-1 rounded-full bg-pure-white border border-light-outline-variant whitespace-nowrap">
             {new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })} • WITA (24H)
           </span>
         }
       />
-
-      {/* Summary strip: active visits only */}
-      <section aria-label="Ringkasan Status Kunjungan">
-        <article className="bg-pure-white rounded-lg border border-light-outline-variant px-3.5 py-2.5 flex items-center justify-between gap-2 max-w-xs">
-          <div className="flex flex-col gap-0.5">
-            <span className="font-label text-label-sm text-light-on-surface-variant">Sedang Kunjungan (Active Visit)</span>
-            <p className="font-headline text-headline-md text-light-on-surface tabular-nums">{liveCount} Sales di Outlet</p>
-          </div>
-          <span className="w-2.5 h-2.5 rounded-full bg-gps-verified animate-pulse shrink-0" />
-        </article>
-      </section>
 
       {/* Filter card: date from/to, then cascading Region -> Cabang -> Sales */}
       <section aria-label="Filter Kunjungan" className="bg-pure-white border border-light-outline-variant rounded-md p-3 flex flex-col gap-2.5">
