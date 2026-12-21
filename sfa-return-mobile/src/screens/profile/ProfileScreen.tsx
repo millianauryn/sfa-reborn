@@ -14,6 +14,10 @@ import { UserIcon, ShieldIcon, SyncIcon, TrashIcon, ChevronRightIcon } from '../
 
 const roleLabels: Record<string, string> = {
   superadmin: 'Super Admin',
+  admin: 'Admin',
+  supervisor: 'Supervisor',
+  direksi: 'Direksi',
+  sales: 'Sales',
   officer: 'Officer',
   observer: 'Observer',
 };
@@ -28,6 +32,14 @@ export function ProfileScreen() {
 
   React.useEffect(() => { getDeviceId().then(setDeviceId); }, []);
   React.useEffect(() => { getCheckIns().then(setCheckIns); }, []);
+
+  // First GPS check-in of today = clock-in time.
+  const todayCheckIns = checkIns.filter(
+    (ci) => new Date(ci.at).toDateString() === new Date().toDateString(),
+  );
+  const clockIn = todayCheckIns.length > 0
+    ? new Date(Math.min(...todayCheckIns.map((ci) => ci.at)))
+    : null;
 
   const handleLogout = async () => {
     setBusy('logout');
@@ -97,6 +109,14 @@ export function ProfileScreen() {
             </View>
           </View>
         </View>
+        {clockIn && (
+          <View style={styles.clockPill}>
+            <View style={styles.clockDot} />
+            <Mono style={{ color: '#006E2D' }}>
+              Clock-In: {clockIn.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false })} • Verified GPS
+            </Mono>
+          </View>
+        )}
         <Button
           variant="outlined"
           fullWidth
@@ -138,6 +158,17 @@ export function ProfileScreen() {
           <View style={styles.rowIcon}>
             <SyncIcon size={16} color="#1E40AF" />
             <Body>Buka layar Sync</Body>
+          </View>
+          <ChevronRightIcon size={16} color="#94A3B8" />
+        </View>
+      </Card>
+
+      {/* Attendance and deposit submissions */}
+      <Card variant="interactive" style={styles.card} onPress={() => navigation.navigate('Approvals')}>
+        <View style={styles.rowBetween}>
+          <View style={styles.rowIcon}>
+            <UserIcon size={16} color="#16A34A" />
+            <Body>Absensi & Setoran</Body>
           </View>
           <ChevronRightIcon size={16} color="#94A3B8" />
         </View>
@@ -211,6 +242,12 @@ const styles = StyleSheet.create({
   },
   userInfo: { flex: 1, gap: 6 },
   userBadges: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  clockPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start',
+    borderRadius: 9999, borderWidth: 1, borderColor: 'rgba(22,163,74,0.3)',
+    backgroundColor: '#F6FFF1', paddingHorizontal: 10, paddingVertical: 4,
+  },
+  clockDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#16A34A' },
   refreshBtn: { marginTop: 4 },
   sectionTitle: { marginHorizontal: 24, marginTop: 24, marginBottom: 4 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
