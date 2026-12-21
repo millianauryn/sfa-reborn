@@ -44,6 +44,17 @@ export function OrdersScreen() {
     setRefreshing(false);
   };
 
+  // Today's performance for the hero card (real numbers from the documents).
+  const todayStr = new Date().toDateString();
+  const todayDocs = (data?.documents ?? []).filter(
+    (d: any) => d.docKind === 'sales' && new Date(d.updatedAt).toDateString() === todayStr,
+  );
+  const todayValue = todayDocs.reduce((s: number, d: any) => s + (d.insentifTotal ?? 0), 0);
+  const todayFinal = todayDocs.filter((d: any) => d.status === 'Final').length;
+  const finalPct = todayDocs.length > 0 ? (todayFinal / todayDocs.length) * 100 : 0;
+  const draftCount = (data?.documents ?? []).filter((d: any) => d.docKind === 'sales' && d.status === 'Draft').length;
+  const finalCount = (data?.documents ?? []).filter((d: any) => d.docKind === 'sales' && d.status === 'Final').length;
+
   return (
     <View style={styles.container}>
       {/* Header */}
@@ -51,6 +62,37 @@ export function OrdersScreen() {
         <HeadlineMd>Riwayat Order</HeadlineMd>
         <BodySm>Dokumen incentive salesman (docKind: sales).</BodySm>
       </View>
+
+      {/* Performance hero */}
+      <Card variant="outlined" style={styles.heroCard}>
+        <View style={styles.heroHeader}>
+          <Title>Performa Hari Ini</Title>
+          <Mono style={styles.datePill}>
+            {new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })}
+          </Mono>
+        </View>
+        <View style={styles.heroHeader}>
+          <StatusBadge status={draftCount > 0 ? 'warning' : 'success'} label={draftCount > 0 ? `${draftCount} Draft` : 'All Synced'} />
+          <Mono style={{ color: '#475569' }}>{finalPct.toFixed(0)}% Target Harian</Mono>
+        </View>
+        <View style={styles.heroMetrics}>
+          <View style={styles.metric}>
+            <Label style={{ color: '#475569' }}>Total Omzet</Label>
+            <Title style={{ color: '#111827' }}>{formatCurrency(todayValue)}</Title>
+          </View>
+          <View style={[styles.metric, styles.metricDivider]}>
+            <Label style={{ color: '#475569' }}>Dokumen</Label>
+            <Title style={{ color: '#111827' }}>{todayDocs.length}</Title>
+          </View>
+          <View style={[styles.metric, styles.metricDivider]}>
+            <Label style={{ color: '#475569' }}>Final</Label>
+            <Title style={{ color: '#111827' }}>{todayFinal}</Title>
+          </View>
+        </View>
+        <View style={styles.progressTrack}>
+          <View style={[styles.progressFill, { width: `${Math.min(finalPct, 100)}%` }]} />
+        </View>
+      </Card>
 
       {/* Search + filter */}
       <View style={styles.filterRow}>
@@ -72,7 +114,7 @@ export function OrdersScreen() {
               style={[styles.chip, statusFilter === f && styles.chipActive]}
             >
               <Label style={{ color: statusFilter === f ? '#FFFFFF' : '#475569', fontSize: 12 }}>
-                {f === 'all' ? 'Semua' : f}
+                {f === 'all' ? `Semua (${draftCount + finalCount})` : f === 'Draft' ? `Draft (${draftCount})` : `Final (${finalCount})`}
               </Label>
             </TouchableOpacity>
           ))}
@@ -105,8 +147,9 @@ export function OrdersScreen() {
               <StatusBadge status={d.status === 'Final' ? 'success' : 'warning'} label={d.status} />
             </View>
             <View style={styles.cardMeta}>
-              <Mono>Periode: {d.period ?? '-'}</Mono>
+              <Mono>DOC-{String(d.id).padStart(4, '0')} • {d.period ?? '-'}</Mono>
               <Mono>Wilayah: {d.wilayah ?? '-'}</Mono>
+              {d.product ? <BodySm numberOfLines={1}>{d.product}</BodySm> : null}
             </View>
             <View style={styles.cardBottom}>
               <Mono style={styles.incentive}>{formatCurrency(d.insentifTotal ?? 0)}</Mono>
@@ -134,6 +177,17 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F8FAFC' },
   header: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 8, gap: 4 },
   filterRow: { paddingHorizontal: 24, gap: 10, marginBottom: 12 },
+  heroCard: { marginHorizontal: 24, marginBottom: 12, gap: 10 },
+  heroHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  datePill: {
+    borderRadius: 9999, borderWidth: 1, borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC', paddingHorizontal: 8, paddingVertical: 2, color: '#475569',
+  },
+  heroMetrics: { flexDirection: 'row', alignItems: 'stretch', gap: 8 },
+  metric: { flex: 1, minWidth: 0, gap: 2 },
+  metricDivider: { borderLeftWidth: 1, borderLeftColor: '#E2E8F0', paddingLeft: 8 },
+  progressTrack: { width: '100%', height: 8, borderRadius: 4, backgroundColor: '#F1F5F9', overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 4, backgroundColor: '#84CC16' },
   searchBox: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
