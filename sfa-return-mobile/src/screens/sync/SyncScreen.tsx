@@ -1,10 +1,10 @@
 ﻿import React, { useState } from 'react';
-import { View, Text, ScrollView, Alert, RefreshControl, StyleSheet } from 'react-native';
+import { View, ScrollView, Alert, RefreshControl, StyleSheet, TouchableOpacity } from 'react-native';
 import { useOffline } from '../../hooks/useOffline';
 import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
 import { StatusBadge } from '../../components/Badge';
-import { HeadlineMd, Title, Body, BodySm, Label, Mono } from '../../components/Typography';
+import { HeadlineMd, Title, Body, BodySm, Label, LabelSm, Mono } from '../../components/Typography';
 import { SyncIcon, WifiIcon, UploadIcon, SuccessIcon, ErrorIcon, WarningIcon } from '../../components/Icons';
 import { formatDate, formatShortTime } from '../../utils/formatters';
 
@@ -15,6 +15,7 @@ export function SyncScreen() {
   } = useOffline();
   const [busy, setBusy] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [tab, setTab] = useState<'pending' | 'synced' | 'conflict'>('pending');
 
   const runSync = async (mode: 'sync' | 'retry') => {
     setBusy(mode);
@@ -45,6 +46,16 @@ export function SyncScreen() {
   };
 
   const lastOutcome = lastSyncRecord?.outcome;
+  const attempted = lastOutcome?.attempted ?? 0;
+  const done = lastOutcome?.synced ?? 0;
+  const progressPct = attempted > 0 ? Math.round((done / attempted) * 100) : 0;
+  const conflictRows = (lastOutcome?.results ?? []).filter((r) => r.status !== 'synced');
+  const syncedRows = (lastOutcome?.results ?? []).filter((r) => r.status === 'synced');
+  const tabs = [
+    ['pending', `Pending (${queueCount})`],
+    ['synced', `Synced (${syncedRows.length})`],
+    ['conflict', `Conflict (${conflictRows.length})`],
+  ] as const;
 
   return (
     <ScrollView
@@ -58,26 +69,31 @@ export function SyncScreen() {
         <BodySm>Antrian offline dikirim ke server dalam batch 10 operasi.</BodySm>
       </View>
 
-      {/* Status cards */}
-      <View style={styles.statusGrid}>
-        <Card variant="action" style={styles.statusCard}>
-          <Label style={{ color: '#475569' }}>Koneksi</Label>
-          <View style={styles.statusRow}>
-            <WifiIcon size={18} color={isOnline ? '#16A34A' : '#DC2626'} />
-            <HeadlineMd>{isOnline ? 'Online' : 'Offline'}</HeadlineMd>
-          </View>
-        </Card>
-        <Card variant="action" style={styles.statusCard}>
-          <Label style={{ color: '#475569' }}>Antrian</Label>
-          <View style={styles.statusRow}>
-            <SyncIcon size={18} color={queueCount > 0 ? '#D97706' : '#16A34A'} />
-            <HeadlineMd>{queueCount}</HeadlineMd>
-          </View>
-        </Card>
-      </View>
-
-      {/* Actions */}
+      {/* Sync hero */}
       <Card variant="outlined" style={styles.card}>
+        <View style={styles.rowBetween}>
+          <View style={styles.rowIcon}>
+            <View style={[styles.engineDot, { backgroundColor: isOnline ? '#16A34A' : '#DC2626' }]} />
+            <Title>SQLite Engine</Title>
+          </View>
+          <StatusBadge status={isOnline ? 'success' : 'error'} label={isOnline ? 'Engine Ready' : 'Offline'} />
+        </View>
+
+        <View style={styles.batchPill}>
+          <SyncIcon size={14} color="#475569" />
+          <Mono>Batch Size: 10 Records • Exponential Backoff</Mono>
+        </View>
+
+        <View style={{ gap: 4 }}>
+          <View style={styles.rowBetween}>
+            <BodySm>Progres Sinkronisasi</BodySm>
+            <Mono style={{ color: '#111827' }}>{done} / {attempted} Records Synced</Mono>
+          </View>
+          <View style={styles.progressTrack}>
+            <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
+          </View>
+        </View>
+
         <Button
           variant="primary"
           fullWidth
@@ -87,7 +103,7 @@ export function SyncScreen() {
           icon={<UploadIcon size={16} color="#FFFFFF" />}
           iconPosition="left"
         >
-          Sync Sekarang
+          Sync Sekarang ({queueCount} Pending)
         </Button>
         <Button
           variant="outlined"
@@ -109,52 +125,62 @@ export function SyncScreen() {
         )}
       </Card>
 
-      {/* Queue contents */}
-      {queueCount > 0 && (
-        <>
-          <Title style={styles.sectionTitle}>Antrian Pending ({queueCount})</Title>
-          {queueLabels.map((label, i) => (
-            <Card key={`${label}-${i}`} variant="outlined" style={styles.queueCard} padding="sm">
-              <View style={styles.rowBetween}>
-                <View style={styles.rowIcon}>
-                  <WarningIcon size={14} color="#D97706" />
-                  <BodySm numberOfLines={1}>{label}</BodySm>
-                </View>
-                <Mono>pending</Mono>
-              </View>
-            </Card>
-          ))}
-        </>
+      {/* Queue tabs */}
+      <View style={styles.tabRow}>
+        {tabs.map(([key, label]) => (
+          <TouchableOpacity
+            key={key}
+            onPress={() => setTab(key)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: tab === key }}
+            style={[styles.tabChip, tab === key && styles.tabChipActive]}
+          >
+            <LabelSm style={{ color: tab === key ? '#FFFFFF' : '#475569' }}>{label}</LabelSm>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      {tab === 'pending' && queueLabels.map((label, i) => (
+        <Card key={`${label}-${i}`} variant="outlined" style={styles.queueCard} padding="sm">
+          <View style={styles.rowBetween}>
+            <View style={styles.rowIcon}>
+              <WarningIcon size={14} color="#D97706" />
+              <BodySm numberOfLines={1}>{label}</BodySm>
+            </View>
+            <Mono style={{ color: '#92400E' }}>queued</Mono>
+          </View>
+        </Card>
+      ))}
+      {tab === 'pending' && queueCount === 0 && (
+        <Card variant="outlined" style={styles.card}><BodySm>Tidak ada antrian.</BodySm></Card>
       )}
 
-      {/* Last sync results */}
-      <Title style={styles.sectionTitle}>Sync Terakhir</Title>
-      {lastSyncTime === null && (
-        <Card variant="outlined" style={styles.card}>
-          <BodySm>Belum pernah sync.</BodySm>
-        </Card>
-      )}
-      {lastOutcome && (
-        <Card variant="outlined" style={styles.card}>
-          <Mono style={styles.meta}>
-            {formatDate(new Date(lastSyncRecord.time))} {formatShortTime(new Date(lastSyncRecord.time))} •
-            {' '}attempted {lastOutcome.attempted} •
-            {' '}synced {lastOutcome.synced} • failed {lastOutcome.failed} • conflicts {lastOutcome.conflicts}
-          </Mono>
-          {lastOutcome.results.map((r) => (
-            <View key={r.id} style={styles.resultRow}>
+      {tab !== 'pending' && (tab === 'synced' ? syncedRows : conflictRows).map((r) => (
+        <Card key={r.id} variant="outlined" style={styles.queueCard} padding="sm">
+          <View style={styles.rowBetween}>
+            <View style={styles.rowIcon}>
               {r.status === 'synced' && <SuccessIcon size={14} color="#16A34A" />}
               {r.status === 'failed' && <ErrorIcon size={14} color="#DC2626" />}
               {r.status === 'conflict' && <WarningIcon size={14} color="#D97706" />}
-              <Mono style={styles.resultText} numberOfLines={1}>
-                {r.id} → {r.status}
-                {r.serverId != null ? ` (doc #${r.serverId})` : ''}
-                {r.error ? ` • ${r.error}` : ''}
-              </Mono>
+              <BodySm numberOfLines={1}>{r.id}</BodySm>
             </View>
-          ))}
+            <Mono>{r.status}{r.serverId != null ? ` #${r.serverId}` : ''}</Mono>
+          </View>
+          {r.error ? <Mono style={styles.meta}>{r.error}</Mono> : null}
         </Card>
+      ))}
+      {tab !== 'pending' && (tab === 'synced' ? syncedRows : conflictRows).length === 0 && (
+        <Card variant="outlined" style={styles.card}><BodySm>Belum ada data di tab ini.</BodySm></Card>
       )}
+
+      {/* Last sync time */}
+      <Card variant="outlined" style={styles.card}>
+        <Mono style={styles.meta}>
+          {lastSyncTime
+            ? `Sync terakhir: ${formatDate(new Date(lastSyncTime))} ${formatShortTime(new Date(lastSyncTime))}`
+            : 'Belum pernah sync.'}
+        </Mono>
+      </Card>
     </ScrollView>
   );
 }
@@ -168,6 +194,20 @@ const styles = StyleSheet.create({
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   card: { marginHorizontal: 24, marginTop: 12, gap: 10 },
   retryBtn: { marginTop: 4 },
+  engineDot: { width: 10, height: 10, borderRadius: 5 },
+  batchPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start',
+    borderRadius: 9999, borderWidth: 1, borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC', paddingHorizontal: 10, paddingVertical: 4,
+  },
+  progressTrack: { width: '100%', height: 8, borderRadius: 4, backgroundColor: '#F1F5F9', overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 4, backgroundColor: '#84CC16' },
+  tabRow: { flexDirection: 'row', gap: 6, paddingHorizontal: 24, marginTop: 16 },
+  tabChip: {
+    flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: 9999,
+    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
+  },
+  tabChipActive: { backgroundColor: '#111827', borderColor: '#111827' },
   hint: { color: '#475569' },
   sectionTitle: { marginHorizontal: 24, marginTop: 24, marginBottom: 4 },
   queueCard: { marginHorizontal: 24, marginBottom: 8 },
