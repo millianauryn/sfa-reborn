@@ -221,7 +221,7 @@ export default function LiveTrackingMap() {
   const salesmen = useMemo(() => {
     const latestByName = new Map<string, TrackPoint>();
     for (const p of points) {
-      if (salesman !== 'all' && p.salesman !== salesman) continue;
+      if (salesman && p.salesman !== salesman) continue;
       const key = p.salesman ?? '(tanpa salesman)';
       const prev = latestByName.get(key);
       if (!prev || new Date(p.createdAt).getTime() > new Date(prev.createdAt).getTime()) {
@@ -361,8 +361,8 @@ export default function LiveTrackingMap() {
           {/* Fixed kantor (cabang office) locations */}
           {(master?.branches ?? [])
             .filter((b) => b.latitude != null && b.longitude != null)
-            .filter((b) => regionId === 'all' || String(b.regionId) === regionId)
-            .filter((b) => branchId === 'all' || String(b.id) === branchId)
+            .filter((b) => !regionId || String(b.regionId) === regionId)
+            .filter((b) => !branchId || String(b.id) === branchId)
             .map((b) => (
               <MapMarker key={`branch-${b.id}`} longitude={b.longitude!} latitude={b.latitude!}>
                 <MarkerContent>
@@ -384,9 +384,9 @@ export default function LiveTrackingMap() {
           {/* Outlets: real coordinates from master data, storefront markers */}
           {(outletsData?.outlets ?? [])
             .filter((o) => o.latitude != null && o.longitude != null)
-            .filter((o) => branchId === 'all' || String(o.branchId) === branchId)
+            .filter((o) => !branchId || String(o.branchId) === branchId)
             .filter((o) => {
-              if (regionId === 'all') return true;
+              if (!regionId) return true;
               const b = (master?.branches ?? []).find((br) => br.id === o.branchId);
               return String(b?.regionId ?? '') === regionId;
             })
