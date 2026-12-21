@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import {
-  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
+  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
 } from 'recharts';
 import { api } from '../api';
 import PageHeader from '../components/PageHeader';
-import { formatIDR, formatIDRShort, type DocumentRow, type MasterData } from '../types';
+import { formatIDR, type DocumentRow, type MasterData } from '../types';
 
 interface DocumentsResponse { documents: DocumentRow[]; total: number }
 
@@ -44,14 +44,23 @@ export default function TerritoryReports() {
             Belum ada dokumen dengan wilayah.
           </p>
         ) : (
-          <div className="w-full h-56">
+          <div className="w-full h-36">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={perWilayah}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                <XAxis dataKey="wilayah" tick={{ fontSize: 12, fill: '#3E4852', fontFamily: 'Inter' }} />
-                <YAxis tick={{ fontSize: 12, fill: '#3E4852', fontFamily: 'Inter' }} tickFormatter={(v: number) => formatIDRShort(v)} width={70} />
-                <Tooltip formatter={((value: any) => formatIDR(value)) as never} />
-                <Bar dataKey="insentif" name="Insentif (Rp)" fill="#84CC16" radius={[6, 6, 0, 0]} />
+              <BarChart data={perWilayah} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
+                <XAxis
+                  dataKey="wilayah"
+                  tick={{ fontSize: 11, fill: '#3E4852', fontFamily: 'Inter' }}
+                  axisLine={false}
+                  tickLine={false}
+                  interval={0}
+                />
+                <YAxis hide />
+                <Tooltip
+                  cursor={{ fill: 'transparent' }}
+                  contentStyle={{ borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12, fontFamily: 'Inter' }}
+                  formatter={((value: any) => formatIDR(value)) as never}
+                />
+                <Bar dataKey="insentif" name="Insentif" fill="#84CC16" radius={[4, 4, 0, 0]} maxBarSize={36} />
               </BarChart>
             </ResponsiveContainer>
           </div>

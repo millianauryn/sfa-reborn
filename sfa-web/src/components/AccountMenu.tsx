@@ -82,7 +82,7 @@ export default function AccountMenu({
         aria-expanded={open}
         aria-label={triggerLabel}
         onClick={() => setOpen((o) => !o)}
-        className={`${className} ${open ? 'ring-2 ring-obsidian-charcoal ring-offset-1' : ''}`}
+        className={className}
       >
         {trigger}
       </button>
