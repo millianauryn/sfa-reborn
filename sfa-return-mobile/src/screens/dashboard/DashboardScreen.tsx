@@ -342,7 +342,7 @@ const styles = StyleSheet.create({
     shadowColor: '#111827', shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1, shadowRadius: 12, elevation: 4,
   },
-  avatarText: { fontFamily: FONT.bold, fontSize: 24, color: '#FFFFFF' },
+  avatarText: { fontFamily: FONT.bold, fontSize: 18, color: '#FFFFFF' },
   profileInfo: { flex: 1, minWidth: 0, gap: 2 },
   profileNameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   pillsRow: {

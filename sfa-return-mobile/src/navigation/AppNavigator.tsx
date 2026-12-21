@@ -101,7 +101,7 @@ function MainTabNavigator() {
           shadowRadius: 24,
           elevation: 12,
         },
-        tabBarItemStyle: { borderRadius: 9999 },
+        tabBarItemStyle: { borderRadius: 9999, minHeight: 44 },
         tabBarLabelStyle: {
           fontSize: 12,
           fontWeight: '600',

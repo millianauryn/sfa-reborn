@@ -476,6 +476,7 @@ export function OrderEntryScreen() {
                       <View style={styles.stepper}>
                         <TouchableOpacity
                           style={styles.stepperBtn}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                           onPress={() => setQty(it.productId, unit, -1)}
                           accessibilityRole="button"
                           accessibilityLabel={`Kurangi ${label} ${b.name}`}
@@ -485,6 +486,7 @@ export function OrderEntryScreen() {
                         <Mono style={styles.stepperQty}>{it[unit]}</Mono>
                         <TouchableOpacity
                           style={styles.stepperBtn}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                           onPress={() => setQty(it.productId, unit, 1)}
                           accessibilityRole="button"
                           accessibilityLabel={`Tambah ${label} ${b.name}`}
@@ -510,6 +512,7 @@ export function OrderEntryScreen() {
                     <View style={styles.stepper}>
                       <TouchableOpacity
                         style={styles.stepperBtn}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                         onPress={() => setBonusQty((prev) => ({ ...prev, [it.productId]: Math.max(0, (prev[it.productId] ?? 0) - 1) }))}
                         accessibilityRole="button"
                         accessibilityLabel={`Kurangi Bonus ${b.name}`}
@@ -519,6 +522,7 @@ export function OrderEntryScreen() {
                       <Mono style={styles.stepperQty}>{bonusQty[it.productId] ?? 0}</Mono>
                       <TouchableOpacity
                         style={styles.stepperBtn}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                         onPress={() => setBonusQty((prev) => ({ ...prev, [it.productId]: (prev[it.productId] ?? 0) + 1 }))}
                         accessibilityRole="button"
                         accessibilityLabel={`Tambah Bonus ${b.name}`}
@@ -622,6 +626,7 @@ export function OrderEntryScreen() {
             <TouchableOpacity
               onPress={() => removeGolonganRow(g.key)}
               style={styles.minusBtn}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               disabled={golongan.length === 1}
             >
               <MinusIcon size={16} color="#DC2626" />

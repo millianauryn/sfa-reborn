@@ -357,7 +357,7 @@ const styles = StyleSheet.create({
   invoiceInfo: { flex: 1, minWidth: 0, gap: 6 },
   invoiceTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   invoiceFaktur: { color: '#111827', fontWeight: '600', fontSize: 14 },
-  invoiceAmount: { fontSize: 22, lineHeight: 28, fontWeight: '700', color: '#111827' },
+  invoiceAmount: { fontSize: 18, lineHeight: 24, fontWeight: '700', color: '#111827' },
   invoiceMeta: { color: '#475569' },
   badgeRed: {
     borderRadius: 9999, borderWidth: 1, borderColor: 'rgba(220,38,38,0.3)',

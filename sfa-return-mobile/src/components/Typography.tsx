@@ -31,17 +31,17 @@ export const FONT = {
 
 export const variantStyles: Record<TypographyVariant, TextStyle> = {
   headlineLg: {
-    fontSize: 28,
-    lineHeight: 34,
+    fontSize: 24,
+    lineHeight: 30,
     fontFamily: FONT.bold,
-    letterSpacing: -0.28,
+    letterSpacing: -0.24,
     color: '#111827',
   },
   headlineMd: {
-    fontSize: 22,
-    lineHeight: 28,
+    fontSize: 20,
+    lineHeight: 26,
     fontFamily: FONT.bold,
-    letterSpacing: -0.22,
+    letterSpacing: -0.2,
     color: '#111827',
   },
   titleMd: {
@@ -84,6 +84,7 @@ export const variantStyles: Record<TypographyVariant, TextStyle> = {
     lineHeight: 16,
     fontFamily: FONT.medium,
     letterSpacing: 0.11,
+    fontVariant: ['tabular-nums'],
     color: '#475569',
   },
 };

@@ -125,7 +125,7 @@ const styles = StyleSheet.create({
   },
   accuracy: { color: '#475569', flexShrink: 0 },
   timerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  timer: { fontSize: 40, lineHeight: 46, color: '#111827', fontVariant: ['tabular-nums'] },
+  timer: { fontSize: 32, lineHeight: 38, color: '#111827', fontVariant: ['tabular-nums'] },
   pulseDot: { width: 12, height: 12, borderRadius: 6 },
   totalsRow: { flexDirection: 'row', gap: 8 },
   totalCell: { flex: 1, backgroundColor: '#F1F5F9', borderRadius: 12, padding: 10, gap: 2, alignItems: 'center' },

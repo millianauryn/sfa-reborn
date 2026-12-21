@@ -241,9 +241,9 @@ const styles = StyleSheet.create({
   },
   brandTitle: {
     fontFamily: FONT.bold,
-    fontSize: 28,
-    lineHeight: 34,
-    letterSpacing: -0.28,
+    fontSize: 24,
+    lineHeight: 30,
+    letterSpacing: -0.24,
     color: '#111827',
     textAlign: 'center',
   },
