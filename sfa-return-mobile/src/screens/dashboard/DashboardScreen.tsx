@@ -308,6 +308,32 @@ export function DashboardScreen() {
             ))}
           </View>
         </View>
+
+        {/* Every remaining module, so no screen is unreachable */}
+        <View style={styles.menuSection}>
+          <View style={styles.menuHeader}>
+            <Title>Lainnya</Title>
+            <Mono>4 Modul</Mono>
+          </View>
+          {[
+            { label: 'Dokumen', screen: 'Documents', icon: <PackageIcon size={18} color="#1E40AF" />, bg: '#EFF6FF' },
+            { label: 'Dokumen SPV', screen: 'SpvDocument', icon: <TargetIcon size={18} color="#111827" />, bg: '#F1F5F9' },
+            { label: 'Master Data', screen: 'MasterData', icon: <MapPinIcon size={18} color="#DC2626" />, bg: '#FEF2F2' },
+            { label: 'Profil & Pengaturan', screen: 'Profile', icon: <ClockIcon size={18} color="#16A34A" />, bg: '#F6FFF1' },
+          ].map((item) => (
+            <TouchableOpacity
+              key={item.label}
+              style={styles.moreRow}
+              onPress={() => navigation.navigate(item.screen)}
+              accessibilityRole="button"
+              accessibilityLabel={item.label}
+            >
+              <View style={[styles.menuIcon, { backgroundColor: item.bg }]}>{item.icon}</View>
+              <LabelSm style={{ color: '#111827', flex: 1 }}>{item.label}</LabelSm>
+              <ChevronRightIcon size={16} color="#94A3B8" />
+            </TouchableOpacity>
+          ))}
+        </View>
       </ScrollView>
     </View>
   );
@@ -438,6 +464,12 @@ const styles = StyleSheet.create({
   menuIcon: {
     width: 32, height: 32, borderRadius: 8,
     justifyContent: 'center', alignItems: 'center',
+  },
+  moreRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    paddingVertical: 8, paddingHorizontal: 12, marginBottom: 8,
+    backgroundColor: '#FFFFFF', borderRadius: 12,
+    borderWidth: 1, borderColor: '#E2E8F0',
   },
 });
 
