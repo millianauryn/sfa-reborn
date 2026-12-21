@@ -372,9 +372,8 @@ export default function Layout() {
                 onChange={(e) => setFilter(e.target.value)}
                 placeholder="Filter menu..."
                 aria-label="Filter menu"
-                className="w-full h-8 pl-8 pr-14 rounded-DEFAULT bg-map-ground text-light-on-surface placeholder:text-light-on-surface-variant font-body text-body-sm outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal"
+                className="w-full h-8 pl-8 pr-3 rounded-DEFAULT bg-map-ground text-light-on-surface placeholder:text-light-on-surface-variant font-body text-body-sm outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal"
               />
-              <kbd className="absolute right-2 font-mono text-mono-sm text-light-on-surface-variant bg-pure-white border border-light-outline-variant rounded-sm px-1 py-0.5">Ctrl K</kbd>
             </div>
           </div>
 
