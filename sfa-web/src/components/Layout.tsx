@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   Activity, BadgePercent, BarChart3, Box, CalendarCheck, ChartLine, CheckCircle2,
   ClipboardList, Database, Download, Factory, History, LayoutDashboard, Map, MapPin,
-  Package, PanelLeftClose, PanelLeftOpen, Pin, PinOff, ReceiptText, ScrollText,
+  Package, Pin, PinOff, ReceiptText, ScrollText,
   Search, ShieldCheck, Star, Store, Tag, Undo2, UserRound, Users, Wallet, Warehouse, X,
   type LucideIcon,
 } from 'lucide-react';
@@ -190,6 +190,15 @@ export default function Layout() {
   };
 
   const openGroup = (key: string) => {
+    // Clicking the active parent again closes the drawer.
+    if (drawerOpen && key !== '__pinned' && activeGroup.key === key) {
+      setDrawerOpen(false);
+      return;
+    }
+    if (drawerOpen && key === '__pinned' && showPinnedView) {
+      setDrawerOpen(false);
+      return;
+    }
     setSelectedGroup(key);
     setDrawerOpen(true);
   };
@@ -223,6 +232,12 @@ export default function Layout() {
     .filter((g) => g.items.length > 0);
 
   const showPinnedView = selectedGroup === '__pinned';
+  // The drawer shows only the selected parent's children; a search looks
+  // across every group, and the pinned view shows pinned pages.
+  const visibleGroups = filter.trim()
+    ? filteredGroups
+    : showPinnedView ? [] : [activeGroup];
+
   const drawerTitle = showPinnedView
     ? 'Pinned Favorites'
     : filter.trim() ? 'Search Results' : activeGroup.label;
@@ -290,16 +305,6 @@ export default function Layout() {
         </nav>
 
         <div className="mt-auto flex flex-col items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setDrawerOpen((open) => !open)}
-            aria-label={drawerOpen ? 'Tutup drawer' : 'Buka drawer'}
-            aria-expanded={drawerOpen}
-            title={drawerOpen ? 'Close drawer' : 'Open drawer'}
-            className="w-11 h-11 rounded-[10px] flex items-center justify-center text-sidebar-muted hover:bg-sidebar-hover hover:text-on-obsidian-charcoal transition-colors duration-state-change ease-state-change"
-          >
-            {drawerOpen ? <PanelLeftClose size={19} aria-hidden="true" /> : <PanelLeftOpen size={19} aria-hidden="true" />}
-          </button>
           <span
             title={pendingBatches > 0 ? `${pendingBatches} batches pending` : 'All batches synced'}
             className={`w-2 h-2 rounded-full ${pendingBatches > 0 ? 'bg-warm-amber' : 'bg-signal-green'}`}
@@ -378,33 +383,9 @@ export default function Layout() {
             </div>
           </div>
 
-          {/* Pinned favorites strip */}
-          {pinnedItems.length > 0 && !showPinnedView && (
-            <div className="px-3 pt-3 shrink-0">
-              <p className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant mb-1.5">Pinned</p>
-              <div className="flex flex-wrap gap-1">
-                {pinnedItems.map((item) => (
-                  <span key={item.to} className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full bg-map-ground text-light-on-surface font-label text-label-sm">
-                    <NavLink to={item.to} className="hover:text-enterprise-blue transition-colors duration-state-change ease-state-change">
-                      {item.label}
-                    </NavLink>
-                    <button
-                      type="button"
-                      onClick={() => togglePin(item.to)}
-                      aria-label={`Lepas pin ${item.label}`}
-                      className="text-obsidian-charcoal hover:text-crimson-red"
-                    >
-                      <Star size={11} fill="currentColor" aria-hidden="true" />
-                    </button>
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-
           {/* Scrollable module list */}
           <nav aria-label="Modules" className="flex-1 min-h-0 overflow-y-auto px-2 py-3 flex flex-col gap-3">
-            {(showPinnedView ? [] : filteredGroups).map((group) => (
+            {(showPinnedView ? [] : visibleGroups).map((group) => (
               <div key={group.key} className="flex flex-col gap-0.5">
                 <p className="px-2 pb-1 font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">
                   {group.label}
@@ -423,6 +404,7 @@ export default function Layout() {
                       {active && <span aria-hidden="true" className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-electric-lime" />}
                       <NavLink
                         to={item.to}
+                        onClick={() => setDrawerOpen(false)}
                         className={`flex-1 min-w-0 h-full flex items-center gap-2.5 pl-3 pr-1 font-label font-semibold text-label-lg ${
                           active ? 'text-light-on-surface' : 'text-light-on-surface-variant group-hover:text-light-on-surface'
                         }`}
@@ -452,7 +434,7 @@ export default function Layout() {
               const PinnedIcon = item.icon;
               return (
                 <div key={item.to} className="flex items-center h-[38px] rounded-DEFAULT hover:bg-map-ground">
-                  <NavLink to={item.to} className="flex-1 h-full flex items-center gap-2.5 px-3 font-label font-semibold text-label-lg text-light-on-surface-variant hover:text-light-on-surface">
+                  <NavLink to={item.to} onClick={() => setDrawerOpen(false)} className="flex-1 h-full flex items-center gap-2.5 px-3 font-label font-semibold text-label-lg text-light-on-surface-variant hover:text-light-on-surface">
                     <PinnedIcon size={15} aria-hidden="true" />
                     <span className="truncate">{item.label}</span>
                   </NavLink>
@@ -463,7 +445,7 @@ export default function Layout() {
               );
             })}
 
-            {!showPinnedView && filteredGroups.length === 0 && (
+            {!showPinnedView && visibleGroups.length === 0 && (
               <p className="px-2 py-4 font-body text-body-sm text-light-on-surface-variant">Tidak ada menu yang cocok.</p>
             )}
           </nav>
