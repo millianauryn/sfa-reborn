@@ -6,11 +6,11 @@ import {
   ClipboardList, Database, Download, Factory, History, LayoutDashboard, Map, MapPin,
   Package, Pin, PinOff, ReceiptText, ScrollText,
   Search, ShieldCheck, Star, Store, Tag, Undo2, UserRound, Users, Wallet, Warehouse, X,
-  KeyRound, LogOut,
   type LucideIcon,
 } from 'lucide-react';
 import CommandPalette from './CommandPalette';
 import ChangePasswordModal from './ChangePasswordModal';
+import AccountMenu from './AccountMenu';
 import { api } from '../api';
 import { useAuthStore } from '../stores/auth';
 
@@ -74,16 +74,6 @@ const GROUPS: NavGroup[] = [
     ],
   },
 ];
-
-const roleLabel: Record<string, string> = {
-  superadmin: 'Super Admin',
-  admin: 'Admin',
-  supervisor: 'Supervisor',
-  direksi: 'Direksi',
-  sales: 'Sales',
-  officer: 'Officer',
-  observer: 'Observer',
-};
 
 const ALL_ITEMS = GROUPS.flatMap((g) => g.items.map((i) => ({ ...i, group: g })));
 const PINNED_KEY = 'sfa-pinned';
@@ -307,17 +297,19 @@ export default function Layout() {
           </button>
         </nav>
 
-        <div className="mt-auto flex flex-col items-center gap-2">
+        <div className="mt-auto flex flex-col items-center gap-1">
           <span
             title={pendingBatches > 0 ? `${pendingBatches} batches pending` : 'All batches synced'}
             className={`w-2 h-2 rounded-full ${pendingBatches > 0 ? 'bg-warm-amber' : 'bg-signal-green'}`}
           />
-          <div
-            title={`${user?.username ?? 'Admin'} (${roleLabel[user?.role ?? ''] ?? user?.role})`}
+          <AccountMenu
+            placement="right"
+            triggerLabel="Menu akun"
+            onPassword={() => setPasswordOpen(true)}
+            onLogout={handleLogout}
             className="w-8 h-8 rounded-full bg-electric-lime text-on-electric-lime flex items-center justify-center font-headline font-bold text-body-sm"
-          >
-            {(user?.username ?? 'SA').slice(0, 2).toUpperCase()}
-          </div>
+            trigger={(user?.username ?? 'SA').slice(0, 2).toUpperCase()}
+          />
         </div>
       </aside>
 
@@ -453,40 +445,8 @@ export default function Layout() {
             )}
           </nav>
 
-          {/* Sticky drawer footer: profile card + sync telemetry */}
-          <div className="shrink-0 px-3 py-2 border-t border-light-outline-variant flex flex-col gap-2">
-            <div className="flex items-center gap-2 rounded-DEFAULT bg-map-ground border border-light-outline-variant px-2 py-1.5">
-              <span className="w-8 h-8 rounded-full bg-signal-green text-white flex items-center justify-center shrink-0">
-                <UserRound size={15} aria-hidden="true" />
-              </span>
-              <span className="flex-1 min-w-0 flex flex-col">
-                <span className="font-label text-label-md text-light-on-surface truncate">
-                  {roleLabel[user?.role ?? ''] ?? user?.role ?? 'Admin'}
-                </span>
-                <span className="font-body text-body-sm text-light-on-surface-variant truncate">
-                  Operasional • {user?.username}
-                </span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setPasswordOpen(true)}
-                aria-label="Ubah password"
-                title="Ubah password"
-                className="w-7 h-7 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-pure-white hover:text-light-on-surface transition-colors duration-state-change ease-state-change"
-              >
-                <KeyRound size={14} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={handleLogout}
-                aria-label="Keluar"
-                title="Keluar"
-                className="w-7 h-7 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-pure-white hover:text-crimson-red transition-colors duration-state-change ease-state-change"
-              >
-                <LogOut size={14} aria-hidden="true" />
-              </button>
-            </div>
-
+          {/* Sticky drawer footer: sync telemetry */}
+          <div className="shrink-0 h-[48px] px-3 flex items-center border-t border-light-outline-variant">
             <span className="inline-flex items-center gap-1.5 min-w-0">
               <span className={`w-2 h-2 rounded-full shrink-0 ${pendingBatches > 0 ? 'bg-warm-amber' : 'bg-signal-green'}`} />
               <span className="font-mono text-mono-sm text-light-on-surface-variant truncate">
@@ -525,31 +485,22 @@ export default function Layout() {
               <kbd className="ml-auto font-mono text-mono-sm text-light-on-surface-variant bg-pure-white border border-light-outline-variant rounded-sm px-1.5 py-0.5 shrink-0 hidden lg:inline">Ctrl K</kbd>
             </button>
 
-            <div className="flex items-center gap-2 pl-2.5 border-l border-light-outline-variant">
-              <button
-                type="button"
-                onClick={() => setPasswordOpen(true)}
-                aria-label="Ubah password"
-                title="Ubah password"
-                className="w-7 h-7 rounded-full border border-light-outline-variant text-light-on-surface-variant hover:bg-map-ground hover:text-light-on-surface flex items-center justify-center transition-colors duration-state-change ease-state-change"
-              >
-                <KeyRound size={14} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="flex items-center gap-2 group"
-                aria-label="Keluar"
-              >
-                <div className="w-7 h-7 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal flex items-center justify-center font-headline font-bold text-body-sm">
+            <AccountMenu
+              placement="bottom-right"
+              triggerLabel="Menu akun"
+              onPassword={() => setPasswordOpen(true)}
+              onLogout={handleLogout}
+              className="flex items-center gap-2 pl-2.5 border-l border-light-outline-variant group"
+              trigger={<>
+                <span className="w-7 h-7 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal flex items-center justify-center font-headline font-bold text-body-sm">
                   {(user?.username ?? 'S').charAt(0).toUpperCase()}
-                </div>
-                <div className="hidden md:flex flex-col text-left">
+                </span>
+                <span className="hidden md:flex flex-col text-left">
                   <span className="font-label text-label-md text-light-on-surface leading-tight whitespace-nowrap">{user?.username}</span>
-                  <span className="font-label text-label-sm text-light-on-surface-variant leading-tight group-hover:text-crimson-red whitespace-nowrap">Keluar</span>
-                </div>
-              </button>
-            </div>
+                  <span className="font-label text-label-sm text-light-on-surface-variant leading-tight group-hover:text-crimson-red whitespace-nowrap">Akun</span>
+                </span>
+              </>}
+            />
           </div>
         </header>
 
