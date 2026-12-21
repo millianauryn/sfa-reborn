@@ -347,10 +347,13 @@ export function OrderEntryScreen() {
     <View style={styles.container}>
     <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
       <View style={styles.header}>
-        <HeadlineMd>Input Dokumen</HeadlineMd>
+        <HeadlineMd>Order Entry</HeadlineMd>
         <BodySm>
-          {isOnline ? 'Online — langsung tersimpan ke server.' : 'Offline — akan masuk antrian sync.'}
+          {assignedOutlets.find((o) => o.id === outletId)?.name ?? 'Pilih outlet dari rencana supervisor'}
         </BodySm>
+        <Mono style={{ color: isOnline ? '#006E2D' : '#92400E' }}>
+          {isOnline ? 'Online' : 'Offline'} • tersimpan otomatis
+        </Mono>
       </View>
 
       {/* Step tabs, same sequence as the ESKA order flow */}
