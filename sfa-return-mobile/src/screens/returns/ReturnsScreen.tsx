@@ -15,7 +15,12 @@ import { enqueue } from '../../services/offlineQueue';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 
 interface OutletsResponse { outlets: Array<{ id: number; name: string }> }
-interface BrandsResponse { brands: Array<{ id: number; name: string }> }
+interface BrandsResponse {
+  brands: Array<{
+    id: number; name: string;
+    priceKarton: number | null; priceBox: number | null; pricePcs: number | null;
+  }>;
+}
 interface ReturnRow {
   id: number; outletName: string | null; product: string | null; reason: string;
   amount: number; note: string | null; createdAt: string;
@@ -32,8 +37,8 @@ export function ReturnsScreen() {
 
   const [outletId, setOutletId] = useState<number | null>(null);
   const [productId, setProductId] = useState<number | null>(null);
+  const [qty, setQty] = useState({ karton: 0, box: 0, pcs: 0 });
   const [reason, setReason] = useState(REASONS[0]);
-  const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -57,9 +62,15 @@ export function ReturnsScreen() {
   const brands = master?.brands ?? [];
   const activeOutletId = outletId ?? outlets[0]?.id ?? null;
   const activeOutletName = outlets.find((o) => o.id === activeOutletId)?.name ?? null;
+  const selectedBrand = brands.find((b) => b.id === productId);
+  const estimated = Math.round(
+    qty.karton * (selectedBrand?.priceKarton ?? 0)
+    + qty.box * (selectedBrand?.priceBox ?? 0)
+    + qty.pcs * (selectedBrand?.pricePcs ?? 0),
+  );
 
   const submit = async () => {
-    const parsed = Number(amount.replace(/[^0-9]/g, ''));
+    const parsed = estimated;
     if (!parsed) return Alert.alert('Validasi', 'Nilai retur wajib diisi.');
     const product = brands.find((b) => b.id === productId)?.name ?? null;
     const payload = {
@@ -80,7 +91,7 @@ export function ReturnsScreen() {
         incrementPendingSync();
         Alert.alert('Tersimpan Offline', 'Retur masuk antrian sync.');
       }
-      setAmount(''); setNote('');
+      setQty({ karton: 0, box: 0, pcs: 0 }); setNote('');
       queryClient.invalidateQueries({ queryKey: ['returns'] });
     } catch (e: any) {
       Alert.alert('Gagal', e?.message ?? 'Retur tidak dapat disimpan');
@@ -161,7 +172,37 @@ export function ReturnsScreen() {
         </View>
 
         <Label style={styles.fieldLabel}>Nilai Retur (Rp)</Label>
-        <TextInput style={styles.input} value={amount} onChangeText={setAmount} keyboardType="numeric" placeholder="0" placeholderTextColor="#94A3B8" />
+        <Label style={styles.fieldLabel}>Jumlah Retur (Karton / Box / PCS)</Label>
+        {([
+          ['karton', 'KARTON', selectedBrand?.priceKarton],
+          ['box', 'BOX', selectedBrand?.priceBox],
+          ['pcs', 'PCS', selectedBrand?.pricePcs],
+        ] as const).map(([unit, label, price]) => (
+          <View key={unit} style={styles.unitRow}>
+            <Mono style={{ color: '#475569' }}>{label} • {formatCurrency(price ?? 0)}</Mono>
+            <View style={styles.stepper}>
+              <TouchableOpacity
+                style={styles.stepperBtn}
+                onPress={() => setQty((q) => ({ ...q, [unit]: Math.max(0, q[unit] - 1) }))}
+                accessibilityRole="button"
+                accessibilityLabel={`Kurangi ${label}`}
+              >
+                <Mono>−</Mono>
+              </TouchableOpacity>
+              <Mono style={styles.stepperQty}>{qty[unit]}</Mono>
+              <TouchableOpacity
+                style={styles.stepperBtn}
+                onPress={() => setQty((q) => ({ ...q, [unit]: q[unit] + 1 }))}
+                accessibilityRole="button"
+                accessibilityLabel={`Tambah ${label}`}
+              >
+                <Mono>+</Mono>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ))}
+        <Label style={styles.fieldLabel}>Estimasi Nilai Retur</Label>
+        <Mono style={{ color: '#111827', fontSize: 16 }}>{formatCurrency(estimated)}</Mono>
         <Label style={styles.fieldLabel}>Catatan</Label>
         <TextInput style={styles.input} value={note} onChangeText={setNote} placeholder="Opsional" placeholderTextColor="#94A3B8" />
 
@@ -209,6 +250,13 @@ const styles = StyleSheet.create({
   sectionLabel: { marginHorizontal: 16, marginTop: 16, marginBottom: 4, color: '#475569', fontSize: 12 },
   historyCard: { marginHorizontal: 16, marginBottom: 10, gap: 6 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  unitRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  stepperBtn: {
+    width: 30, height: 30, borderRadius: 15, borderWidth: 1, borderColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center',
+  },
+  stepperQty: { minWidth: 20, textAlign: 'center', color: '#111827' },
 });
 
 export default ReturnsScreen;

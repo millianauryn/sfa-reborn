@@ -109,7 +109,8 @@ export function RegisterOutletScreen() {
           <BackIcon size={20} color="#111827" />
         </TouchableOpacity>
         <View style={styles.topTitle}>
-          <HeadlineMd>Outlet Baru</HeadlineMd>
+          <HeadlineMd>Daftar Outlet</HeadlineMd>
+          <BodySm>Pengajuan approval outlet baru.</BodySm>
           <BodySm>Daftarkan toko dengan lokasi GPS aktual</BodySm>
         </View>
         <View style={styles.gpsPill}>
@@ -174,6 +175,7 @@ export function RegisterOutletScreen() {
         {creditLimit ? <Mono style={styles.creditHint}>Limit: {formatCurrency(Number(creditLimit))}</Mono> : null}
       </Card>
 
+      <BodySm style={styles.approvalNote}>Status awal: Menunggu Persetujuan SPV.</BodySm>
       <Button
         variant="with-icon"
         size="lg"
@@ -184,7 +186,7 @@ export function RegisterOutletScreen() {
         iconPosition="left"
         style={styles.saveBtn}
       >
-        Daftarkan Outlet
+        Kirim Approval
       </Button>
     </ScrollView>
   );
@@ -231,6 +233,7 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: '#111827', borderColor: '#111827' },
   creditHint: { color: '#16A34A', marginTop: -6 },
   saveBtn: { marginHorizontal: 16, marginTop: 16, marginBottom: 32 },
+  approvalNote: { marginHorizontal: 16, marginTop: 12, color: '#475569', textAlign: 'center' },
 });
 
 export default RegisterOutletScreen;

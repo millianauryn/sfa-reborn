@@ -33,6 +33,12 @@ export function ApprovalsScreen() {
   const [amount, setAmount] = useState('');
   const [bankName, setBankName] = useState('');
   const [reference, setReference] = useState('');
+  const [depositDate, setDepositDate] = useState(() => {
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  });
+  const [depositMethod, setDepositMethod] = useState<'Tunai' | 'Transfer'>('Transfer');
   const [note, setNote] = useState('');
   const [gpsFix, setGpsFix] = useState<GpsFix | null>(null);
   const [saving, setSaving] = useState(false);
@@ -71,7 +77,7 @@ export function ApprovalsScreen() {
   const submitDeposit = () => {
     const parsed = Number(amount.replace(/[^0-9]/g, ''));
     if (!parsed) return Alert.alert('Validasi', 'Nominal setoran wajib diisi.');
-    submit('deposit', { amount: parsed, bankName: bankName.trim() || null, reference: reference.trim() || null },
+    submit('deposit', { amount: parsed, bankName: bankName.trim() || null, reference: reference.trim() || null, date: depositDate, method: depositMethod },
       `Setoran ${formatCurrency(parsed)}`);
   };
 
@@ -139,6 +145,20 @@ export function ApprovalsScreen() {
           <TextInput style={styles.input} value={bankName} onChangeText={setBankName} placeholder="BCA, BRI, Mandiri..." placeholderTextColor="#94A3B8" />
           <Label style={styles.fieldLabel}>No. Referensi</Label>
           <TextInput style={styles.input} value={reference} onChangeText={setReference} placeholder="Opsional" placeholderTextColor="#94A3B8" />
+          <Label style={styles.fieldLabel}>Tanggal Setor</Label>
+          <TextInput style={styles.input} value={depositDate} onChangeText={setDepositDate} placeholder="YYYY-MM-DD" placeholderTextColor="#94A3B8" />
+          <Label style={styles.fieldLabel}>Metode</Label>
+          <View style={styles.methodRow}>
+            {(['Tunai', 'Transfer'] as const).map((m) => (
+              <TouchableOpacity
+                key={m}
+                onPress={() => setDepositMethod(m)}
+                style={[styles.methodChip, depositMethod === m && styles.methodChipActive]}
+              >
+                <LabelSm style={{ color: depositMethod === m ? '#FFFFFF' : '#475569' }}>{m}</LabelSm>
+              </TouchableOpacity>
+            ))}
+          </View>
           <Button variant="primary" fullWidth loading={saving} onPress={submitDeposit} icon={<CheckIcon size={16} color="#FFFFFF" />} iconPosition="left">
             Kirim Setoran
           </Button>
@@ -202,6 +222,9 @@ const styles = StyleSheet.create({
   modeRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, marginTop: 4 },
   modeChip: { borderRadius: 9999, paddingHorizontal: 14, paddingVertical: 7, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0' },
   modeChipActive: { backgroundColor: '#111827', borderColor: '#111827' },
+  methodRow: { flexDirection: 'row', gap: 8 },
+  methodChip: { flex: 1, alignItems: 'center', borderRadius: 9999, paddingVertical: 7, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0' },
+  methodChipActive: { backgroundColor: '#111827', borderColor: '#111827' },
   card: { marginHorizontal: 16, marginTop: 12, gap: 10 },
   labelRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   fieldLabel: { marginHorizontal: 16, marginTop: 12, color: '#475569', fontSize: 12 },

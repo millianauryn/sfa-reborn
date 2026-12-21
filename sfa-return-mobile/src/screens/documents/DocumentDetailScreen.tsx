@@ -124,6 +124,33 @@ export function DocumentDetailScreen() {
         </View>
       </Card>
 
+      {/* Order lines (ESKA FOrderD1 equivalent) */}
+      {(doc.orderLines?.length ?? 0) > 0 && (
+        <>
+          <Title style={styles.sectionTitle}>Rincian Item ({doc.orderLines.length} SKU)</Title>
+          {doc.orderLines.map((l: any) => (
+            <Card key={l.id} variant="outlined" style={styles.rowCard} padding="sm">
+              <View style={styles.rowBetween}>
+                <Body>{l.productName ?? `Produk #${l.productId}`}</Body>
+                <Mono>{formatCurrency(l.amount ?? 0)}</Mono>
+              </View>
+              <View style={styles.rowBetween}>
+                <Mono>{l.qty} {l.uom} • @{formatCurrency(l.unitPrice ?? 0)}</Mono>
+                {(l.discount ?? 0) > 0 && <Mono style={{ color: '#DC2626' }}>-{formatCurrency(l.discount)}</Mono>}
+              </View>
+            </Card>
+          ))}
+          {doc.grandTotal != null && (
+            <Card variant="outlined" style={styles.rowCard} padding="sm">
+              <View style={styles.rowBetween}><Mono>Subtotal</Mono><Mono>{formatCurrency(doc.subtotal ?? 0)}</Mono></View>
+              <View style={styles.rowBetween}><Mono>Diskon</Mono><Mono>-{formatCurrency(doc.discountTotal ?? 0)}</Mono></View>
+              <View style={styles.rowBetween}><Mono>PPN {doc.taxRate ?? 0}%</Mono><Mono>{formatCurrency(doc.taxTotal ?? 0)}</Mono></View>
+              <View style={styles.rowBetween}><Body>Grand Total</Body><Title>{formatCurrency(doc.grandTotal)}</Title></View>
+            </Card>
+          )}
+        </>
+      )}
+
       {/* Golongan rows */}
       {(doc.golonganRows?.length ?? 0) > 0 && (
         <>
