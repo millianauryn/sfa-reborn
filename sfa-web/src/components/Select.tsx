@@ -1,10 +1,12 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
 
 // Select-only combobox (ARIA APG pattern): a button trigger plus a listbox
 // popover rendered in a portal, so no modal or scroll container can clip it.
-// Keyboard: Enter/Space/Arrow opens, arrows move, Enter picks, Esc closes.
+// The popover has its own search field, so every dropdown in the project is
+// filterable. Keyboard: Enter/Space/Arrow opens, arrows move, Enter picks,
+// Esc closes, and typing in the search filters.
 
 export interface SelectOption {
   value: string;
@@ -36,13 +38,22 @@ export default function Select({
 }: SelectProps) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
+  const [search, setSearch] = useState('');
   const [position, setPosition] = useState<ListPosition | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const listId = useId().replace(/:/g, '');
   const optionId = (i: number) => `${listId}-opt-${i}`;
   const selectedIndex = options.findIndex((o) => o.value === value);
   const selected = selectedIndex >= 0 ? options[selectedIndex] : null;
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return options;
+    return options.filter((o) =>
+      `${o.label} ${o.hint ?? ''}`.toLowerCase().includes(q));
+  }, [options, search]);
 
   const positionList = () => {
     const rect = triggerRef.current?.getBoundingClientRect();
@@ -62,6 +73,7 @@ export default function Select({
 
   const openList = (dir: 1 | -1) => {
     positionList();
+    setSearch('');
     setActive(selectedIndex >= 0 ? selectedIndex : dir === 1 ? 0 : Math.max(options.length - 1, 0));
     setOpen(true);
   };
@@ -72,7 +84,17 @@ export default function Select({
     setOpen(false);
   };
 
-  // Click outside (trigger or portaled list) closes the popover.
+  // Focus the search field as soon as the popover opens.
+  useEffect(() => {
+    if (open) searchRef.current?.focus();
+  }, [open]);
+
+  // Keep the active index inside the filtered list.
+  useEffect(() => {
+    setActive((i) => Math.min(i, Math.max(filtered.length - 1, 0)));
+  }, [filtered.length]);
+
+  // Click outside (trigger or portaled popover) closes.
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
@@ -83,8 +105,7 @@ export default function Select({
     return () => document.removeEventListener('pointerdown', onDown);
   }, [open]);
 
-  // The list is fixed-positioned: follow the trigger instead of closing when
-  // the page scrolls (focus can scroll the page right after opening too).
+  // The popover is fixed-positioned: follow the trigger when the page scrolls.
   useEffect(() => {
     if (!open) return;
     const update = () => positionList();
@@ -96,38 +117,44 @@ export default function Select({
     };
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Keep the active option visible while navigating with the keyboard.
+  // Keep the active option visible while navigating.
   useEffect(() => {
     if (!open) return;
     document.getElementById(optionId(active))?.scrollIntoView({ block: 'nearest' });
   }, [active, open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const onKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
-    if (!open) {
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        openList(e.key === 'ArrowUp' ? -1 : 1);
-      }
-      return;
+  const move = (delta: number) => {
+    setActive((i) => Math.min(Math.max(i + delta, 0), Math.max(filtered.length - 1, 0)));
+  };
+
+  const onTriggerKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (open) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      openList(e.key === 'ArrowUp' ? -1 : 1);
     }
+  };
+
+  const onSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setActive((i) => Math.min(i + 1, options.length - 1));
+      move(1);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setActive((i) => Math.max(i - 1, 0));
+      move(-1);
     } else if (e.key === 'Home') {
       e.preventDefault();
       setActive(0);
     } else if (e.key === 'End') {
       e.preventDefault();
-      setActive(Math.max(options.length - 1, 0));
-    } else if (e.key === 'Enter' || e.key === ' ') {
+      setActive(Math.max(filtered.length - 1, 0));
+    } else if (e.key === 'Enter') {
       e.preventDefault();
-      choose(options[active]);
+      choose(filtered[active]);
     } else if (e.key === 'Escape') {
       e.preventDefault();
       setOpen(false);
+      triggerRef.current?.focus();
     } else if (e.key === 'Tab') {
       setOpen(false);
     }
@@ -145,7 +172,7 @@ export default function Select({
         aria-activedescendant={open ? optionId(active) : undefined}
         aria-label={ariaLabel}
         onClick={() => (open ? setOpen(false) : openList(1))}
-        onKeyDown={onKeyDown}
+        onKeyDown={onTriggerKeyDown}
         className={`w-full h-8 inline-flex items-center justify-between gap-2 rounded-DEFAULT border bg-cool-alabaster px-2.5 font-body text-body-sm text-light-on-surface transition-colors duration-state-change ease-state-change ${
           open
             ? 'border-obsidian-charcoal bg-pure-white'
@@ -163,42 +190,63 @@ export default function Select({
       </button>
 
       {open && position && createPortal(
-        <ul
+        <div
           ref={listRef}
-          id={listId}
-          role="listbox"
-          aria-label={ariaLabel}
           style={position}
-          className="fixed z-[1200] w-max max-h-64 overflow-y-auto rounded-md border border-light-outline-variant bg-pure-white py-1 hud-shadow"
+          className="fixed z-[1200] w-max rounded-md border border-light-outline-variant bg-pure-white hud-shadow flex flex-col overflow-hidden"
         >
-          {options.map((option, i) => (
-            <li
-              key={option.value}
-              id={optionId(i)}
-              role="option"
-              aria-selected={option.value === value}
-              onPointerDown={(e) => e.preventDefault()}
-              onClick={() => choose(option)}
-              onMouseEnter={() => setActive(i)}
-              className={`mx-1 px-2.5 py-1.5 rounded-DEFAULT flex items-center gap-2 cursor-pointer ${
-                i === active ? 'bg-map-ground' : ''
-              }`}
-            >
-              <span className="flex flex-col min-w-0 flex-1">
-                <span className={`font-body text-body-sm text-light-on-surface truncate ${option.value === value ? 'font-semibold' : ''}`}>
-                  {option.label}
+          {/* Search inside every dropdown */}
+          <div className="p-1.5 pb-1 border-b border-light-outline-variant">
+            <div className="relative flex items-center">
+              <Icon name="search" size={14} className="absolute left-2 text-light-on-surface-variant pointer-events-none" />
+              <input
+                ref={searchRef}
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={onSearchKeyDown}
+                placeholder="Cari..."
+                aria-label={`Cari ${ariaLabel}`}
+                className="w-full h-7 pl-7 pr-2 rounded-DEFAULT border border-light-outline-variant bg-cool-alabaster font-body text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal"
+              />
+            </div>
+          </div>
+
+          <ul
+            id={listId}
+            role="listbox"
+            aria-label={ariaLabel}
+            className="max-h-52 overflow-y-auto py-1"
+          >
+            {filtered.map((option, i) => (
+              <li
+                key={option.value}
+                id={optionId(i)}
+                role="option"
+                aria-selected={option.value === value}
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => choose(option)}
+                onMouseEnter={() => setActive(i)}
+                className={`mx-1 px-2.5 py-1.5 rounded-DEFAULT flex items-center gap-2 cursor-pointer ${
+                  i === active ? 'bg-map-ground' : ''
+                }`}
+              >
+                <span className="flex flex-col min-w-0 flex-1">
+                  <span className={`font-body text-body-sm text-light-on-surface truncate ${option.value === value ? 'font-semibold' : ''}`}>
+                    {option.label}
+                  </span>
+                  {option.hint && (
+                    <span className="font-label text-label-sm text-light-on-surface-variant truncate">{option.hint}</span>
+                  )}
                 </span>
-                {option.hint && (
-                  <span className="font-label text-label-sm text-light-on-surface-variant truncate">{option.hint}</span>
-                )}
-              </span>
-              {option.value === value && <Icon name="check" size={14} className="text-gps-verified shrink-0" />}
-            </li>
-          ))}
-          {options.length === 0 && (
-            <li className="px-2.5 py-2 font-body text-body-sm text-light-on-surface-variant">Tidak ada opsi.</li>
-          )}
-        </ul>,
+                {option.value === value && <Icon name="check" size={14} className="text-gps-verified shrink-0" />}
+              </li>
+            ))}
+            {filtered.length === 0 && (
+              <li className="px-2.5 py-2 font-body text-body-sm text-light-on-surface-variant">Tidak ada opsi.</li>
+            )}
+          </ul>
+        </div>,
         document.body,
       )}
     </div>
