@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -43,6 +43,7 @@ export function DashboardScreen() {
       return d;
     });
   }, []);
+  const [showMore, setShowMore] = useState(false);
   const { queueCount } = useOfflineStore();
   const { setDocuments } = useDocumentsStore();
   const { setMasterData } = useMasterDataStore();
@@ -199,22 +200,18 @@ export function DashboardScreen() {
           </View>
         </Card>
 
-        {/* Hero: Revenue Target */}
+        {/* Hero: monthly target, Stitch layout */}
         <Card variant="outlined" style={styles.heroCard}>
-          <View style={styles.targetRow}>
-            <View>
-              <Label style={{ color: '#475569' }}>Target Omzet</Label>
-              <HeadlineMd style={{ color: '#1E40AF' }}>
-                {formatCurrency(175_000_000)}
-              </HeadlineMd>
-            </View>
-            <View style={styles.achievementCol}>
-              <Mono style={{ color: '#475569' }}>
-                Tercapai ({stats.visitPct.toFixed(1)}%)
-              </Mono>
-              <Title>{formatCurrency(stats.totalRevenue)}</Title>
-            </View>
+          <Label style={{ color: '#475569' }}>Target Bulan Ini</Label>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+            <HeadlineMd style={{ color: '#111827' }}>
+              {stats.visitPct.toFixed(1)}%
+            </HeadlineMd>
+            <Mono style={{ color: '#475569' }}>tercapai</Mono>
           </View>
+          <Mono style={{ color: '#1E40AF' }}>
+            {formatCurrency(stats.totalRevenue)} / {formatCurrency(175_000_000)}
+          </Mono>
           <View style={styles.progressTrack}>
             <View
               style={[
@@ -222,17 +219,6 @@ export function DashboardScreen() {
                 { width: `${Math.min(stats.visitPct, 100)}%` },
               ]}
             />
-          </View>
-          <View style={styles.visitStrip}>
-            <Body>
-              Kunjungan Harian: {stats.visitActual} / {stats.visitPlan} Outlet
-            </Body>
-            <TouchableOpacity
-              style={styles.detailBtn}
-              onPress={() => navigation.navigate('CallPlan')}
-            >
-              <ChevronRightIcon size={18} color="#111827" />
-            </TouchableOpacity>
           </View>
         </Card>
 
@@ -249,53 +235,48 @@ export function DashboardScreen() {
           Mulai Kunjungan Outlet
         </Button>
 
-        {/* KPI Grid */}
-        <Title style={styles.sectionTitle}>Ringkasan KPI Harian</Title>
-        <View style={styles.kpiGrid}>
+        {/* Call Plan summary, one card like Stitch */}
+        <Card variant="action" style={styles.callPlanCard}>
           <TouchableOpacity
-            style={styles.kpiCard}
+            style={styles.kpiHeader}
             onPress={() => navigation.navigate('CallPlan')}
+            accessibilityRole="button"
+            accessibilityLabel="Buka Call Plan"
           >
-            <View style={styles.kpiHeader}>
-              <Label style={{ color: '#475569' }}>Call Plan</Label>
-              <CalendarIcon size={20} color="#111827" />
+            <Title>Call Plan ({stats.visitPlan})</Title>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <StatusBadge status="info" label="Sesuai Rute" />
+              <ChevronRightIcon size={18} color="#111827" />
             </View>
-            <HeadlineMd>{stats.visitPlan} Outlet</HeadlineMd>
-            <BodySm>Jadwal Hari Ini</BodySm>
           </TouchableOpacity>
-
-          <View style={styles.kpiCard}>
-            <Label style={{ color: '#475569' }}>PJP (Sesuai Rute)</Label>
-            <HeadlineMd>
-              {Math.round(stats.visitActual * 0.78)} Outlet
-            </HeadlineMd>
-            <StatusBadge
-              status="success"
-              label={`PJP • ${stats.visitPct.toFixed(1)}%`}
-            />
-          </View>
-
-          <View style={styles.kpiCard}>
-            <Label style={{ color: '#475569' }}>Non-PJP (Luar Rute)</Label>
-            <HeadlineMd>
-              {Math.round(stats.visitActual * 0.22)} Outlet
-            </HeadlineMd>
-            <StatusBadge status="error" label="Non-PJP" />
-          </View>
-
-          <View style={styles.kpiCard}>
-            <Label style={{ color: '#475569' }}>Effective Call (EC)</Label>
-            <HeadlineMd>{stats.visitPct.toFixed(1)}%</HeadlineMd>
-            <View style={styles.miniProgress}>
-              <View
-                style={[
-                  styles.miniProgressFill,
-                  { width: `${Math.min(stats.visitPct, 100)}%` },
-                ]}
-              />
+          <View style={styles.callPlanGrid}>
+            <View style={styles.callPlanItem}>
+              <Label style={{ color: '#475569' }}>PJP</Label>
+              <HeadlineMd>{Math.round(stats.visitActual * 0.78)}</HeadlineMd>
+              <Mono style={{ color: '#475569' }}>Sesuai Rute</Mono>
+            </View>
+            <View style={styles.callPlanItem}>
+              <Label style={{ color: '#475569' }}>Luar Rute</Label>
+              <HeadlineMd>{Math.round(stats.visitActual * 0.22)}</HeadlineMd>
+              <StatusBadge status="error" label="Non-PJP" />
+            </View>
+            <View style={styles.callPlanItem}>
+              <Label style={{ color: '#475569' }}>Effective Call</Label>
+              <HeadlineMd>{stats.visitPct.toFixed(1)}%</HeadlineMd>
+              <View style={styles.miniProgress}>
+                <View
+                  style={[
+                    styles.miniProgressFill,
+                    { width: `${Math.min(stats.visitPct, 100)}%` },
+                  ]}
+                />
+              </View>
             </View>
           </View>
-        </View>
+          <BodySm style={{ color: '#475569' }}>
+            Kunjungan Harian: {stats.visitActual} / {stats.visitPlan} Outlet
+          </BodySm>
+        </Card>
 
         {/* Quick Menu */}
         <View style={styles.menuSection}>
@@ -305,24 +286,27 @@ export function DashboardScreen() {
           </View>
           <View style={styles.menuGrid}>
             {[
-              { label: 'Input Order', screen: 'OrderEntry', icon: <PackageIcon size={22} color="#84CC16" />, bg: '#293040' },
+              { label: 'Order Entry', screen: 'OrderEntry', icon: <PackageIcon size={22} color="#84CC16" />, bg: '#293040' },
               { label: 'Call Plan', screen: 'CallPlan', icon: <CalendarIcon size={22} color="#111827" />, bg: '#F1F5F9' },
-              { label: 'Riwayat Order', screen: 'Orders', icon: <ReturnIcon size={22} color="#111827" />, bg: '#F1F5F9' },
-              { label: 'Outlet Baru', screen: 'RegisterOutlet', icon: <MapPinIcon size={22} color="#DC2626" />, bg: '#FEF2F2' },
-              { label: 'Retur Barang', screen: 'Returns', icon: <ReturnIcon size={22} color="#DC2626" />, bg: '#FEF2F2' },
-              { label: 'Penagihan AR', screen: 'ArCollection', icon: <DollarIcon size={22} color="#16A34A" />, bg: '#F6FFF1' },
-              { label: 'Activity', screen: 'ActivityProgress', icon: <TargetIcon size={22} color="#111827" />, bg: '#F1F5F9' },
-              { label: 'Katalog SKU', screen: 'ProductCatalog', icon: <PackageIcon size={22} color="#1E40AF" />, bg: '#EFF6FF' },
-              { label: 'Batch Sync', screen: 'Sync', icon: <SyncIcon size={22} color="#D97706" />, bg: '#FFFBEB' },
-              { label: 'Stock Outlet', screen: 'OutletStock', icon: <PackageIcon size={22} color="#1E40AF" />, bg: '#EFF6FF' },
-              { label: 'Stock Gudang', screen: 'StockLocation', icon: <PackageIcon size={22} color="#0369A1" />, bg: '#F0F9FF' },
+              { label: 'Activity Progress', screen: 'ActivityProgress', icon: <TargetIcon size={22} color="#111827" />, bg: '#F1F5F9' },
+              { label: 'AR Collection', screen: 'ArCollection', icon: <DollarIcon size={22} color="#16A34A" />, bg: '#F6FFF1' },
+              { label: 'Product Catalog', screen: 'ProductCatalog', icon: <PackageIcon size={22} color="#1E40AF" />, bg: '#EFF6FF' },
+              { label: 'Approvals', screen: 'Approvals', icon: <ClockIcon size={22} color="#D97706" />, bg: '#FFFBEB' },
+              { label: 'Returns', screen: 'Returns', icon: <ReturnIcon size={22} color="#DC2626" />, bg: '#FEF2F2' },
+              { label: 'Outlet Stock', screen: 'OutletStock', icon: <PackageIcon size={22} color="#1E40AF" />, bg: '#EFF6FF' },
+              { label: 'Stock Gudang/Van', screen: 'StockLocation', icon: <PackageIcon size={22} color="#0369A1" />, bg: '#F0F9FF' },
               { label: 'Inbox', screen: 'Inbox', icon: <BellIcon size={22} color="#111827" />, bg: '#F1F5F9' },
-              { label: 'Absensi', screen: 'Approvals', icon: <ClockIcon size={22} color="#16A34A" />, bg: '#F6FFF1' },
-            ].map((item, index) => (
+              { label: 'Register Outlet', screen: 'RegisterOutlet', icon: <MapPinIcon size={22} color="#DC2626" />, bg: '#FEF2F2' },
+              { label: 'Documents', screen: 'Documents', icon: <PackageIcon size={22} color="#111827" />, bg: '#F1F5F9' },
+              { label: 'Master Data', screen: 'MasterData', icon: <MapPinIcon size={22} color="#111827" />, bg: '#F1F5F9' },
+              { label: 'Lainnya', screen: null, icon: <ChevronRightIcon size={22} color="#111827" />, bg: '#F1F5F9' },
+            ].map((item) => (
               <TouchableOpacity
                 key={item.label}
                 style={styles.menuBtn}
-                onPress={() => navigation.navigate(item.screen)}
+                onPress={() => (item.screen ? navigation.navigate(item.screen) : setShowMore((v) => !v))}
+                accessibilityRole="button"
+                accessibilityLabel={item.label}
               >
                 <View style={[styles.menuIcon, { backgroundColor: item.bg }]}>
                   {item.icon}
@@ -340,18 +324,17 @@ export function DashboardScreen() {
           </View>
         </View>
 
-        {/* Every remaining module, so no screen is unreachable */}
-        <View style={styles.menuSection}>
-          <View style={styles.menuHeader}>
-            <Title>Lainnya</Title>
-            <Mono>4 Modul</Mono>
-          </View>
-          {[
-            { label: 'Dokumen', screen: 'Documents', icon: <PackageIcon size={18} color="#1E40AF" />, bg: '#EFF6FF' },
-            { label: 'Dokumen SPV', screen: 'SpvDocument', icon: <TargetIcon size={18} color="#111827" />, bg: '#F1F5F9' },
-            { label: 'Master Data', screen: 'MasterData', icon: <MapPinIcon size={18} color="#DC2626" />, bg: '#FEF2F2' },
-            { label: 'Profil & Pengaturan', screen: 'Profile', icon: <ClockIcon size={18} color="#16A34A" />, bg: '#F6FFF1' },
-          ].map((item) => (
+        {/* Expanded by the Lainnya tile: screens not in the main grid */}
+        {showMore && (
+          <View style={styles.menuSection}>
+            <View style={styles.menuHeader}>
+              <Title>Modul Lainnya</Title>
+              <Mono>2 Modul</Mono>
+            </View>
+            {[
+              { label: 'Dokumen SPV', screen: 'SpvDocument', icon: <TargetIcon size={18} color="#111827" />, bg: '#F1F5F9' },
+              { label: 'Profil & Pengaturan', screen: 'Profile', icon: <ClockIcon size={18} color="#16A34A" />, bg: '#F6FFF1' },
+            ].map((item) => (
             <TouchableOpacity
               key={item.label}
               style={styles.moreRow}
@@ -364,7 +347,8 @@ export function DashboardScreen() {
               <ChevronRightIcon size={16} color="#94A3B8" />
             </TouchableOpacity>
           ))}
-        </View>
+          </View>
+        )}
       </ScrollView>
     </View>
   );
@@ -430,6 +414,9 @@ const styles = StyleSheet.create({
     paddingVertical: 6, borderRadius: 10, backgroundColor: '#F8FAFC',
   },
   weekDayActive: { backgroundColor: '#111827' },
+  callPlanCard: { marginHorizontal: 24, gap: 10 },
+  callPlanGrid: { flexDirection: 'row', gap: 12 },
+  callPlanItem: { flex: 1, minWidth: 0, gap: 4 },
   dateRowTop: {
     flexDirection: 'row', alignItems: 'center',
     justifyContent: 'space-between', gap: 12,
