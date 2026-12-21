@@ -1,21 +1,15 @@
-import React, { useEffect, useRef, useState } from 'react';
+// SFA Return - Login, rebuilt from the Stitch reference
+// (screens/login/LoginScreen.html). Auth logic stays in AuthContext.
+import React, { useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
-  StyleSheet,
-  TouchableOpacity,
-  Keyboard,
-  type ScrollViewInstance,
-  type TextInputInstance,
+  View, Text, ScrollView, KeyboardAvoidingView, Platform, StyleSheet,
+  TouchableOpacity, Keyboard, type TextInputInstance,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { Button } from '../../components/Button';
 import { InputField } from '../../components/InputField';
-import { Label, BodySm, Mono, FONT } from '../../components/Typography';
+import { BodySm, Mono, FONT } from '../../components/Typography';
 import { LogoIcon, EyeOffIcon, EyeOnIcon, ForwardIcon, CityGridWatermark } from '../../components/Icons';
 import { getDeviceId } from '../../services/offlineQueue';
 
@@ -25,168 +19,119 @@ export function LoginScreen() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [deviceId, setDeviceId] = useState('-');
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const passwordRef = useRef<TextInputInstance>(null);
 
-  useEffect(() => {
+  React.useEffect(() => {
     getDeviceId().then(setDeviceId);
   }, []);
-  const [error, setError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
-
-  const scrollRef = useRef<ScrollViewInstance>(null);
-  const passwordRef = useRef<TextInputInstance>(null);
-  const keyboardOpen = keyboardHeight > 0;
-
-  // Keyboard membuka: simpan tingginya untuk padding bawah + ubah alignment
-  // konten dari tengah ke atas supaya halaman bisa di-scroll.
-  useEffect(() => {
-    const show = Keyboard.addListener('keyboardDidShow', (e) =>
-      setKeyboardHeight(e.endCoordinates.height),
-    );
-    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardHeight(0));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
-
-  // Input yang difokuskan tetap terlihat di atas keyboard.
-  const scrollToInput = () => {
-    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 150);
-  };
 
   const onSubmit = async () => {
-    setError(null);
+    Keyboard.dismiss();
     if (!username.trim() || !password) {
       setError('Email dan kata sandi wajib diisi.');
       return;
     }
+    setError(null);
     setIsLoading(true);
     try {
-      await login(username.trim().toLowerCase(), password);
-    } catch (err: any) {
-      setError(err?.message || 'Login gagal. Silakan coba lagi.');
+      await login(username.trim(), password);
+    } catch (e: any) {
+      setError(e?.message ?? 'Login gagal. Periksa email dan kata sandi.');
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      {/* Android memakai windowSoftInputMode="adjustResize" (manifest), jadi
-          cabang Android KAV tidak perlu kompensasi tambahan. iOS butuh
-          'padding'. Satu-satunya scroll owner adalah ScrollView di bawah. */}
+    <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView
+        style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.container}
       >
         <ScrollView
-          ref={scrollRef}
-          contentContainerStyle={[
-            styles.scrollContent,
-            keyboardOpen
-              ? {
-                  justifyContent: 'flex-start',
-                  paddingBottom: 48 + keyboardHeight,
-                }
-              : null,
-          ]}
-          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="interactive"
+          showsVerticalScrollIndicator={false}
         >
-          {/* Top: City Grid Watermark + Brand */}
-          <View style={styles.watermarkContainer}>
-            <View style={styles.watermarkAbsolute} pointerEvents="none">
+          {/* Header: city-grid watermark, emblem, title */}
+          <View style={styles.header}>
+            <View style={styles.watermark} pointerEvents="none">
               <CityGridWatermark width={390} height={256} />
             </View>
-
-            <View style={styles.brandSection}>
-              <View style={styles.logoContainer}>
-                <LogoIcon size={56} color="#FFFFFF" />
-              </View>
+            <View style={styles.emblem}>
+              <LogoIcon size={36} color="#FFFFFF" />
+            </View>
+            <View style={styles.brandText}>
               <Text style={styles.brandTitle}>SFA Return</Text>
               <Text style={styles.brandSubtitle}>Mobile Sales Force Automation</Text>
             </View>
           </View>
 
-          {/* Center: Login Form Card */}
-          <View style={[styles.formContainer, keyboardOpen && styles.formContainerTop]}>
-            <View style={styles.formCard}>
+          {/* Form card */}
+          <View style={styles.formWrap}>
+            <View style={styles.card}>
               <InputField
                 label="Email"
+                placeholder="budi@sfa.com"
                 value={username}
                 onChangeText={setUsername}
-                placeholder="budi@sfa.com"
-                inputMode="email"
-                autoComplete="email"
                 autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="email-address"
+                textContentType="username"
                 returnKeyType="next"
-                blurOnSubmit={false}
                 onSubmitEditing={() => passwordRef.current?.focus()}
-                onFocus={scrollToInput}
               />
-
-              <View style={styles.passwordGap} />
 
               <InputField
                 ref={passwordRef}
                 label="Kata Sandi"
+                placeholder="Masukkan kata sandi"
                 value={password}
                 onChangeText={setPassword}
-                placeholder="Masukkan kata sandi"
                 secureTextEntry={!showPassword}
-                autoComplete="current-password"
-                returnKeyType="done"
-                onSubmitEditing={() => void onSubmit()}
-                onFocus={scrollToInput}
-                icon={
-                  showPassword ? (
-                    <EyeOnIcon size={20} color="#475569" />
-                  ) : (
-                    <EyeOffIcon size={20} color="#475569" />
-                  )
-                }
-                iconPosition="right"
+                autoCapitalize="none"
+                textContentType="password"
+                returnKeyType="go"
+                onSubmitEditing={onSubmit}
+                icon={showPassword ? <EyeOnIcon size={20} color="#475569" /> : <EyeOffIcon size={20} color="#475569" />}
                 onIconPress={() => setShowPassword((v) => !v)}
               />
 
-              <View style={styles.buttonContainer}>
-                <BodySm style={styles.loginHint}>Siap masuk dengan akun sales terdaftar</BodySm>
-                <Button
-                  variant="with-icon"
-                  size="lg"
-                  fullWidth
-                  loading={isLoading}
-                  onPress={onSubmit}
-                  icon={<ForwardIcon size={20} color="#111827" />}
-                  iconPosition="right"
-                >
-                  Masuk
-                </Button>
-              </View>
+              <BodySm style={styles.hint}>Siap masuk dengan akun sales terdaftar</BodySm>
+
+              <Button
+                variant="with-icon"
+                size="lg"
+                fullWidth
+                loading={isLoading}
+                onPress={onSubmit}
+                icon={<ForwardIcon size={20} color="#111827" />}
+                iconPosition="right"
+              >
+                Masuk
+              </Button>
             </View>
           </View>
 
-          {/* Bottom: Status Pill */}
-          <View style={styles.statusContainer}>
+          {/* Status and device */}
+          <View style={styles.footer}>
             <View style={styles.statusPill}>
               <View style={styles.statusDot} />
               <Mono>Offline JWT Token Ready • SQLite</Mono>
             </View>
-            {/* Shown so the sales user can tell the super admin which device
-                to assign to this account. */}
             <View style={styles.devicePill}>
               <View style={styles.deviceDot} />
               <Mono style={styles.deviceText}>Device ID: {deviceId} • Perangkat Terikat</Mono>
             </View>
+            {error ? (
+              <View style={styles.errorWrap}>
+                <BodySm style={styles.errorText}>{error}</BodySm>
+              </View>
+            ) : null}
           </View>
-
-          {error ? (
-            <View style={styles.errorContainer}>
-              <BodySm style={styles.errorText}>{error}</BodySm>
-            </View>
-          ) : null}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -194,149 +139,57 @@ export function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
+  safe: { flex: 1, backgroundColor: '#F8FAFC' },
+  flex: { flex: 1 },
+  scroll: { flexGrow: 1, justifyContent: 'space-between', paddingBottom: 24 },
+
+  header: {
+    alignItems: 'center', paddingTop: 32, paddingBottom: 24,
+    paddingHorizontal: 24, gap: 12, overflow: 'hidden',
   },
-  container: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
+  watermark: { position: 'absolute', top: 0, left: 0, right: 0, height: 256 },
+  emblem: {
+    width: 64, height: 64, borderRadius: 16, backgroundColor: '#111827',
+    alignItems: 'center', justifyContent: 'center', zIndex: 1,
   },
-  scrollContent: {
-    flexGrow: 1,
-    // breathing room so the status pill clears the keyboard when scrolled
-    paddingBottom: 48,
-  },
-  watermarkContainer: {
-    position: 'relative',
-    width: '100%',
-    paddingTop: 32,
-    paddingBottom: 24,
-    paddingHorizontal: 24,
-    alignItems: 'center',
-  },
-  watermarkAbsolute: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 160,
-    overflow: 'hidden',
-  },
-  brandSection: {
-    position: 'relative',
-    zIndex: 10,
-    marginTop: 40,
-    alignItems: 'center',
-    gap: 12,
-  },
-  logoContainer: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
-    backgroundColor: '#111827',
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#111827',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.28,
-    shadowRadius: 20,
-    elevation: 8,
-  },
+  brandText: { alignItems: 'center', gap: 4, zIndex: 1 },
   brandTitle: {
-    fontFamily: FONT.bold,
-    fontSize: 24,
-    lineHeight: 30,
-    letterSpacing: -0.24,
-    color: '#111827',
-    textAlign: 'center',
+    fontFamily: FONT.bold, fontSize: 24, lineHeight: 30,
+    letterSpacing: -0.24, color: '#111827', textAlign: 'center',
   },
   brandSubtitle: {
-    fontFamily: FONT.medium,
-    fontSize: 13,
-    lineHeight: 18,
-    color: '#475569',
-    textAlign: 'center',
+    fontFamily: FONT.medium, fontSize: 13, lineHeight: 18,
+    color: '#475569', textAlign: 'center',
   },
-  loginHint: {
-    color: '#475569',
-    textAlign: 'center',
+
+  formWrap: { paddingHorizontal: 24 },
+  card: {
+    backgroundColor: '#FFFFFF', borderRadius: 24, borderWidth: 1,
+    borderColor: '#E2E8F0', padding: 24, gap: 16,
   },
-  formContainer: {
-    paddingHorizontal: 24,
-    paddingVertical: 16,
-    flex: 1,
-    justifyContent: 'center',
+  hint: { color: '#475569', textAlign: 'center' },
+
+  footer: { alignItems: 'center', paddingHorizontal: 24, paddingTop: 24, gap: 6 },
+  statusPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    borderRadius: 9999, backgroundColor: '#FFFFFF',
+    borderWidth: 1, borderColor: '#E2E8F0',
+    paddingHorizontal: 12, paddingVertical: 8,
   },
-  formContainerTop: {
-    justifyContent: 'flex-start',
-  },
-  formCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    padding: 24,
-    shadowColor: '#111827',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 20,
-    elevation: 4,
-    gap: 16,
-  },
-  passwordGap: {
-    height: 16,
-  },
-  buttonContainer: {
-    marginTop: 8,
-  },
-  statusContainer: {
-    paddingHorizontal: 24,
-    paddingBottom: 32,
-    paddingTop: 16,
-    alignItems: 'center',
-  },
+  statusDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#16A34A' },
   devicePill: {
-    marginTop: 6, flexDirection: 'row', alignItems: 'center', gap: 5,
-    alignSelf: 'center', borderRadius: 9999, borderWidth: 1,
-    borderColor: 'rgba(22,163,74,0.3)', backgroundColor: '#F6FFF1',
-    paddingHorizontal: 10, paddingVertical: 3,
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    borderRadius: 9999, borderWidth: 1, borderColor: 'rgba(22,163,74,0.3)',
+    backgroundColor: '#F6FFF1', paddingHorizontal: 10, paddingVertical: 3,
   },
   deviceDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#16A34A' },
-  deviceText: {
-    color: '#006E2D',
-    textAlign: 'center',
+  deviceText: { color: '#006E2D' },
+  errorWrap: {
+    width: '100%', borderRadius: 12, borderWidth: 1,
+    borderColor: 'rgba(220,38,38,0.3)', backgroundColor: '#FEF2F2',
+    paddingHorizontal: 12, paddingVertical: 8, marginTop: 4,
   },
-  statusPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    borderRadius: 9999,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    shadowColor: '#111827',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#16A34A',
-  },
-  errorContainer: {
-    paddingHorizontal: 24,
-    marginBottom: 16,
-  },
-  errorText: {
-    color: '#DC2626',
-    textAlign: 'center',
-  },
+  errorText: { color: '#991B1B', textAlign: 'center' },
 });
 
 export default LoginScreen;
