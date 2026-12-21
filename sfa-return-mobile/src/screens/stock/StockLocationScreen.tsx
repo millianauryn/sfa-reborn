@@ -9,6 +9,7 @@ import { useOffline } from '../../hooks/useOffline';
 import { useAuthStore } from '../../stores';
 import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
+import { StatusBadge } from '../../components/Badge';
 import { HeadlineMd, Title, BodySm, Label, LabelSm, Mono, FONT } from '../../components/Typography';
 import { BackIcon, PackageIcon, CheckIcon } from '../../components/Icons';
 import { formatDate } from '../../utils/formatters';
@@ -98,6 +99,10 @@ export function StockLocationScreen() {
         <View style={styles.topTitle}>
           <HeadlineMd>Stock Gudang & Van</HeadlineMd>
           <BodySm>Stock opname gudang cabang dan mobil sales</BodySm>
+          <View style={styles.readyPill}>
+            <View style={styles.readyDot} />
+            <Mono style={{ color: '#006E2D' }}>SQLite Ready</Mono>
+          </View>
         </View>
       </View>
 
@@ -146,7 +151,10 @@ export function StockLocationScreen() {
         <Card key={s.id} variant="outlined" style={styles.historyCard}>
           <View style={styles.rowBetween}>
             <Title>{s.productName ?? `Produk #${s.productId}`}</Title>
-            <Mono style={{ color: '#111827', fontWeight: '600' }}>qty {s.qty}</Mono>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <StatusBadge status={s.qty === 0 ? 'error' : 'success'} label={s.qty === 0 ? 'Kosong' : 'Tersedia'} />
+              <Mono style={{ color: '#111827', fontWeight: '600' }}>qty {s.qty}</Mono>
+            </View>
           </View>
           <Mono style={{ color: '#94A3B8' }}>{formatDate(s.updatedAt)}</Mono>
         </Card>
@@ -177,6 +185,12 @@ const styles = StyleSheet.create({
   sectionLabel: { marginHorizontal: 16, marginTop: 16, marginBottom: 4, color: '#475569', fontSize: 12 },
   historyCard: { marginHorizontal: 16, marginBottom: 10, gap: 6 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  readyPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start',
+    borderRadius: 9999, borderWidth: 1, borderColor: 'rgba(22,163,74,0.3)',
+    backgroundColor: '#F6FFF1', paddingHorizontal: 8, paddingVertical: 2, marginTop: 2,
+  },
+  readyDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#16A34A' },
 });
 
 export default StockLocationScreen;

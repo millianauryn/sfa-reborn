@@ -8,6 +8,7 @@ import { api } from '../../utils/api';
 import { useOffline } from '../../hooks/useOffline';
 import { useOfflineStore } from '../../stores';
 import { Card } from '../../components/Card';
+import { StatusBadge } from '../../components/Badge';
 import { Button } from '../../components/Button';
 import { HeadlineMd, Title, BodySm, Label, LabelSm, Mono, FONT } from '../../components/Typography';
 import { BackIcon, PackageIcon, CheckIcon } from '../../components/Icons';
@@ -144,12 +145,13 @@ export function OutletStockScreen() {
         </Button>
       </Card>
 
-      <Label style={styles.sectionLabel}>Stock Tersimpan</Label>
+      <Label style={styles.sectionLabel}>Stock Tersimpan ({stocksData?.stocks.length ?? 0} Catatan)</Label>
       {(stocksData?.stocks ?? []).map((s) => (
         <Card key={s.id} variant="outlined" style={styles.historyCard}>
           <View style={styles.rowBetween}>
             <Title>{s.productName ?? `Produk #${s.productId}`}</Title>
             <Mono style={{ color: '#111827', fontWeight: '600' }}>qty {s.qty}</Mono>
+            <StatusBadge status={s.qty === 0 ? 'error' : 'success'} label={s.qty === 0 ? 'Kosong' : 'Tersedia'} />
           </View>
           <Mono style={{ color: '#94A3B8' }}>{formatDate(s.updatedAt)}</Mono>
         </Card>

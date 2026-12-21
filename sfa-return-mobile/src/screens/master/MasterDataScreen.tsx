@@ -1,11 +1,12 @@
 ﻿import React, { useMemo, useState } from 'react';
-import { View, Text, TextInput, ScrollView, RefreshControl, StyleSheet } from 'react-native';
+import { View, Text, TextInput, ScrollView, RefreshControl, StyleSheet, TouchableOpacity } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../utils/api';
 import { Card } from '../../components/Card';
 import { StatusBadge } from '../../components/Badge';
 import { HeadlineMd, Title, Body, BodySm, Label, LabelSm, Mono, FONT } from '../../components/Typography';
 import { SearchIcon, BuildingIcon, UsersIcon, FileIcon, PackageIcon } from '../../components/Icons';
+import { formatDate } from '../../utils/formatters';
 
 interface MasterDataResponse {
   divisions: Array<{ id: number; name: string; code: string | null }>;
@@ -24,7 +25,7 @@ export function MasterDataScreen() {
   const [section, setSection] = useState<Section>('branches');
   const [refreshing, setRefreshing] = useState(false);
 
-  const { data: master, refetch } = useQuery({
+  const { data: master, refetch, dataUpdatedAt } = useQuery({
     queryKey: ['master-data'],
     queryFn: () => api.get<MasterDataResponse>('/master-data'),
     staleTime: 600_000,
@@ -57,6 +58,14 @@ export function MasterDataScreen() {
     { key: 'positions', label: 'Posisi', icon: <UsersIcon size={16} color="#111827" /> },
     { key: 'criteria', label: 'Kriteria', icon: <FileIcon size={16} color="#111827" /> },
   ];
+  const counts: Record<Section, number> = {
+    branches: master?.branches?.length ?? 0,
+    divisions: master?.divisions?.length ?? 0,
+    principals: master?.principals?.length ?? 0,
+    brands: master?.brands?.length ?? 0,
+    positions: positionsData?.positions?.length ?? 0,
+    criteria: criteriaData?.criteria?.length ?? 0,
+  };
 
   const rows: Array<{ id: string; title: string; subtitle: string; badge?: string }> = useMemo(() => {
     switch (section) {
@@ -85,7 +94,9 @@ export function MasterDataScreen() {
     <View style={styles.container}>
       <View style={styles.header}>
         <HeadlineMd>Master Data</HeadlineMd>
-        <BodySm>Referensi cabang, divisi, principal, posisi, dan kriteria.</BodySm>
+        <BodySm>
+          Offline Cache • {dataUpdatedAt ? formatDate(new Date(dataUpdatedAt)) : '-'}
+        </BodySm>
       </View>
 
       <View style={styles.searchWrap}>
@@ -109,7 +120,7 @@ export function MasterDataScreen() {
               onPress={() => setSection(s.key)}
               style={[styles.chipText, section === s.key && styles.chipTextActive]}
             >
-              {s.label}
+              {s.label} ({counts[s.key]})
             </Text>
           </View>
         ))}
@@ -137,6 +148,10 @@ export function MasterDataScreen() {
           </Card>
         ))}
       </ScrollView>
+
+      <TouchableOpacity style={styles.syncBtn} onPress={onRefresh} disabled={refreshing}>
+        <Mono style={{ color: '#FFFFFF' }}>{refreshing ? 'Menyinkronkan...' : 'Sinkronisasi Ulang Master Data'}</Mono>
+      </TouchableOpacity>
     </View>
   );
 }
@@ -165,6 +180,11 @@ const styles = StyleSheet.create({
   rowCard: { marginHorizontal: 24, marginBottom: 8 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   rowTitle: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 },
+  syncBtn: {
+    marginHorizontal: 24, marginTop: 8, marginBottom: 16, height: 48,
+    borderRadius: 9999, backgroundColor: '#111827',
+    alignItems: 'center', justifyContent: 'center',
+  },
 });
 
 export default MasterDataScreen;
