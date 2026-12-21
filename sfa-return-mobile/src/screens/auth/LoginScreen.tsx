@@ -162,7 +162,7 @@ export function LoginScreen() {
                   icon={<ForwardIcon size={20} color="#111827" />}
                   iconPosition="right"
                 >
-                  Masuk ke Aplikasi
+                  Masuk
                 </Button>
               </View>
             </View>
@@ -176,7 +176,10 @@ export function LoginScreen() {
             </View>
             {/* Shown so the sales user can tell the super admin which device
                 to assign to this account. */}
-            <Mono style={styles.deviceText}>Device ID: {deviceId} • Perangkat Terikat</Mono>
+            <View style={styles.devicePill}>
+              <View style={styles.deviceDot} />
+              <Mono style={styles.deviceText}>Device ID: {deviceId} • Perangkat Terikat</Mono>
+            </View>
           </View>
 
           {error ? (
@@ -293,9 +296,15 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     alignItems: 'center',
   },
+  devicePill: {
+    marginTop: 6, flexDirection: 'row', alignItems: 'center', gap: 5,
+    alignSelf: 'center', borderRadius: 9999, borderWidth: 1,
+    borderColor: 'rgba(22,163,74,0.3)', backgroundColor: '#F6FFF1',
+    paddingHorizontal: 10, paddingVertical: 3,
+  },
+  deviceDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#16A34A' },
   deviceText: {
-    marginTop: 6,
-    color: '#94A3B8',
+    color: '#006E2D',
     textAlign: 'center',
   },
   statusPill: {
