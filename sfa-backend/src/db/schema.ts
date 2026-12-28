@@ -83,6 +83,15 @@ export const branches = sqliteTable('branches', {
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
+export const areas = sqliteTable('areas', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  code: text('code').notNull().unique(),
+  name: text('name').notNull(),
+  branchId: integer('branch_id').references(() => branches.id),
+  isActive: integer('is_active').notNull().default(1),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
 export const branchDivisions = sqliteTable('branch_divisions', {
   branchId: integer('branch_id').notNull().references(() => branches.id),
   divisionId: integer('division_id').notNull().references(() => divisions.id),

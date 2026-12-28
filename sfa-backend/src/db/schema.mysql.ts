@@ -81,6 +81,15 @@ export const branches = mysqlTable('branches', {
   createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
 });
 
+export const areas = mysqlTable('areas', {
+  id: int('id').autoincrement().primaryKey(),
+  code: varchar('code', { length: 64 }).notNull().unique(),
+  name: varchar('name', { length: 255 }).notNull(),
+  branchId: int('branch_id'),
+  isActive: int('is_active').notNull().default(1),
+  createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
+});
+
 export const branchDivisions = mysqlTable('branch_divisions', {
   branchId: int('branch_id').notNull(),
   divisionId: int('division_id').notNull(),

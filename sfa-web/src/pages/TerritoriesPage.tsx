@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import MasterList, { type MasterRow } from './MasterList';
 import Select from '../components/Select';
@@ -15,6 +15,24 @@ export default function TerritoriesPage() {
     staleTime: 600_000,
   });
   const regions = master?.regions ?? [];
+
+  const { data: areasData } = useQuery<{ areas: Array<{ area: string; name: string; named: boolean; outlets: number }> }>({
+    queryKey: ['outlets-areas'],
+    queryFn: () => api.get('/api/outlets/areas'),
+    staleTime: 600_000,
+  });
+  const areaRows = areasData?.areas ?? [];
+  const [areaDrafts, setAreaDrafts] = useState<Record<string, string>>({});
+  useEffect(() => {
+    setAreaDrafts(Object.fromEntries((areasData?.areas ?? []).map((a) => [a.area, a.name])));
+  }, [areasData]);
+
+  const saveAreaName = async (code: string) => {
+    const name = (areaDrafts[code] ?? '').trim();
+    if (!name) return;
+    await api.post('/api/outlets/areas', { code, name });
+    queryClient.invalidateQueries({ queryKey: ['outlets-areas'] });
+  };
 
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
@@ -69,6 +87,7 @@ export default function TerritoriesPage() {
         }));
       }}
       aboveList={
+        <>
         <section aria-label="Tambah Cabang Manual" className="bg-pure-white border border-light-outline-variant rounded-md p-3 flex flex-col gap-2.5">
           <h2 className="font-headline text-headline-md text-light-on-surface">Tambah Cabang (Super Admin)</h2>
           <div className="grid gap-2.5 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
@@ -104,6 +123,33 @@ export default function TerritoriesPage() {
             {error && <p className="font-body text-body-sm text-crimson-red">{error}</p>}
           </div>
         </section>
+
+        <section aria-label="Nama Area" className="bg-pure-white border border-light-outline-variant rounded-md p-3 flex flex-col gap-2.5">
+          <h2 className="font-headline text-headline-md text-light-on-surface">Nama Area (Klasifikasi Outlet)</h2>
+          <p className="font-body text-body-sm text-light-on-surface-variant">
+            Kode area berasal dari data outlet. Isi nama wilayah yang benar per kode — nama tampil di filter area halaman Outlets.
+          </p>
+          {areaRows.length === 0 && (
+            <p className="font-body text-body-sm text-light-on-surface-variant">Belum ada area dari data outlet.</p>
+          )}
+          {areaRows.map((a) => (
+            <div key={a.area} className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant w-24 shrink-0">{a.area} ({a.outlets})</span>
+              <input
+                aria-label={`Nama area ${a.area}`}
+                value={areaDrafts[a.area] ?? a.name}
+                onChange={(e) => setAreaDrafts((d) => ({ ...d, [a.area]: e.target.value }))}
+                placeholder="Nama wilayah / area"
+                className={`${inputCls} flex-1 min-w-52`}
+              />
+              <span className="font-label text-label-sm text-light-on-surface-variant">{a.named ? 'Sudah dinamai' : 'Belum dinamai'}</span>
+              <button type="button" onClick={() => saveAreaName(a.area)} className="min-h-10 px-3 rounded-full border border-light-outline-variant bg-pure-white font-label text-label-sm hover:bg-map-ground">
+                Simpan Nama
+              </button>
+            </div>
+          ))}
+        </section>
+        </>
       }
     />
   );

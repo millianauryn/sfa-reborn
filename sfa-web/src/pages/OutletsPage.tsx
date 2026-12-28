@@ -16,7 +16,7 @@ export default function OutletsPage() {
     staleTime: 600_000,
   });
   const branches = branchesData?.branches ?? [];
-  const { data: areasData } = useQuery<{ areas: Array<{ area: string; outlets: number }> }>({
+  const { data: areasData } = useQuery<{ areas: Array<{ area: string; name: string; named: boolean; outlets: number }> }>({
     queryKey: ['outlets-areas'],
     queryFn: () => api.get('/api/outlets/areas'),
     staleTime: 600_000,
@@ -53,7 +53,7 @@ export default function OutletsPage() {
             onChange={setArea}
             options={[
               { value: '', label: 'Semua Area' },
-              ...areas.map((a) => ({ value: a.area, label: `${a.area} (${a.outlets})` })),
+              ...areas.map((a) => ({ value: a.area, label: `${a.name}${a.name !== a.area ? ` (${a.area})` : ''} (${a.outlets})` })),
             ]}
           />
         </div>

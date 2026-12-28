@@ -314,6 +314,9 @@ const MASTER_ENTITIES: Record<string, {
     table: schema.branches, fields: ['name', 'code', 'address', 'city', 'regionId', 'latitude', 'longitude', 'isActive'],
     childCheck: { table: schema.positions, column: 'branchId', message: 'Cabang masih memiliki posisi sales' },
   },
+  areas: {
+    table: schema.areas, fields: ['code', 'name', 'branchId', 'isActive'],
+  },
   positions: {
     table: schema.positions, fields: ['name', 'salesCode', 'positionType', 'joinDate', 'parentPositionId', 'branchId', 'active'],
     enumCheck: { field: 'positionType', values: ['BM', 'SPV', 'SALES'] },
@@ -1072,6 +1075,8 @@ export const app = new Elysia()
   })
 
   // Distinct outlet areas (city values) with counts, for classification filters.
+  // Names come from the areas master (filled manually by superadmin); the
+  // raw area code is the fallback label until a name is recorded.
   .get('/api/outlets/areas', async ({ request }) => {
     await getSessionUser(request); // auth-only
     const rows = await db.select().from(schema.outlets);
@@ -1081,10 +1086,48 @@ export const app = new Elysia()
       const area = (o.city ?? '').trim() || '(tanpa area)';
       counts.set(area, (counts.get(area) ?? 0) + 1);
     }
+    const areaRows = await db.select().from(schema.areas);
+    const byCode = new Map((areaRows as any[]).map((a: any) => [a.code, a]));
     const areas = Array.from(counts.entries())
-      .map(([area, count]) => ({ area, outlets: count }))
+      .map(([area, count]) => ({
+        area,
+        name: byCode.get(area)?.name ?? area,
+        named: !!byCode.get(area),
+        id: byCode.get(area)?.id ?? null,
+        outlets: count,
+      }))
       .sort((a, b) => b.outlets - a.outlets);
     return { areas, total: areas.length };
+  })
+
+  // Upsert an area display name by code (superadmin input).
+  .post('/api/outlets/areas', async ({ body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, ADMIN_ROLES)) return forbidden(set);
+    const input = body as Record<string, any>;
+    const code = typeof input.code === 'string' ? input.code.trim() : '';
+    const name = typeof input.name === 'string' ? input.name.trim() : '';
+    if (!code || !name) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'code dan name wajib diisi' } };
+    }
+    const existing = await db.select().from(schema.areas).where(eq(schema.areas.code, code)).limit(1);
+    let areaRow: any;
+    if (existing[0]) {
+      await db.update(schema.areas)
+        .set({ name, branchId: input.branchId != null ? Number(input.branchId) : existing[0].branchId })
+        .where(eq(schema.areas.id, existing[0].id));
+      areaRow = (await db.select().from(schema.areas).where(eq(schema.areas.id, existing[0].id)).limit(1))[0];
+    } else {
+      const id = await insertReturningId(schema.areas, {
+        code, name, branchId: input.branchId != null ? Number(input.branchId) : null, isActive: 1,
+      });
+      areaRow = (await db.select().from(schema.areas).where(eq(schema.areas.id, id)).limit(1))[0];
+    }
+    await audit(user.id, 'area.upsert', 'area', areaRow.id, null, { code, name });
+    set.status = 201;
+    return { area: areaRow };
   })
 
   .post('/api/outlets', async ({ body, set, request }) => {

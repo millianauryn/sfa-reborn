@@ -355,6 +355,14 @@ if (dbDialect === 'mariadb') {
       updated_by_id INT,
       updated_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+    CREATE TABLE IF NOT EXISTS areas (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      code VARCHAR(64) NOT NULL UNIQUE,
+      name VARCHAR(255) NOT NULL,
+      branch_id INT,
+      is_active INT NOT NULL DEFAULT 1,
+      created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
     CREATE TABLE IF NOT EXISTS route_assignments (
       id INT AUTO_INCREMENT PRIMARY KEY,
       salesman VARCHAR(255) NOT NULL,
@@ -848,6 +856,15 @@ if (dbDialect === 'mariadb') {
       qty INTEGER NOT NULL DEFAULT 0,
       updated_by_id INTEGER,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS areas (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      branch_id INTEGER REFERENCES branches(id),
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
 
     CREATE TABLE IF NOT EXISTS route_assignments (

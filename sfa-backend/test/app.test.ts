@@ -1542,6 +1542,15 @@ test('outlets areas endpoint + manual branch creation with coordinates', async (
 
   const filtered = await call('GET', '/api/outlets?city=AreaUji', { token: superToken });
   expect(filtered.json.outlets.every((o: any) => o.city === 'AreaUji')).toBe(true);
+
+  const named = await call('POST', '/api/outlets/areas', {
+    token: superToken, body: { code: 'AreaUji', name: 'Area Uji Benar' },
+  });
+  expect(named.status).toBe(201);
+  const areasNamed = await call('GET', '/api/outlets/areas', { token: superToken });
+  const found = areasNamed.json.areas.find((a: any) => a.area === 'AreaUji');
+  expect(found.name).toBe('Area Uji Benar');
+  expect(found.named).toBe(true);
 });
 
 // ============ Seed ============
