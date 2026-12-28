@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Icon } from '../components/Icon';
 import PageHeader from '../components/PageHeader';
@@ -15,7 +15,7 @@ export interface MasterRow {
 
 /** Shared master-data page: header + search + tile list, per the Stitch design. */
 export default function MasterList({
-  title, description, icon, endpoint, dataKey, toRows, addLabel,
+  title, description, icon, endpoint, dataKey, toRows, addLabel, filter,
 }: {
   title: string;
   description: string;
@@ -24,6 +24,7 @@ export default function MasterList({
   dataKey: string;
   toRows: (data: any) => MasterRow[];
   addLabel?: string;
+  filter?: ReactNode;
 }) {
   const [search, setSearch] = useState('');
 
@@ -47,7 +48,9 @@ export default function MasterList({
         title={title}
         description={description}
         actions={
-          <div className="relative flex items-center w-64">
+          <div className="flex items-center gap-2">
+            {filter}
+            <div className="relative flex items-center w-64">
             <Icon name="search" size={16} className="text-light-on-surface-variant absolute left-2.5 pointer-events-none" />
             <input
               type="search"
@@ -57,6 +60,7 @@ export default function MasterList({
               onChange={(e) => setSearch(e.target.value)}
               className="w-full pl-8 pr-3 py-1.5 rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:bg-pure-white focus:border-obsidian-charcoal focus:ring-0"
             />
+            </div>
           </div>
         }
       />

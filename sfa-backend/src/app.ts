@@ -759,13 +759,24 @@ export const app = new Elysia()
   })
 
   // ============ Master Data ============
-  .get('/api/master-data', async () => {
+  .get('/api/master-data', async ({ request }) => {
+    const url = new URL(request.url);
+    const principalId = url.searchParams.get('principal_id');
+    const q = (url.searchParams.get('q') ?? '').trim();
     const divisions = await db.select().from(schema.divisions).orderBy(asc(schema.divisions.name));
     const principals = await db.select().from(schema.principals).orderBy(asc(schema.principals.name));
-    const brands = await db.select().from(schema.brands).orderBy(asc(schema.brands.name));
+    const brandConds = [];
+    if (principalId) brandConds.push(eq(schema.brands.principalId, Number(principalId)));
+    if (q) {
+      const like = `%${q}%`;
+      brandConds.push(sql`(${schema.brands.name} LIKE ${like} OR ${schema.brands.barcode} LIKE ${like} OR ${schema.brands.externalCode} LIKE ${like})`);
+    }
+    const brandBase = db.select().from(schema.brands);
+    const brands = await (brandConds.length ? brandBase.where(and(...brandConds)) : brandBase)
+      .orderBy(asc(schema.brands.name));
     const regions = await db.select().from(schema.regions).orderBy(asc(schema.regions.name));
     const branches = await db.select().from(schema.branches).orderBy(asc(schema.branches.name));
-    return { divisions, principals, brands, regions, branches };
+    return { divisions, principals, brands, regions, branches, brandsTotal: brands.length };
   })
 
   .post('/api/master-data/:entity', async ({ params, body, set, request }) => {
@@ -869,8 +880,18 @@ export const app = new Elysia()
     if (!user) return unauthorized(set);
     if (!hasRole(user, ADMIN_ROLES)) return forbidden(set);
 
-    const users = await db.select().from(schema.users);
-    return { users: users.map((u: any) => ({ ...u, passwordHash: undefined })) };
+    const url = new URL(request.url);
+    const role = url.searchParams.get('role');
+    const q = (url.searchParams.get('q') ?? '').trim();
+    const conditions = [];
+    if (role) conditions.push(eq(schema.users.role, role as any));
+    if (q) {
+      const like = `%${q}%`;
+      conditions.push(sql`(${schema.users.username} LIKE ${like} OR ${schema.users.salesCode} LIKE ${like})`);
+    }
+    const base = db.select().from(schema.users);
+    const users = await (conditions.length ? base.where(and(...conditions)) : base);
+    return { users: users.map((u: any) => ({ ...u, passwordHash: undefined })), total: users.length };
   })
 
   // ============ User Management (web account CRUD) ============
@@ -1029,11 +1050,25 @@ export const app = new Elysia()
     await getSessionUser(request); // auth-only
     const url = new URL(request.url);
     const branchId = url.searchParams.get('branch_id');
-    const base = db.select().from(schema.outlets);
-    const rows = branchId
-      ? await base.where(eq(schema.outlets.branchId, Number(branchId))).orderBy(asc(schema.outlets.name))
+    const q = (url.searchParams.get('q') ?? '').trim();
+    const city = url.searchParams.get('city');
+    const conditions = [eq(schema.outlets.isActive, 1)];
+    if (branchId) conditions.push(eq(schema.outlets.branchId, Number(branchId)));
+    if (city) conditions.push(eq(schema.outlets.city, city));
+    if (q) {
+      const like = `%${q}%`;
+      conditions.push(sql`(${schema.outlets.name} LIKE ${like} OR ${schema.outlets.address} LIKE ${like} OR ${schema.outlets.externalCode} LIKE ${like})`);
+    }
+    const hasLimit = url.searchParams.has('limit');
+    const limit = Math.min(Number(url.searchParams.get('limit') || 500), 2000);
+    const offset = Math.max(Number(url.searchParams.get('offset') || 0), 0);
+    const base = db.select().from(schema.outlets).where(and(...conditions));
+    const countBase = db.select({ count: sql<number>`count(*)` }).from(schema.outlets).where(and(...conditions));
+    const totalRows = await countBase;
+    const rows = hasLimit
+      ? await base.orderBy(asc(schema.outlets.name)).limit(limit).offset(offset)
       : await base.orderBy(asc(schema.outlets.name));
-    return { outlets: rows.filter((o: any) => o.isActive === 1) };
+    return { outlets: rows, total: totalRows[0]?.count || 0 };
   })
 
   .post('/api/outlets', async ({ body, set, request }) => {

@@ -57,6 +57,7 @@ export const brands = sqliteTable('brands', {
   pricePcs: real('price_pcs'),
   promo: text('promo'),
   barcode: text('barcode'),
+  externalCode: text('external_code'),
   isActive: integer('is_active').notNull().default(1),
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
 });
@@ -176,6 +177,7 @@ export const outlets = sqliteTable('outlets', {
   creditLimit: real('credit_limit'),
   latitude: real('latitude').notNull(),
   longitude: real('longitude').notNull(),
+  externalCode: text('external_code'),
   isActive: integer('is_active').notNull().default(1),
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
 });

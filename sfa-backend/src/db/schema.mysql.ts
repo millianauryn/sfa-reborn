@@ -55,6 +55,7 @@ export const brands = mysqlTable('brands', {
   pricePcs: double('price_pcs'),
   promo: varchar('promo', { length: 255 }),
   barcode: varchar('barcode', { length: 64 }),
+  externalCode: varchar('external_code', { length: 64 }),
   isActive: int('is_active').notNull().default(1),
   createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
 });
@@ -170,6 +171,7 @@ export const outlets = mysqlTable('outlets', {
   creditLimit: double('credit_limit'),
   latitude: double('latitude').notNull(),
   longitude: double('longitude').notNull(),
+  externalCode: varchar('external_code', { length: 64 }),
   isActive: int('is_active').notNull().default(1),
   createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
 });

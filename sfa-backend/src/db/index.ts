@@ -80,6 +80,7 @@ if (dbDialect === 'mariadb') {
       price_pcs DOUBLE,
       promo VARCHAR(255),
       barcode VARCHAR(64),
+      external_code VARCHAR(64),
       is_active INT NOT NULL DEFAULT 1,
       created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
@@ -220,6 +221,7 @@ if (dbDialect === 'mariadb') {
       credit_limit DOUBLE,
       latitude DOUBLE NOT NULL,
       longitude DOUBLE NOT NULL,
+      external_code VARCHAR(64),
       is_active INT NOT NULL DEFAULT 1,
       created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
@@ -431,6 +433,10 @@ if (dbDialect === 'mariadb') {
     'CREATE INDEX idx_sessions_token ON sessions (token_hash)',
     'CREATE INDEX idx_docs_owner ON incentive_documents (owner_id)',
     'CREATE INDEX idx_docs_period ON incentive_documents (period)',
+    'CREATE INDEX idx_brands_principal ON brands (principal_id)',
+    'CREATE INDEX idx_brands_external ON brands (external_code)',
+    'CREATE INDEX idx_outlets_branch ON outlets (branch_id)',
+    'CREATE INDEX idx_outlets_external ON outlets (external_code)',
     'CREATE INDEX idx_tracking_branch ON location_points (branch_id)',
     'CREATE INDEX idx_tracking_salesman ON location_points (salesman)',
     'CREATE INDEX idx_timesessions_date ON time_sessions (session_date)',
@@ -449,11 +455,11 @@ if (dbDialect === 'mariadb') {
     try { await mariadbPool.query(`ALTER TABLE branches ADD COLUMN ${col}`); } catch { /* exists */ }
   }
   for (const col of [
-    'price_karton DOUBLE', 'price_box DOUBLE', 'price_pcs DOUBLE', 'promo VARCHAR(255)', 'barcode VARCHAR(64)',
+    'price_karton DOUBLE', 'price_box DOUBLE', 'price_pcs DOUBLE', 'promo VARCHAR(255)', 'barcode VARCHAR(64)', 'external_code VARCHAR(64)',
   ]) {
     try { await mariadbPool.query(`ALTER TABLE brands ADD COLUMN ${col}`); } catch { /* exists */ }
   }
-  for (const col of ['owner_name VARCHAR(255)', 'phone VARCHAR(64)', 'credit_limit DOUBLE']) {
+  for (const col of ['owner_name VARCHAR(255)', 'phone VARCHAR(64)', 'credit_limit DOUBLE', 'external_code VARCHAR(64)']) {
     try { await mariadbPool.query(`ALTER TABLE outlets ADD COLUMN ${col}`); } catch { /* exists */ }
   }
   try { await mariadbPool.query('ALTER TABLE users ADD COLUMN device_id VARCHAR(128)'); } catch { /* exists */ }
@@ -545,6 +551,7 @@ if (dbDialect === 'mariadb') {
       price_pcs REAL,
       promo TEXT,
       barcode TEXT,
+      external_code TEXT,
       is_active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
@@ -673,6 +680,7 @@ if (dbDialect === 'mariadb') {
       credit_limit REAL,
       latitude REAL NOT NULL,
       longitude REAL NOT NULL,
+      external_code TEXT,
       is_active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
@@ -913,6 +921,10 @@ if (dbDialect === 'mariadb') {
     CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token_hash);
     CREATE INDEX IF NOT EXISTS idx_docs_owner ON incentive_documents(owner_id);
     CREATE INDEX IF NOT EXISTS idx_docs_period ON incentive_documents(period);
+    CREATE INDEX IF NOT EXISTS idx_brands_principal ON brands(principal_id);
+    CREATE INDEX IF NOT EXISTS idx_brands_external ON brands(external_code);
+    CREATE INDEX IF NOT EXISTS idx_outlets_branch ON outlets(branch_id);
+    CREATE INDEX IF NOT EXISTS idx_outlets_external ON outlets(external_code);
     CREATE INDEX IF NOT EXISTS idx_tracking_branch ON location_points(branch_id);
     CREATE INDEX IF NOT EXISTS idx_tracking_salesman ON location_points(salesman);
     CREATE INDEX IF NOT EXISTS idx_timesessions_date ON time_sessions(session_date);
@@ -937,11 +949,11 @@ if (dbDialect === 'mariadb') {
     try { sqlite.exec(`ALTER TABLE branches ADD COLUMN ${col}`); } catch { /* exists */ }
   }
   for (const col of [
-    'price_karton REAL', 'price_box REAL', 'price_pcs REAL', 'promo TEXT', 'barcode TEXT',
+    'price_karton REAL', 'price_box REAL', 'price_pcs REAL', 'promo TEXT', 'barcode TEXT', 'external_code TEXT',
   ]) {
     try { sqlite.exec(`ALTER TABLE brands ADD COLUMN ${col}`); } catch { /* exists */ }
   }
-  for (const col of ['owner_name TEXT', 'phone TEXT', 'credit_limit REAL']) {
+  for (const col of ['owner_name TEXT', 'phone TEXT', 'credit_limit REAL', 'external_code TEXT']) {
     try { sqlite.exec(`ALTER TABLE outlets ADD COLUMN ${col}`); } catch { /* exists */ }
   }
   try { sqlite.exec('ALTER TABLE users ADD COLUMN device_id TEXT'); } catch { /* exists */ }
