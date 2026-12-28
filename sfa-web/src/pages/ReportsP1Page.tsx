@@ -10,7 +10,6 @@ interface P1Report {
   sales: { documents: number; final: number; draft: number; totalValue: number };
   collection: { payments: number; total: number; byMethod: Record<string, number> };
   callPlan: { planned: number; visited: number; pjp: number; nonPjp: number };
-  target: { golonganRows: number; targetTotal: number; achievementTotal: number; percentage: number };
 }
 
 export default function ReportsP1Page() {
@@ -58,25 +57,13 @@ export default function ReportsP1Page() {
       pct: ec,
       pctLabel: 'EC',
     },
-    {
-      title: 'Target vs Realisasi',
-      icon: 'flag',
-      main: `${data.target.percentage.toFixed(1)}%`,
-      lines: [
-        `Realisasi ${formatIDR(data.target.achievementTotal)}`,
-        `Target ${formatIDR(data.target.targetTotal)}`,
-        `${data.target.golonganRows} baris golongan`,
-      ],
-      pct: data.target.percentage,
-      pctLabel: 'realisasi',
-    },
   ] : [];
 
   return (
     <main className="flex-1 p-4 xl:p-5 flex flex-col gap-4">
       <PageHeader
         title="Reports P1"
-        description="Ringkasan penjualan, collection, PJP/EC, dan target vs realisasi"
+        description="Ringkasan penjualan, collection, dan PJP/EC"
       />
       {isError && <ErrorBanner message="Gagal memuat report." onRetry={() => refetch()} />}
 

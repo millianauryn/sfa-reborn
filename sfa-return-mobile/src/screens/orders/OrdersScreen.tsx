@@ -1,17 +1,31 @@
 ﻿import React, { useMemo, useState } from 'react';
 import {
-  View, Text, TextInput, ScrollView, TouchableOpacity, RefreshControl, StyleSheet,
+  View, TextInput, ScrollView, TouchableOpacity, RefreshControl, StyleSheet, ActivityIndicator,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../utils/api';
 import { Card } from '../../components/Card';
 import { StatusBadge } from '../../components/Badge';
-import { HeadlineMd, Title, Body, BodySm, Label, Mono, FONT } from '../../components/Typography';
-import { SearchIcon, ChevronRightIcon, PackageIcon } from '../../components/Icons';
+import { HeadlineMd, Title, BodySm, LabelSm, Mono, FONT } from '../../components/Typography';
+import {
+  SearchIcon, ChevronSingleRightIcon, PlusIcon, BackIcon, FileIcon, SuccessIcon, ErrorIcon,
+} from '../../components/Icons';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 
-interface DocumentsResponse { documents: any[]; total: number }
+interface OrderDocument {
+  id: number;
+  docKind?: string;
+  status?: string;
+  salesman?: string;
+  product?: string;
+  period?: string;
+  wilayah?: string;
+  grandTotal?: number;
+  nonPjp?: number;
+  updatedAt: string;
+}
+interface DocumentsResponse { documents: OrderDocument[]; total: number }
 type StatusFilter = 'all' | 'Draft' | 'Final';
 
 export function OrdersScreen() {
@@ -20,7 +34,7 @@ export function OrdersScreen() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [refreshing, setRefreshing] = useState(false);
 
-  const { data, refetch } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['documents'],
     queryFn: () => api.get<DocumentsResponse>('/documents?limit=500'),
     staleTime: 60_000,
@@ -29,12 +43,12 @@ export function OrdersScreen() {
   const documents = useMemo(() => {
     const all = data?.documents ?? [];
     const q = search.trim().toLowerCase();
-    return all.filter((d: any) => {
+    return all.filter((d) => {
       if (d.docKind !== 'sales') return false;
       if (statusFilter !== 'all' && d.status !== statusFilter) return false;
       if (!q) return true;
       return [d.salesman, d.product, d.period, d.wilayah]
-        .some((v: any) => v?.toLowerCase?.().includes(q));
+        .some((v) => v?.toLowerCase().includes(q));
     });
   }, [data, search, statusFilter]);
 
@@ -44,180 +58,258 @@ export function OrdersScreen() {
     setRefreshing(false);
   };
 
-  // Today's performance for the hero card (real numbers from the documents).
+  // Today's performance for the summary strip (real numbers from the documents).
   const todayStr = new Date().toDateString();
   const todayDocs = (data?.documents ?? []).filter(
-    (d: any) => d.docKind === 'sales' && new Date(d.updatedAt).toDateString() === todayStr,
+    (d) => d.docKind === 'sales' && new Date(d.updatedAt).toDateString() === todayStr,
   );
-  const todayValue = todayDocs.reduce((s: number, d: any) => s + (d.insentifTotal ?? 0), 0);
-  const todayFinal = todayDocs.filter((d: any) => d.status === 'Final').length;
+  const todayValue = todayDocs.reduce((s, d) => s + (d.grandTotal ?? 0), 0);
+  const todayFinal = todayDocs.filter((d) => d.status === 'Final').length;
   const finalPct = todayDocs.length > 0 ? (todayFinal / todayDocs.length) * 100 : 0;
-  const draftCount = (data?.documents ?? []).filter((d: any) => d.docKind === 'sales' && d.status === 'Draft').length;
-  const finalCount = (data?.documents ?? []).filter((d: any) => d.docKind === 'sales' && d.status === 'Final').length;
+  const draftCount = (data?.documents ?? []).filter((d) => d.docKind === 'sales' && d.status === 'Draft').length;
+  const finalCount = (data?.documents ?? []).filter((d) => d.docKind === 'sales' && d.status === 'Final').length;
+
+  const filters: Array<{ key: StatusFilter; label: string; dot?: string }> = [
+    { key: 'all', label: `Semua (${draftCount + finalCount})` },
+    { key: 'Draft', label: `Draft (${draftCount})`, dot: '#D97706' },
+    { key: 'Final', label: `Final (${finalCount})`, dot: '#16A34A' },
+  ];
 
   return (
     <View style={styles.container}>
-      {/* Header */}
+      {/* Header: back, title, + Dokumen pill CTA */}
       <View style={styles.header}>
-        <HeadlineMd>Riwayat Order</HeadlineMd>
-        <BodySm>Dokumen incentive salesman (docKind: sales).</BodySm>
-      </View>
-
-      {/* Performance hero */}
-      <Card variant="outlined" style={styles.heroCard}>
-        <View style={styles.heroHeader}>
-          <Title>Performa Hari Ini</Title>
-          <Mono style={styles.datePill}>
-            {new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })}
-          </Mono>
-        </View>
-        <View style={styles.heroHeader}>
-          <StatusBadge status={draftCount > 0 ? 'warning' : 'success'} label={draftCount > 0 ? `${draftCount} Draft` : 'All Synced'} />
-          <Mono style={{ color: '#475569' }}>{finalPct.toFixed(0)}% Target Harian</Mono>
-        </View>
-        <View style={styles.heroMetrics}>
-          <View style={styles.metric}>
-            <Label style={{ color: '#475569' }}>Total Omzet</Label>
-            <Title style={{ color: '#111827' }}>{formatCurrency(todayValue)}</Title>
-          </View>
-          <View style={[styles.metric, styles.metricDivider]}>
-            <Label style={{ color: '#475569' }}>Dokumen</Label>
-            <Title style={{ color: '#111827' }}>{todayDocs.length}</Title>
-          </View>
-          <View style={[styles.metric, styles.metricDivider]}>
-            <Label style={{ color: '#475569' }}>Final</Label>
-            <Title style={{ color: '#111827' }}>{todayFinal}</Title>
-          </View>
-        </View>
-        <View style={styles.progressTrack}>
-          <View style={[styles.progressFill, { width: `${Math.min(finalPct, 100)}%` }]} />
-        </View>
-      </Card>
-
-      {/* Search + filter */}
-      <View style={styles.filterRow}>
-        <View style={styles.searchBox}>
-          <SearchIcon size={16} color="#94A3B8" />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Cari salesman, periode, wilayah…"
-            placeholderTextColor="#94A3B8"
-            value={search}
-            onChangeText={setSearch}
-          />
-        </View>
-        <View style={styles.filterChips}>
-          {(['all', 'Draft', 'Final'] as StatusFilter[]).map((f) => (
+        <View style={styles.headerLeft}>
+          {navigation.canGoBack() && (
             <TouchableOpacity
-              key={f}
-              onPress={() => setStatusFilter(f)}
-              style={[styles.chip, statusFilter === f && styles.chipActive]}
+              style={styles.backBtn}
+              onPress={() => navigation.goBack()}
+              accessibilityRole="button"
+              accessibilityLabel="Kembali"
             >
-              <Label style={{ color: statusFilter === f ? '#FFFFFF' : '#475569', fontSize: 12 }}>
-                {f === 'all' ? `Semua (${draftCount + finalCount})` : f === 'Draft' ? `Draft (${draftCount})` : `Final (${finalCount})`}
-              </Label>
+              <BackIcon size={20} color="#111827" />
             </TouchableOpacity>
-          ))}
+          )}
+          <HeadlineMd numberOfLines={1}>Orders</HeadlineMd>
         </View>
+
+        <TouchableOpacity
+          style={styles.newDocBtn}
+          onPress={() => navigation.navigate('OrderEntry')}
+          accessibilityRole="button"
+          accessibilityLabel="Buat dokumen baru"
+        >
+          <LabelSm style={styles.newDocText}>+ Dokumen</LabelSm>
+          <View style={styles.newDocPlus}>
+            <PlusIcon size={14} color="#111827" />
+          </View>
+        </TouchableOpacity>
       </View>
 
-      {/* List */}
       <ScrollView
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#111827']} />}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.scrollContent}
       >
-        {documents.length === 0 && (
-          <Card variant="outlined" style={styles.emptyCard}>
-            <BodySm>Tidak ada dokumen yang cocok.</BodySm>
-          </Card>
-        )}
-        {documents.map((d: any) => (
-          <Card
-            key={d.id}
-            variant="interactive"
-            style={styles.docCard}
-            onPress={() => navigation.navigate('OrderDetail', { id: d.id })}
-          >
-            <View style={styles.cardTop}>
-              <View style={styles.cardTitle}>
-                <PackageIcon size={18} color="#1E40AF" />
-                <Title numberOfLines={1}>{d.salesman ?? 'Tanpa salesman'}</Title>
-              </View>
-              <StatusBadge status={d.status === 'Final' ? 'success' : 'warning'} label={d.status} />
-            </View>
-            <View style={styles.cardMeta}>
-              <Mono>DOC-{String(d.id).padStart(4, '0')} • {d.period ?? '-'}</Mono>
-              <Mono>Wilayah: {d.wilayah ?? '-'}</Mono>
-              {d.product ? <BodySm numberOfLines={1}>{d.product}</BodySm> : null}
-            </View>
-            <View style={styles.cardBottom}>
-              <Mono style={styles.incentive}>{formatCurrency(d.insentifTotal ?? 0)}</Mono>
-              <View style={styles.cardBottomRight}>
-                <Mono>{formatDate(d.updatedAt)}</Mono>
-                <ChevronRightIcon size={16} color="#94A3B8" />
-              </View>
-            </View>
-          </Card>
-        ))}
-      </ScrollView>
+        {/* Search + status filter pills */}
+        <View style={styles.searchFilter}>
+          <View style={styles.searchBox}>
+            <SearchIcon size={18} color="#475569" />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Cari salesman, periode, wilayah…"
+              placeholderTextColor="#94A3B8"
+              value={search}
+              onChangeText={setSearch}
+              accessibilityLabel="Cari dokumen"
+            />
+          </View>
 
-      {/* Create */}
-      <TouchableOpacity
-        style={styles.fab}
-        onPress={() => navigation.navigate('OrderEntry')}
-      >
-        <Title style={{ color: '#FFFFFF' }}>+ Dokumen</Title>
-      </TouchableOpacity>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterChips}>
+            {filters.map((f) => {
+              const active = statusFilter === f.key;
+              return (
+                <TouchableOpacity
+                  key={f.key}
+                  onPress={() => setStatusFilter(f.key)}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                  style={[styles.chip, active && styles.chipActive]}
+                >
+                  {f.dot && <View style={[styles.chipDot, { backgroundColor: f.dot }]} />}
+                  <LabelSm style={{ color: active ? '#FFFFFF' : '#475569' }}>{f.label}</LabelSm>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+
+        {/* Effective-call summary strip, from the loaded documents */}
+        <View style={styles.summaryBlock}>
+          <View style={styles.summaryStrip}>
+            <View style={styles.summaryLeft}>
+              <SuccessIcon size={16} color="#16A34A" />
+              <LabelSm numberOfLines={1} style={styles.summaryTitle}>
+                Final Hari Ini: {todayFinal} dari {todayDocs.length} Dokumen
+              </LabelSm>
+            </View>
+            <Mono style={styles.summaryPct}>{Math.round(finalPct)}%</Mono>
+          </View>
+          <Mono style={styles.summaryHint}>
+            Total omzet hari ini {formatCurrency(todayValue)} dari {todayDocs.length} dokumen.
+          </Mono>
+        </View>
+
+        {/* Document cards */}
+        <View style={styles.list}>
+          {isLoading && (
+            <Card variant="outlined" padding="lg" style={styles.stateCard}>
+              <ActivityIndicator size="small" color="#111827" />
+              <BodySm>Memuat dokumen…</BodySm>
+            </Card>
+          )}
+
+          {!isLoading && isError && (
+            <Card variant="outlined" padding="lg" style={styles.stateCard}>
+              <ErrorIcon size={18} color="#DC2626" />
+              <BodySm style={styles.stateText}>Dokumen gagal dimuat.</BodySm>
+              <TouchableOpacity style={styles.retryBtn} onPress={() => refetch()}>
+                <LabelSm>Coba Lagi</LabelSm>
+              </TouchableOpacity>
+            </Card>
+          )}
+
+          {!isLoading && !isError && documents.length === 0 && (
+            <Card variant="outlined" padding="lg" style={styles.emptyCard}>
+              <FileIcon size={20} color="#475569" />
+              <BodySm style={styles.stateText}>Belum ada dokumen yang cocok.</BodySm>
+              <TouchableOpacity style={styles.retryBtn} onPress={() => refetch()}>
+                <LabelSm>Coba Lagi</LabelSm>
+              </TouchableOpacity>
+            </Card>
+          )}
+
+          {documents.map((d) => (
+            <Card
+              key={d.id}
+              variant="interactive"
+              padding="lg"
+              style={styles.docCard}
+              onPress={() => navigation.navigate('OrderDetail', { id: d.id })}
+            >
+              <View style={styles.cardTop}>
+                <View style={styles.cardTitle}>
+                  <Mono numberOfLines={1}>
+                    DOC-{String(d.id).padStart(4, '0')} • {d.period ?? '-'}
+                  </Mono>
+                  <Title numberOfLines={1}>{d.salesman ?? 'Tanpa salesman'}</Title>
+                </View>
+                <StatusBadge
+                  status={d.status === 'Final' ? 'success' : 'warning'}
+                  label={d.status ?? '-'}
+                  style={styles.compactBadge}
+                />
+              </View>
+
+              {d.product ? <BodySm numberOfLines={1}>{d.product}</BodySm> : null}
+
+              <View style={styles.cardMeta}>
+                <Mono>Wilayah: {d.wilayah ?? '-'}</Mono>
+                {!!d.nonPjp && <Mono style={{ color: '#B45309' }}>• Non PJP</Mono>}
+              </View>
+
+              <View style={styles.cardBottom}>
+                <Mono style={styles.amountValue}>{formatCurrency(d.grandTotal ?? 0)}</Mono>
+                <View style={styles.cardBottomRight}>
+                  <Mono>{formatDate(d.updatedAt)}</Mono>
+                  <View style={styles.chevronBtn}>
+                    <ChevronSingleRightIcon size={16} color="#FFFFFF" />
+                  </View>
+                </View>
+              </View>
+            </Card>
+          ))}
+        </View>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F8FAFC' },
-  header: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 8, gap: 4 },
-  filterRow: { paddingHorizontal: 24, gap: 10, marginBottom: 12 },
-  heroCard: { marginHorizontal: 24, marginBottom: 12, gap: 10 },
-  heroHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  datePill: {
-    borderRadius: 9999, borderWidth: 1, borderColor: '#E2E8F0',
-    backgroundColor: '#F8FAFC', paddingHorizontal: 8, paddingVertical: 2, color: '#475569',
+  header: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+    paddingHorizontal: 24, paddingTop: 16, paddingBottom: 12,
+    borderBottomWidth: 1, borderBottomColor: '#E2E8F0', backgroundColor: '#F8FAFC',
   },
-  heroMetrics: { flexDirection: 'row', alignItems: 'stretch', gap: 8 },
-  metric: { flex: 1, minWidth: 0, gap: 2 },
-  metricDivider: { borderLeftWidth: 1, borderLeftColor: '#E2E8F0', paddingLeft: 8 },
-  progressTrack: { width: '100%', height: 8, borderRadius: 4, backgroundColor: '#F1F5F9', overflow: 'hidden' },
-  progressFill: { height: '100%', borderRadius: 4, backgroundColor: '#84CC16' },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 },
+  backBtn: {
+    width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFFFFF',
+    borderWidth: 1, borderColor: '#E2E8F0', justifyContent: 'center', alignItems: 'center',
+  },
+  newDocBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: '#111827', borderRadius: 9999,
+    paddingLeft: 12, paddingRight: 6, paddingVertical: 6,
+  },
+  newDocText: { color: '#FFFFFF' },
+  newDocPlus: {
+    width: 24, height: 24, borderRadius: 12, backgroundColor: '#84CC16',
+    justifyContent: 'center', alignItems: 'center',
+  },
+  scrollContent: { paddingBottom: 120 },
+  searchFilter: { paddingHorizontal: 24, paddingTop: 16, gap: 8 },
   searchBox: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
-    borderRadius: 14, paddingHorizontal: 14, height: 42,
+    borderRadius: 12, paddingHorizontal: 12, height: 44,
   },
   searchInput: { fontFamily: FONT.regular, flex: 1, fontSize: 14, color: '#111827' },
-  filterChips: { flexDirection: 'row', gap: 8 },
+  filterChips: { flexDirection: 'row', gap: 6, paddingRight: 24 },
   chip: {
-    borderRadius: 9999, paddingHorizontal: 14, paddingVertical: 6,
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    borderRadius: 9999, paddingHorizontal: 12, paddingVertical: 6,
     backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
   },
   chipActive: { backgroundColor: '#111827', borderColor: '#111827' },
-  scrollContent: { paddingBottom: 96 },
-  emptyCard: { marginHorizontal: 24, marginBottom: 12 },
-  docCard: { marginHorizontal: 24, marginBottom: 12, gap: 10 },
-  cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  cardTitle: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 },
-  cardMeta: { flexDirection: 'row', gap: 16 },
+  chipDot: { width: 8, height: 8, borderRadius: 4 },
+  summaryBlock: { marginHorizontal: 24, marginTop: 12, gap: 6 },
+  summaryStrip: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+    backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#E2E8F0',
+    borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8,
+  },
+  summaryLeft: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 },
+  summaryTitle: { color: '#111827', flexShrink: 1 },
+  summaryPct: { color: '#006E2D', fontFamily: FONT.semibold },
+  summaryHint: { paddingHorizontal: 4 },
+  list: { paddingHorizontal: 24, paddingTop: 12, gap: 8 },
+  stateCard: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16 },
+  stateText: { flex: 1 },
+  retryBtn: {
+    borderRadius: 9999, backgroundColor: '#F1F5F9',
+    borderWidth: 1, borderColor: '#E2E8F0',
+    paddingHorizontal: 12, paddingVertical: 4, flexShrink: 0,
+  },
+  emptyCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    borderRadius: 16, borderStyle: 'dashed',
+  },
+  docCard: { gap: 8, borderRadius: 16 },
+  cardTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
+  cardTitle: { flex: 1, minWidth: 0, gap: 2 },
+  compactBadge: { paddingHorizontal: 8, paddingVertical: 4, gap: 4, flexShrink: 0 },
+  cardMeta: { flexDirection: 'row', gap: 12, flexWrap: 'wrap' },
   cardBottom: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8,
     paddingTop: 8, borderTopWidth: 1, borderTopColor: '#E2E8F0',
   },
-  incentive: { color: '#16A34A' },
-  cardBottomRight: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  fab: {
-    position: 'absolute', right: 24, bottom: 32,
-    backgroundColor: '#111827', borderRadius: 9999,
-    paddingHorizontal: 24, paddingVertical: 14,
-    shadowColor: '#111827', shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.25, shadowRadius: 20, elevation: 10,
+  amountValue: { color: '#006E2D', fontFamily: FONT.semibold },
+  cardBottomRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  chevronBtn: {
+    width: 28, height: 28, borderRadius: 14, backgroundColor: '#111827',
+    justifyContent: 'center', alignItems: 'center',
   },
 });
 

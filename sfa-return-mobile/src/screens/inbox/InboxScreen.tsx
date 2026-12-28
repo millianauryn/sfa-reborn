@@ -22,9 +22,17 @@ interface NotificationRow {
 }
 interface NotificationsResponse { notifications: NotificationRow[]; unread: number }
 
-type Filter = 'all' | 'unread' | 'approval' | 'system';
+type Filter = 'all' | 'unread' | 'billing' | 'approval' | 'system';
 
 const isApproval = (n: NotificationRow) => /approval/i.test(n.type);
+const isActivity = (n: NotificationRow) => ['visit', 'travel', 'break'].includes(n.type);
+
+function typeLabel(n: NotificationRow): string {
+  if (n.type === 'billing') return 'Tagihan';
+  if (isApproval(n)) return 'Approval';
+  if (isActivity(n)) return 'Aktivitas';
+  return 'Sync & Sistem';
+}
 
 export function InboxScreen() {
   const navigation = useNavigation<any>();
@@ -64,14 +72,16 @@ export function InboxScreen() {
 
   const visible = (data?.notifications ?? []).filter((n) => {
     if (filter === 'unread') return !n.isRead;
+    if (filter === 'billing') return n.type === 'billing';
     if (filter === 'approval') return isApproval(n);
-    if (filter === 'system') return !isApproval(n);
+    if (filter === 'system') return !isApproval(n) && n.type !== 'billing' && !isActivity(n);
     return true;
   });
 
   const filters: Array<[Filter, string]> = [
     ['all', 'Semua'],
     ['unread', `Belum Dibaca (${data?.unread ?? 0})`],
+    ['billing', 'Tagihan'],
     ['approval', 'Approval'],
     ['system', 'Sync & Sistem'],
   ];
@@ -147,7 +157,7 @@ export function InboxScreen() {
             <View style={styles.rowBetween}>
               <Title numberOfLines={1} style={{ flex: 1 }}>{n.title}</Title>
               <View style={styles.typeBadge}>
-                <Mono style={{ color: '#475569' }}>{isApproval(n) ? 'Approval' : 'Sync & Sistem'}</Mono>
+                <Mono style={{ color: '#475569' }}>{typeLabel(n)}</Mono>
               </View>
               {!n.isRead && <View style={styles.unreadDot} />}
             </View>

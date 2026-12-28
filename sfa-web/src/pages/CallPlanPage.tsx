@@ -12,7 +12,7 @@ interface OutletRow { id: number; name: string }
 interface PlanRow {
   id: number; salesman: string; planDate: string; outletId: number | null;
   outletName: string | null; isPjp: number; status: 'planned' | 'visited' | 'skipped';
-  visitedAt: string | null;
+  visitedAt: string | null; pauseReason?: string | null;
 }
 interface PlansResponse {
   plans: PlanRow[];
@@ -75,7 +75,7 @@ export default function CallPlanPage() {
     <main className="flex-1 p-4 xl:p-5 flex flex-col gap-4">
       <PageHeader
         title="Call Plan (PJP)"
-        description="Rencana kunjungan harian per salesman dan Effective Call"
+        description="Rute permanen per salesman; daftar PJP harian dibuat otomatis dan reset tiap hari"
       />
       {isError && <ErrorBanner message="Gagal memuat call plan." onRetry={() => refetch()} />}
 
@@ -170,6 +170,7 @@ export default function CallPlanPage() {
                   </td>
                   <td className="py-2 px-3 font-label text-label-md text-light-on-surface whitespace-nowrap">
                     {STATUS_LABEL[p.status]}
+                    {p.pauseReason && <span className="block font-mono text-mono-sm text-light-on-surface-variant">{p.pauseReason}</span>}
                     {p.visitedAt && <span className="block font-mono text-mono-sm text-light-on-surface-variant">{formatDate(p.visitedAt)}</span>}
                   </td>
                   <td className="py-2 pl-3 text-right whitespace-nowrap">

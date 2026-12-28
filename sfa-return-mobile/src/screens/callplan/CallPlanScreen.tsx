@@ -1,6 +1,6 @@
-﻿import React, { useMemo, useState } from 'react';
+﻿import React, { useEffect, useMemo, useState } from 'react';
 import {
-  View, Text, ScrollView, TouchableOpacity, RefreshControl, StyleSheet, Alert,
+  View, ScrollView, TouchableOpacity, RefreshControl, StyleSheet, Alert, ActivityIndicator,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -9,21 +9,79 @@ import { useOffline } from '../../hooks/useOffline';
 import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
 import { StatusBadge } from '../../components/Badge';
-import { HeadlineMd, Title, Body, BodySm, Label, LabelSm, Mono } from '../../components/Typography';
-import { CalendarIcon, GpsIcon, ActivityIcon, ChevronRightIcon, PlusIcon, CheckIcon } from '../../components/Icons';
+import { HeadlineMd, Title, BodySm, Label, LabelSm, Mono, FONT } from '../../components/Typography';
+import { CalendarIcon, GpsIcon, AlertIcon, ActivityIcon, ChevronRightIcon, BackIcon } from '../../components/Icons';
 import { getCurrentLocation, saveCheckIn } from '../../services/location';
 import { enqueue } from '../../services/offlineQueue';
+import { isDayClosed, DAY_CLOSED_MESSAGE, useGeofenceStore } from '../../services/geofence';
 import { useOfflineStore, useAuthStore } from '../../stores';
-import { useGeofenceStore } from '../../services/geofence';
-import { LiveStopwatchCard } from '../../components/LiveStopwatchCard';
-import { formatCurrency } from '../../utils/formatters';
+import { formatDate } from '../../utils/formatters';
 
-interface DocumentsResponse { documents: any[]; total: number }
+function fmtElapsed(ms: number): string {
+  const total = Math.floor(ms / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const mm = String(m).padStart(2, '0');
+  const ss = String(s).padStart(2, '0');
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
+/** Compact running-timer strip: mode, current outlet, elapsed. Full controls live on Activity. */
+function LiveStrip({ onPress }: { onPress: () => void }) {
+  const mode = useGeofenceStore((s) => s.mode);
+  const currentOutlet = useGeofenceStore((s) => s.currentOutlet);
+  const sessionStart = useGeofenceStore((s) => s.sessionStart);
+  const goStarted = useGeofenceStore((s) => s.goStarted);
+  const backToOfficeAt = useGeofenceStore((s) => s.backToOfficeAt);
+  const fullDayAt = useGeofenceStore((s) => s.fullDayAt);
+  const [, forceTick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => forceTick((v) => v + 1), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  const liveMs = goStarted && !fullDayAt && !backToOfficeAt ? Date.now() - sessionStart : 0;
+  const meta = fullDayAt
+    ? { label: 'Hari selesai', color: '#16A34A' }
+    : backToOfficeAt && goStarted
+      ? { label: 'Di Kantor', color: '#475569' }
+    : !goStarted
+      ? { label: 'Belum mulai', color: '#475569' }
+      : mode === 'visit'
+        ? { label: currentOutlet ? `Kunjungan • ${currentOutlet.name}` : 'Kunjungan', color: '#16A34A' }
+        : mode === 'break'
+          ? { label: 'Istirahat', color: '#D97706' }
+          : { label: 'Time Travel', color: '#1E40AF' };
+
+  return (
+    <TouchableOpacity
+      style={styles.liveStrip}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel="Buka Activity Progress"
+      activeOpacity={0.85}
+    >
+      <View style={[styles.liveDot, { backgroundColor: meta.color }]} />
+      <LabelSm numberOfLines={1} style={styles.liveLabel}>{meta.label}</LabelSm>
+      <Mono style={styles.liveElapsed}>{fmtElapsed(liveMs)}</Mono>
+    </TouchableOpacity>
+  );
+}
+
+interface SalesDocument {
+  salesman?: string | null;
+  status?: string;
+  grandTotal?: number | null;
+  updatedAt: string;
+}
+interface DocumentsResponse { documents: SalesDocument[]; total: number }
 interface PositionsResponse { positions: Array<{ id: number; name: string; positionType: 'BM' | 'SPV' | 'SALES'; salesCode?: string }> }
 interface OutletsResponse { outlets: Array<{ id: number; name: string; city: string | null }> }
 interface CallPlanRow {
   id: number; salesman: string; planDate: string; outletId: number | null;
   outletName: string | null; isPjp: number; status: 'planned' | 'visited' | 'skipped';
+  pauseReason?: string | null; pausedAt?: string | null;
 }
 interface CallPlansResponse { plans: CallPlanRow[]; summary: Record<string, { planned: number; visited: number }> }
 
@@ -62,7 +120,12 @@ export function CallPlanScreen() {
   const outlets = outletsData?.outlets ?? [];
   const today = localToday();
 
-  const { data: plansData } = useQuery<CallPlansResponse>({
+  const {
+    data: plansData,
+    isLoading: plansLoading,
+    isError: plansError,
+    refetch: refetchPlans,
+  } = useQuery<CallPlansResponse>({
     queryKey: ['call-plans-today', user?.username, today],
     queryFn: () => api.get(`/call-plans?date=${today}&salesman=${encodeURIComponent(user?.username ?? '')}`),
     enabled: !!user?.username,
@@ -72,6 +135,9 @@ export function CallPlanScreen() {
   const plannedCount = plans.filter((p) => p.status === 'planned').length;
   const skippedCount = plans.filter((p) => p.status === 'skipped').length;
   const filteredPlans = plans.filter((p) => planFilter === 'all' || p.status === planFilter);
+  const progressPct = plans.length > 0 ? Math.round((visitedCount / plans.length) * 100) : 0;
+  const pjpCount = plans.filter((p) => !!p.isPjp).length;
+  const firstPlannedId = plans.find((p) => p.status === 'planned')?.id;
 
   const markVisited = async (planId: number) => {
     try {
@@ -82,6 +148,52 @@ export function CallPlanScreen() {
     }
   };
 
+  const pausePlan = (planId: number) => {
+    const reasons = ['Toko tutup', 'Pemilik tidak ada', 'Istirahat'];
+    Alert.alert('Pause kunjungan', 'Pilih alasan', [
+      ...reasons.map((reason) => ({
+        text: reason,
+        onPress: async () => {
+          try {
+            await api.patch(`/call-plans/${planId}`, { pauseReason: reason });
+            queryClient.invalidateQueries({ queryKey: ['call-plans-today'] });
+          } catch (e: any) {
+            Alert.alert('Gagal', e?.message ?? 'Tidak dapat pause');
+          }
+        },
+      })),
+      { text: 'Batal', style: 'cancel' as const },
+    ]);
+  };
+
+  const resumePlan = async (planId: number) => {
+    try {
+      await api.patch(`/call-plans/${planId}`, { resume: true });
+      queryClient.invalidateQueries({ queryKey: ['call-plans-today'] });
+    } catch (e: any) {
+      Alert.alert('Gagal', e?.message ?? 'Tidak dapat melanjutkan');
+    }
+  };
+
+  // A skipped visit keeps its reason so the supervisor can audit it.
+  const notVisitPlan = (planId: number) => {
+    const reasons = ['Toko tutup', 'Pemilik tidak ada', 'Alamat tidak ditemukan'];
+    Alert.alert('Tidak Visit', 'Pilih alasan', [
+      ...reasons.map((reason) => ({
+        text: reason,
+        onPress: async () => {
+          try {
+            await api.patch(`/call-plans/${planId}`, { status: 'skipped', pauseReason: reason });
+            queryClient.invalidateQueries({ queryKey: ['call-plans-today'] });
+          } catch (e: any) {
+            Alert.alert('Gagal', e?.message ?? 'Tidak dapat menyimpan alasan');
+          }
+        },
+      })),
+      { text: 'Batal', style: 'cancel' as const },
+    ]);
+  };
+
   const documents = docsData?.documents ?? [];
   const salesmen = useMemo(
     () => (positionsData?.positions ?? []).filter((p) => p.positionType === 'SALES'),
@@ -90,26 +202,26 @@ export function CallPlanScreen() {
 
   // Per-salesman activity computed from documents
   const rows = useMemo(() => {
-    const bySalesman = new Map<string, { name: string; docs: number; draft: number; final: number; incentive: number }>();
+    const bySalesman = new Map<string, { name: string; docs: number; draft: number; final: number }>();
     for (const d of documents) {
       const key = d.salesman ?? '(tanpa salesman)';
-      const row = bySalesman.get(key) ?? { name: key, docs: 0, draft: 0, final: 0, incentive: 0 };
+      const row = bySalesman.get(key) ?? { name: key, docs: 0, draft: 0, final: 0 };
       row.docs += 1;
-      if (d.status === 'Final') { row.final += 1; row.incentive += d.insentifTotal ?? 0; }
+      if (d.status === 'Final') row.final += 1;
       else row.draft += 1;
       bySalesman.set(key, row);
     }
     // Include registered salesmen with no documents yet
     for (const p of salesmen) {
       if (!bySalesman.has(p.name)) {
-        bySalesman.set(p.name, { name: p.name, docs: 0, draft: 0, final: 0, incentive: 0 });
+        bySalesman.set(p.name, { name: p.name, docs: 0, draft: 0, final: 0 });
       }
     }
     return Array.from(bySalesman.values()).sort((a, b) => b.docs - a.docs);
   }, [documents, salesmen]);
 
   const todayDocs = useMemo(
-    () => documents.filter((d: any) => {
+    () => documents.filter((d) => {
       const updated = new Date(d.updatedAt).toDateString();
       return updated === new Date().toDateString();
     }).length,
@@ -123,6 +235,7 @@ export function CallPlanScreen() {
   };
 
   const checkIn = async () => {
+    if (isDayClosed()) return Alert.alert('Hari Selesai', DAY_CLOSED_MESSAGE);
     setCheckingIn(true);
     try {
       const fix = await getCurrentLocation();
@@ -135,7 +248,7 @@ export function CallPlanScreen() {
         ? `Kunjungan ${selectedOutlet.name}`
         : `Check-in Call Plan • ${new Date().toLocaleDateString('id-ID')}`;
       await saveCheckIn(fix, label);
-      // Also queue the point for the live/visit maps (synced with the next batch)
+      // Also queue the point for the visit log (synced with the next batch)
       await enqueue({
         entity: 'checkin',
         operation: 'create',
@@ -154,7 +267,7 @@ export function CallPlanScreen() {
       Alert.alert(
         'Check-in',
         selectedOutlet
-          ? `Check-in di ${selectedOutlet.name} berhasil. Radius akan diverifikasi di peta kunjungan.`
+          ? `Check-in di ${selectedOutlet.name} berhasil. Radius akan diverifikasi di kunjungan.`
           : 'Check-in GPS berhasil dicatat di perangkat.',
       );
     } finally {
@@ -162,47 +275,116 @@ export function CallPlanScreen() {
     }
   };
 
+  const filters = [
+    { key: 'all', label: `Semua ${plans.length}` },
+    { key: 'planned', label: `Belum ${plannedCount}` },
+    { key: 'visited', label: `Selesai ${visitedCount}` },
+    { key: 'skipped', label: `Dilewati ${skippedCount}` },
+  ] as const;
+
   return (
     <View style={styles.container}>
+      {/* Header: back, title, date badge, filter chips */}
+      <View style={styles.header}>
+        <View style={styles.headerTop}>
+          <View style={styles.headerTitleRow}>
+            <TouchableOpacity
+              style={styles.backBtn}
+              onPress={() => navigation.goBack()}
+              accessibilityRole="button"
+              accessibilityLabel="Kembali"
+            >
+              <BackIcon size={20} color="#111827" />
+            </TouchableOpacity>
+            <HeadlineMd numberOfLines={1}>Call Plan</HeadlineMd>
+          </View>
+          <View style={styles.datePill}>
+            <Mono>{formatDate(new Date())}</Mono>
+          </View>
+        </View>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+          {filters.map((f) => (
+            <TouchableOpacity
+              key={f.key}
+              onPress={() => setPlanFilter(f.key)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: planFilter === f.key }}
+              style={[styles.filterChip, planFilter === f.key && styles.filterChipActive]}
+            >
+              <LabelSm style={{ color: planFilter === f.key ? '#FFFFFF' : '#475569' }}>{f.label}</LabelSm>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </View>
+
       <ScrollView
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#111827']} />}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
       >
-        <View style={styles.header}>
-          <HeadlineMd>Call Plan</HeadlineMd>
-          <BodySm>Jadwal Rute Hari Ini • {outlets.length} Outlet</BodySm>
-        </View>
+        {/* Error banner */}
+        {plansError && (
+          <View style={[styles.errorBanner, styles.gutter]} accessibilityRole="alert">
+            <AlertIcon size={16} color="#DC2626" />
+            <BodySm style={styles.errorText}>Gagal memuat data Call Plan.</BodySm>
+            <TouchableOpacity onPress={() => refetchPlans()}>
+              <LabelSm style={styles.errorRetryText}>Coba Lagi</LabelSm>
+            </TouchableOpacity>
+          </View>
+        )}
 
-        {/* Automatic geofence stopwatch — visit/travel/istirahat */}
-        <LiveStopwatchCard />
-
-        {/* Summary */}
-        <Card variant="action" style={styles.summaryCard}>
+        {/* Route progress hub */}
+        <Card variant="outlined" padding="none" style={[styles.heroCard, styles.gutter]}>
           <View style={styles.progressHeader}>
-            <Label style={{ color: '#475569' }}>Progres Jadwal: {visitedCount} / {plans.length} Outlet</Label>
-            <Mono style={{ color: '#006E2D' }}>{plans.length > 0 ? Math.round((visitedCount / plans.length) * 100) : 0}%</Mono>
-          </View>
-          <BodySm>{plans.length - visitedCount} Belum Visit • {visitedCount} Dikunjungi</BodySm>
-          <View style={styles.summaryRow}>
-            <View style={styles.summaryItem}>
-              <Label style={{ color: '#475569' }}>Dokumen Hari Ini</Label>
-              <HeadlineMd>{todayDocs}</HeadlineMd>
-            </View>
-            <View style={styles.summaryItem}>
-              <Label style={{ color: '#475569' }}>Salesman</Label>
-              <HeadlineMd>{rows.length}</HeadlineMd>
-            </View>
-            <View style={styles.summaryItem}>
-              <Label style={{ color: '#475569' }}>Pending Sync</Label>
-              <HeadlineMd>{queueCount}</HeadlineMd>
+            <Title style={styles.progressTitle}>{visitedCount} / {plans.length} Outlet Selesai</Title>
+            <View style={styles.progressPills}>
+              <View style={styles.pjpPill}>
+                <Mono style={styles.pjpPillText}>PJP: {pjpCount}</Mono>
+              </View>
+              <Mono>Non-PJP: {plans.length - pjpCount}</Mono>
+              {plans.length > 0 && (
+                <View style={styles.activeBadge}>
+                  <View style={styles.activeDot} />
+                  <LabelSm style={styles.activeBadgeText}>PJP Aktif</LabelSm>
+                </View>
+              )}
             </View>
           </View>
+
+          <View
+            style={styles.progressTrack}
+            accessibilityRole="progressbar"
+            accessibilityValue={{ min: 0, max: 100, now: progressPct }}
+          >
+            <View style={[styles.progressFill, { width: `${Math.min(progressPct, 100)}%` as `${number}%` }]} />
+          </View>
+
+          <View style={styles.progressMetaRow}>
+            <BodySm>{plans.length - visitedCount} Belum Visit • {visitedCount} Dikunjungi</BodySm>
+            <Mono style={styles.progressPct}>{progressPct}%</Mono>
+          </View>
+
+          <View style={styles.statRow}>
+            <View style={styles.statCell}>
+              <LabelSm style={styles.muted}>Dokumen Hari Ini</LabelSm>
+              <Title>{todayDocs}</Title>
+            </View>
+            <View style={styles.statCell}>
+              <LabelSm style={styles.muted}>Salesman</LabelSm>
+              <Title>{rows.length}</Title>
+            </View>
+            <View style={styles.statCell}>
+              <LabelSm style={styles.muted}>Pending Sync</LabelSm>
+              <Title>{queueCount}</Title>
+            </View>
+          </View>
+
           {/* Outlet selector — links the visit input to a fixed outlet location */}
           {outlets.length > 0 && (
-            <View>
-              <Label style={styles.outletLabel}>Kunjungan outlet (opsional):</Label>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.outletScroll}>
+            <View style={styles.outletBlock}>
+              <LabelSm style={styles.muted}>Kunjungan outlet (opsional):</LabelSm>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.outletScroll}>
                 {outlets.map((o) => (
                   <TouchableOpacity
                     key={o.id}
@@ -217,115 +399,232 @@ export function CallPlanScreen() {
               </ScrollView>
             </View>
           )}
-          <Button
-            variant="primary"
-            fullWidth
-            loading={checkingIn}
+
+          {/* Route sequence strip */}
+          <View style={styles.routeStrip}>
+            {plans.slice(0, 8).map((p, i) => {
+              const visited = p.status === 'visited';
+              const skipped = p.status === 'skipped';
+              const active = !visited && !skipped && p.id === firstPlannedId;
+              return (
+                <React.Fragment key={p.id}>
+                  {i > 0 && <Mono style={styles.routeArrow}>›</Mono>}
+                  <View
+                    style={[
+                      styles.routePill,
+                      visited ? styles.routePillVisited
+                        : skipped ? styles.routePillSkipped
+                          : active ? styles.routePillActive
+                            : styles.routePillPending,
+                    ]}
+                  >
+                    <Mono
+                      style={[
+                        styles.routeText,
+                        visited ? styles.routeTextVisited
+                          : skipped ? styles.routeTextSkipped
+                            : active ? styles.routeTextActive
+                              : styles.routeTextPending,
+                      ]}
+                    >
+                      #{i + 1}
+                    </Mono>
+                    {visited ? (
+                      <Mono style={styles.routeTextVisited}>✓</Mono>
+                    ) : skipped ? (
+                      <Mono style={styles.routeTextSkipped}>×</Mono>
+                    ) : active ? (
+                      <View style={styles.routeDot} />
+                    ) : (
+                      <Mono style={styles.routeTextPending}>○</Mono>
+                    )}
+                  </View>
+                </React.Fragment>
+              );
+            })}
+          </View>
+
+          {/* Dark pill CTA with lime icon circle */}
+          <TouchableOpacity
+            style={styles.ctaPill}
             onPress={checkIn}
-            icon={<GpsIcon size={18} color="#FFFFFF" />}
-            iconPosition="left"
-            style={styles.checkInBtn}
+            disabled={checkingIn}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={selectedOutletId != null ? 'Check-in kunjungan outlet' : 'Check-in GPS'}
           >
-            {selectedOutletId != null ? 'Check-in Kunjungan Outlet' : 'Check-in GPS'}
-          </Button>
+            <Label style={styles.ctaLabel}>
+              {checkingIn
+                ? 'Memuat GPS...'
+                : selectedOutletId != null ? 'Check-in Kunjungan Outlet' : 'Check-in GPS'}
+            </Label>
+            <View style={styles.ctaCircle}>
+              {checkingIn
+                ? <ActivityIndicator size="small" color="#111827" />
+                : <GpsIcon size={16} color="#111827" />}
+            </View>
+          </TouchableOpacity>
         </Card>
 
-        {/* Today's PJP plan */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.outletScroll}>
-          {([
-            ['all', `Semua (${plans.length})`],
-            ['planned', `Belum Visit (${plannedCount})`],
-            ['visited', `Dikunjungi (${visitedCount})`],
-            ['skipped', `Dilewati (${skippedCount})`],
-          ] as const).map(([key, label]) => (
-            <TouchableOpacity
-              key={key}
-              onPress={() => setPlanFilter(key)}
-              style={[styles.outletChip, planFilter === key && styles.outletChipActive]}
-            >
-              <LabelSm style={{ color: planFilter === key ? '#FFFFFF' : '#475569' }}>{label}</LabelSm>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-        <Title style={styles.sectionTitle}>Rencana Hari Ini (PJP)</Title>
-        {plans.length === 0 && (
-          <Card variant="outlined" style={styles.emptyCard}>
-            <BodySm>Belum ada rencana. Supervisor meng-assign outlet dari web.</BodySm>
-          </Card>
-        )}
-        {filteredPlans.map((p, index) => (
-          <Card key={p.id} variant="outlined" style={styles.rowCard}>
-            <View style={styles.rowTop}>
-              <View style={styles.rowName}>
-                <View style={styles.planIndex}>
-                  <Mono style={{ color: '#FFFFFF' }}>{index + 1}</Mono>
-                </View>
-                <Title numberOfLines={1}>{p.outletName ?? `Outlet #${p.outletId}`}</Title>
-                {p.isPjp ? <StatusBadge status="info" label="PJP" /> : null}
-              </View>
-              <StatusBadge
-                status={p.status === 'visited' ? 'success' : p.status === 'skipped' ? 'error' : 'info'}
-                label={p.status === 'visited' ? 'Dikunjungi' : p.status === 'skipped' ? 'Dilewati' : 'Terencana'}
-              />
-            </View>
-            {p.status === 'planned' && (
-              <Button
-                variant="with-icon"
-                fullWidth
-                onPress={() => markVisited(p.id)}
-                icon={<CheckIcon size={16} color="#FFFFFF" />}
-                iconPosition="left"
-              >
-                Tandai Dikunjungi
-              </Button>
-            )}
-          </Card>
-        ))}
+        {/* Compact live timer strip; full stopwatch controls live on Activity */}
+        <LiveStrip onPress={() => navigation.navigate('ActivityProgress')} />
 
-        {/* Per-salesman plan */}
-        <Title style={styles.sectionTitle}>Aktivitas per Salesman</Title>
-        {rows.length === 0 && (
-          <Card variant="outlined" style={styles.emptyCard}>
-            <BodySm>Belum ada data. Tarik ke bawah untuk memuat ulang.</BodySm>
-          </Card>
-        )}
-        {rows.map((row) => (
-          <Card
-            key={row.name}
-            variant="interactive"
-            style={styles.rowCard}
-            onPress={() => navigation.navigate('Orders')}
-          >
-            <View style={styles.rowTop}>
-              <View style={styles.rowName}>
-                <CalendarIcon size={18} color="#111827" />
-                <Title numberOfLines={1}>{row.name}</Title>
+        {/* Today's PJP plan */}
+        <View style={[styles.section, styles.gutter]}>
+          <Title style={styles.sectionTitle}>Rencana Hari Ini (PJP)</Title>
+
+          {plansLoading && (
+            <Card variant="outlined" padding="lg" style={styles.stateCard}>
+              <ActivityIndicator color="#111827" />
+              <BodySm>Memuat Call Plan…</BodySm>
+            </Card>
+          )}
+
+          {!plansLoading && filteredPlans.length === 0 && (
+            <Card variant="outlined" padding="lg" style={styles.emptyCard}>
+              <View style={styles.emptyIcon}>
+                <CalendarIcon size={20} color="#475569" />
               </View>
-              <ChevronRightIcon size={18} color="#94A3B8" />
-            </View>
-            <View style={styles.rowBadges}>
-              <StatusBadge status="info" label={`${row.docs} dokumen`} />
-              <StatusBadge status={row.final > 0 ? 'success' : 'warning'} label={`${row.final} Final`} />
-              <StatusBadge status={row.draft > 0 ? 'warning' : 'success'} label={`${row.draft} Draft`} />
-            </View>
-            {row.incentive > 0 && (
-              <Mono style={styles.rowIncentive}>Insentif: {formatCurrency(row.incentive)}</Mono>
-            )}
-          </Card>
-        ))}
+              <Title style={styles.emptyTitle}>Tidak Ada Outlet di Filter Ini</Title>
+              <BodySm style={styles.emptyText}>
+                {plans.length === 0
+                  ? 'Belum ada rencana. Supervisor meng-assign outlet dari web.'
+                  : 'Semua jadwal PJP pada kategori ini telah selesai diproses.'}
+              </BodySm>
+            </Card>
+          )}
+
+          {filteredPlans.map((p, index) => (
+            <Card key={p.id} variant="outlined" padding="lg" style={styles.planCard}>
+              <View style={styles.planTop}>
+                <View style={styles.planIdentity}>
+                  <View
+                    style={[
+                      styles.indexDot,
+                      p.status === 'visited' ? styles.indexDotDone
+                        : p.status === 'skipped' ? styles.indexDotSkipped
+                          : undefined,
+                    ]}
+                  >
+                    <Mono
+                      style={[
+                        styles.indexText,
+                        p.status === 'visited' ? styles.indexTextDone
+                          : p.status === 'skipped' ? styles.indexTextSkipped
+                            : {},
+                      ]}
+                    >
+                      #{index + 1}
+                    </Mono>
+                  </View>
+                  <View style={styles.planText}>
+                    <Title numberOfLines={1}>
+                      {p.outletId != null ? `${p.outletId} • ` : ''}
+                      {p.outletName ?? `Outlet #${p.outletId ?? '-'}`}
+                    </Title>
+                    <View style={styles.planMeta}>
+                      {p.isPjp ? (
+                        <View style={styles.metaChip}>
+                          <LabelSm>PJP</LabelSm>
+                        </View>
+                      ) : null}
+                      <Mono>{p.planDate}</Mono>
+                    </View>
+                  </View>
+                </View>
+                <StatusBadge
+                  status={p.status === 'visited' ? 'success' : p.status === 'skipped' ? 'error' : 'warning'}
+                  label={p.status === 'visited' ? 'Selesai' : p.status === 'skipped' ? 'Dilewati' : p.pauseReason ? 'Paused' : 'Belum'}
+                  style={styles.compactBadge}
+                />
+              </View>
+
+              {p.status === 'planned' && (
+                <View style={styles.planActionRow}>
+                  <TouchableOpacity style={styles.outlinePill} onPress={() => markVisited(p.id)}>
+                    <LabelSm>Check-In</LabelSm>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.outlinePill} onPress={() => notVisitPlan(p.id)}>
+                    <LabelSm>Tidak Visit</LabelSm>
+                  </TouchableOpacity>
+                  {p.pauseReason ? (
+                    <>
+                      <View style={styles.metaChip}>
+                        <LabelSm>Paused • {p.pauseReason}</LabelSm>
+                      </View>
+                      <TouchableOpacity style={styles.outlinePill} onPress={() => resumePlan(p.id)}>
+                        <LabelSm>Lanjut</LabelSm>
+                      </TouchableOpacity>
+                    </>
+                  ) : (
+                    <TouchableOpacity style={styles.outlinePill} onPress={() => pausePlan(p.id)}>
+                      <LabelSm>Pause</LabelSm>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              )}
+              {p.status === 'visited' && (
+                <View style={styles.planActionRow}>
+                  <TouchableOpacity style={styles.darkPill} onPress={() => navigation.navigate('OrderEntry', { outletId: p.outletId ?? undefined })}>
+                    <LabelSm style={styles.darkPillText}>Ambil Order</LabelSm>
+                    <View style={styles.darkPillCircle}>
+                      <ChevronRightIcon size={14} color="#111827" />
+                    </View>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.outlinePill} onPress={() => navigation.navigate('ArCollection', { outletId: p.outletId ?? undefined })}>
+                    <LabelSm>AR</LabelSm>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </Card>
+          ))}
+        </View>
+
+        {/* Per-salesman activity */}
+        <View style={[styles.section, styles.gutter]}>
+          <Title style={styles.sectionTitle}>Aktivitas per Salesman</Title>
+          {rows.length === 0 ? (
+            <Card variant="outlined" padding="lg" style={styles.stateCard}>
+              <BodySm>Belum ada data. Tarik ke bawah untuk memuat ulang.</BodySm>
+            </Card>
+          ) : (
+            <Card variant="outlined" padding="none" style={styles.salesCard}>
+              {rows.map((row, index) => (
+                <TouchableOpacity
+                  key={row.name}
+                  style={[styles.salesRow, index < rows.length - 1 && styles.salesRowDivider]}
+                  onPress={() => navigation.navigate('Orders')}
+                  activeOpacity={0.7}
+                >
+                  <View style={styles.salesInfo}>
+                    <View style={styles.salesTitleRow}>
+                      <CalendarIcon size={16} color="#111827" />
+                      <Title numberOfLines={1} style={styles.salesName}>{row.name}</Title>
+                    </View>
+                    <View style={styles.badgeRow}>
+                      <StatusBadge status="info" label={`${row.docs} dokumen`} style={styles.compactBadge} />
+                      <StatusBadge status={row.final > 0 ? 'success' : 'warning'} label={`${row.final} Final`} style={styles.compactBadge} />
+                      <StatusBadge status={row.draft > 0 ? 'warning' : 'success'} label={`${row.draft} Draft`} style={styles.compactBadge} />
+                    </View>
+                  </View>
+                  <ChevronRightIcon size={18} color="#94A3B8" />
+                </TouchableOpacity>
+              ))}
+            </Card>
+          )}
+        </View>
 
         {/* Quick actions */}
-        <Card variant="outlined" style={styles.actionCard}>
-          <View style={styles.actionRow}>
+        <Card variant="outlined" padding="lg" style={[styles.quickCard, styles.gutter]}>
+          <View style={styles.quickRow}>
             <ActivityIcon size={20} color="#DC2626" />
-            <Body>Buka input dokumen baru</Body>
+            <BodySm>Buka input dokumen baru</BodySm>
           </View>
           <Button
             variant="with-icon"
             fullWidth
             onPress={() => navigation.navigate('OrderEntry')}
-            icon={<ChevronRightIcon size={18} color="#FFFFFF" />}
-            style={styles.actionBtn}
+            icon={<ChevronRightIcon size={18} color="#111827" />}
           >
             Input Dokumen
           </Button>
@@ -337,40 +636,160 @@ export function CallPlanScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F8FAFC' },
-  scrollContent: { paddingBottom: 32 },
-  header: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 8, gap: 4 },
-  summaryCard: { marginHorizontal: 24, marginTop: 12, gap: 12 },
-  progressHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  planIndex: {
-    width: 24, height: 24, borderRadius: 12, backgroundColor: '#111827',
-    alignItems: 'center', justifyContent: 'center',
+  liveStrip: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    marginHorizontal: 16, marginTop: 12, paddingHorizontal: 12, paddingVertical: 8,
+    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12,
   },
-  summaryRow: { flexDirection: 'row', gap: 12 },
-  summaryItem: { flex: 1, gap: 2 },
-  checkInBtn: { marginTop: 4 },
-  outletLabel: { color: '#475569', fontSize: 12 },
-  outletScroll: { marginTop: 6, marginBottom: 8 },
-  planAddBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start',
-    marginTop: 6, marginBottom: 8, paddingHorizontal: 10, paddingVertical: 5,
-    borderRadius: 9999, backgroundColor: '#F6FFF1', borderWidth: 1, borderColor: 'rgba(22,163,74,0.3)',
+  liveDot: { width: 8, height: 8, borderRadius: 4 },
+  liveLabel: { flex: 1, color: '#111827' },
+  liveElapsed: { color: '#111827', fontVariant: ['tabular-nums'] },
+  scrollContent: { paddingTop: 16, paddingBottom: 120, gap: 12 },
+  gutter: { marginHorizontal: 24 },
+  header: {
+    paddingHorizontal: 24, paddingTop: 16, paddingBottom: 12, gap: 8,
+    borderBottomWidth: 1, borderBottomColor: '#E2E8F0', backgroundColor: '#F8FAFC',
   },
+  headerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  headerTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 },
+  backBtn: {
+    width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFFFFF',
+    borderWidth: 1, borderColor: '#E2E8F0', alignItems: 'center', justifyContent: 'center',
+  },
+  datePill: {
+    borderRadius: 9999, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
+    paddingHorizontal: 12, paddingVertical: 4,
+  },
+  filterRow: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingRight: 4 },
+  filterChip: {
+    borderRadius: 9999, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
+    paddingHorizontal: 12, paddingVertical: 6,
+  },
+  filterChipActive: { backgroundColor: '#111827', borderColor: '#111827' },
+  errorBanner: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: 'rgba(220,38,38,0.3)',
+    borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8,
+  },
+  errorText: { color: '#991B1B', flex: 1 },
+  errorRetryText: { color: '#991B1B', textDecorationLine: 'underline' },
+  heroCard: { borderRadius: 24, gap: 12, padding: 16 },
+  progressHeader: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    gap: 8, flexWrap: 'wrap',
+  },
+  progressTitle: { flexShrink: 1 },
+  progressPills: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' },
+  pjpPill: {
+    borderRadius: 9999, backgroundColor: '#F6FFF1', borderWidth: 1,
+    borderColor: 'rgba(22,163,74,0.3)', paddingHorizontal: 8, paddingVertical: 2,
+  },
+  pjpPillText: { color: '#006E2D', fontFamily: FONT.semibold },
+  activeBadge: {
+    flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 9999,
+    backgroundColor: '#111827', paddingHorizontal: 8, paddingVertical: 2,
+  },
+  activeDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#84CC16' },
+  activeBadgeText: { color: '#FFFFFF' },
+  progressTrack: {
+    width: '100%', height: 10, borderRadius: 5, backgroundColor: '#F1F5F9', overflow: 'hidden',
+  },
+  progressFill: { height: '100%', borderRadius: 5, backgroundColor: '#84CC16' },
+  progressMetaRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+  },
+  progressPct: { color: '#006E2D', fontFamily: FONT.semibold },
+  statRow: { flexDirection: 'row', gap: 8 },
+  statCell: {
+    flex: 1, backgroundColor: '#F1F5F9', borderRadius: 12, padding: 10, gap: 2, alignItems: 'center',
+  },
+  muted: { color: '#475569' },
+  outletBlock: { gap: 6 },
+  outletScroll: { flexDirection: 'row', gap: 8, paddingRight: 4 },
   outletChip: {
     borderRadius: 9999, paddingHorizontal: 14, paddingVertical: 7,
     backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
-    marginRight: 8,
   },
   outletChipActive: { backgroundColor: '#111827', borderColor: '#111827' },
-  sectionTitle: { marginHorizontal: 24, marginTop: 24, marginBottom: 12 },
-  emptyCard: { marginHorizontal: 24, marginBottom: 12 },
-  rowCard: { marginHorizontal: 24, marginBottom: 12, gap: 10 },
-  rowTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  rowName: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 },
-  rowBadges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  rowIncentive: { color: '#16A34A' },
-  actionCard: { marginHorizontal: 24, marginTop: 12, gap: 12 },
-  actionRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  actionBtn: { marginTop: 4 },
+  routeStrip: { flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' },
+  routePill: {
+    flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 9999,
+    paddingHorizontal: 10, paddingVertical: 2, borderWidth: 1,
+  },
+  routePillVisited: { backgroundColor: '#F6FFF1', borderColor: 'rgba(22,163,74,0.3)' },
+  routePillActive: { backgroundColor: '#111827', borderColor: '#111827' },
+  routePillPending: { backgroundColor: '#FFFFFF', borderColor: '#E2E8F0' },
+  routePillSkipped: { backgroundColor: '#FFFBEB', borderColor: 'rgba(217,119,6,0.3)' },
+  routeText: { fontFamily: FONT.semibold },
+  routeTextVisited: { color: '#006E2D' },
+  routeTextActive: { color: '#FFFFFF' },
+  routeTextPending: { color: '#475569' },
+  routeTextSkipped: { color: '#92400E' },
+  routeDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#84CC16' },
+  routeArrow: { color: '#94A3B8', fontSize: 12 },
+  ctaPill: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    backgroundColor: '#111827', borderRadius: 9999,
+    paddingLeft: 16, paddingRight: 6, paddingVertical: 6, minHeight: 48,
+  },
+  ctaLabel: { color: '#FFFFFF', flex: 1, textAlign: 'center', paddingLeft: 8 },
+  ctaCircle: {
+    width: 36, height: 36, borderRadius: 18, backgroundColor: '#84CC16',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  section: { gap: 8 },
+  sectionTitle: { marginTop: 4 },
+  stateCard: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 16 },
+  emptyCard: { alignItems: 'center', gap: 8, borderStyle: 'dashed', borderRadius: 16, paddingVertical: 24 },
+  emptyIcon: {
+    width: 40, height: 40, borderRadius: 20, backgroundColor: '#F1F5F9',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  emptyTitle: { textAlign: 'center' },
+  emptyText: { textAlign: 'center' },
+  planCard: { gap: 10, borderRadius: 16 },
+  planTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
+  planIdentity: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 },
+  indexDot: {
+    width: 28, height: 28, borderRadius: 14, backgroundColor: '#111827',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  indexDotDone: { backgroundColor: '#84CC16' },
+  indexDotSkipped: { backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: 'rgba(217,119,6,0.3)' },
+  indexText: { color: '#84CC16', fontFamily: FONT.bold },
+  indexTextDone: { color: '#111827' },
+  indexTextSkipped: { color: '#92400E' },
+  planText: { flex: 1, minWidth: 0, gap: 2 },
+  planMeta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 },
+  metaChip: {
+    borderRadius: 9999, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#E2E8F0',
+    paddingHorizontal: 8, paddingVertical: 2,
+  },
+  compactBadge: { paddingHorizontal: 8, paddingVertical: 4, gap: 4 },
+  planActionRow: { flexDirection: 'row', justifyContent: 'flex-end' },
+  outlinePill: {
+    borderRadius: 9999, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
+    paddingHorizontal: 16, paddingVertical: 8,
+  },
+  darkPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    borderRadius: 9999, backgroundColor: '#111827',
+    paddingLeft: 12, paddingRight: 6, paddingVertical: 6,
+  },
+  darkPillText: { color: '#FFFFFF' },
+  darkPillCircle: {
+    width: 24, height: 24, borderRadius: 12, backgroundColor: '#84CC16',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  salesCard: { overflow: 'hidden', borderRadius: 16 },
+  salesRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
+  salesRowDivider: { borderBottomWidth: 1, borderBottomColor: '#E2E8F0' },
+  salesInfo: { flex: 1, minWidth: 0, gap: 6 },
+  salesTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  salesName: { flex: 1, minWidth: 0 },
+  badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  quickCard: { gap: 12, borderRadius: 16 },
+  quickRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });
 
 export default CallPlanScreen;

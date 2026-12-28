@@ -1,8 +1,8 @@
 ﻿import React, { useEffect, useMemo, useState } from 'react';
 import {
-  View, Text, TextInput, ScrollView, Alert, StyleSheet, TouchableOpacity,
+  View, TextInput, ScrollView, Alert, StyleSheet, TouchableOpacity, Image, ActivityIndicator,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { api } from '../../utils/api';
@@ -11,17 +11,19 @@ import { useOfflineStore, useAuthStore } from '../../stores';
 import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
 import { StatusBadge } from '../../components/Badge';
-import { HeadlineMd, Title, Body, BodySm, Label, LabelSm, Mono, FONT } from '../../components/Typography';
+import { SearchableSelect } from '../../components/SearchableSelect';
+import { HeadlineMd, Title, BodySm, LabelSm, Mono, FONT } from '../../components/Typography';
 import {
-  PlusIcon, MinusIcon, GpsIcon, PackageIcon, ChevronRightIcon,
+  PlusIcon, MinusIcon, PackageIcon, ChevronRightIcon, ChevronDownIcon, ChevronUpIcon,
+  BackIcon, SearchIcon, CheckIcon,
 } from '../../components/Icons';
 import { getCurrentLocation, gpsStatusLabel, type GpsFix } from '../../services/location';
 import { enqueue } from '../../services/offlineQueue';
-import { formatCurrency, generatePeriodOptions, isValidPeriod, parseMoney } from '../../utils/formatters';
+import { isDayClosed, DAY_CLOSED_MESSAGE, useGeofenceStore } from '../../services/geofence';
+import { formatCurrency, isValidPeriod, parseMoney } from '../../utils/formatters';
 
-interface CriteriaDef { id: number; label: string; targetUnit: string | null }
 interface OutletsResponse { outlets: Array<{ id: number; name: string }> }
-interface CallPlanRow { id: number; outletId: number | null; outletName: string | null; status: string }
+interface CallPlanRow { id: number; outletId: number | null; outletName: string | null; status: string; isPjp: number }
 interface CallPlansResponse { plans: CallPlanRow[] }
 interface CatalogBrand {
   id: number;
@@ -44,12 +46,15 @@ interface OrderItem {
 const lineTotal = (b: CatalogBrand, it: OrderItem): number =>
   it.karton * (b.priceKarton ?? 0) + it.box * (b.priceBox ?? 0) + it.pcs * (b.pricePcs ?? 0);
 
-interface GolonganDraft {
-  key: string;
-  label: string;
-  target: string;
-  achievement: string;
-}
+const STEPS: Array<{ n: 1 | 2 | 3; label: string }> = [
+  { n: 1, label: 'Outlet & Info' },
+  { n: 2, label: 'Produk & Harga' },
+  { n: 3, label: 'Foto & Review' },
+];
+
+const NO_ORDER_REASONS = [
+  'Stok masih banyak', 'Harga mahal', 'Outlet tutup', 'Pemilik tidak ada', 'Lainnya',
+];
 
 export function OrderEntryScreen() {
   const navigation = useNavigation<any>();
@@ -61,7 +66,9 @@ export function OrderEntryScreen() {
   // Salesman and document kind are session facts, not user input.
   const salesman = user?.username ?? '';
   const docKind = 'sales' as const;
-  const [period, setPeriod] = useState(() => {
+  // Period is always the current month (monthly order grouping); it is not
+  // shown or editable in the order form.
+  const [period] = useState(() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   });
@@ -74,10 +81,15 @@ export function OrderEntryScreen() {
   const [splitInvoice, setSplitInvoice] = useState('');
   const [itemDiscounts, setItemDiscounts] = useState<Record<number, string>>({});
   const [bonusQty, setBonusQty] = useState<Record<number, number>>({});
-  const [productSearch, setProductSearch] = useState('');
   const [recipientName, setRecipientName] = useState('');
   const [noOrderReason, setNoOrderReason] = useState<string | null>(null);
   const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [picker, setPicker] = useState<null | 'outlet' | 'principal' | 'product'>(null);
+  const goStarted = useGeofenceStore((s) => s.goStarted);
+  const currentOutlet = useGeofenceStore((s) => s.currentOutlet);
+  const perOutletToday = useGeofenceStore((s) => s.perOutletToday);
+  const [breakdownOpen, setBreakdownOpen] = useState(true);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const nextStep = () => {
     if (step === 1) {
@@ -93,21 +105,10 @@ export function OrderEntryScreen() {
       setStep(3);
     }
   };
-  const [golongan, setGolongan] = useState<GolonganDraft[]>([
-    { key: 'g-1', label: '', target: '', achievement: '' },
-  ]);
-  const [criteriaAch, setCriteriaAch] = useState<Record<number, string>>({});
   const [gpsFix, setGpsFix] = useState<GpsFix | null>(null);
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const periodOptions = useMemo(() => generatePeriodOptions(12), []);
-
-  const { data: criteriaData } = useQuery({
-    queryKey: ['criteria-definitions'],
-    queryFn: () => api.get<{ criteria: CriteriaDef[] }>('/criteria-definitions'),
-    staleTime: 600_000,
-  });
   const { data: outletsData } = useQuery({
     queryKey: ['outlets'],
     queryFn: () => api.get<OutletsResponse>('/outlets'),
@@ -134,7 +135,24 @@ export function OrderEntryScreen() {
     if (outletId == null && assignedOutlets.length > 0) setOutletId(assignedOutlets[0].id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plansData, outletsData]);
-  const [outletId, setOutletId] = useState<number | null>(null);
+  const route = useRoute<any>();
+  const paramOutletId = route.params?.outletId != null ? Number(route.params.outletId) : null;
+  const [outletId, setOutletId] = useState<number | null>(paramOutletId);
+  useEffect(() => {
+    if (paramOutletId != null) setOutletId(paramOutletId);
+  }, [paramOutletId]);
+
+  // ESKA pattern: an order outside today's PJP plan (e.g. out-of-town outlet)
+  // is still allowed, but flagged non-PJP for supervisor review.
+  const selectableOutlets = [
+    ...assignedOutlets,
+    ...outlets.filter((o) => !assignedOutlets.some((a) => a.id === o.id)),
+  ];
+  const selectedPlan = (plansData?.plans ?? []).find((p) => p.outletId === outletId);
+  const visitStartedHere = (selectedPlan?.status === 'visited')
+    || currentOutlet?.id === outletId
+    || (outletId != null && perOutletToday[outletId] != null);
+  const isNonPjpOrder = !(selectedPlan?.status === 'visited' && selectedPlan.isPjp === 1);
 
   // Multi-unit SKU order items
   const { data: catalogData } = useQuery({
@@ -145,9 +163,8 @@ export function OrderEntryScreen() {
   const catalog = (catalogData?.brands ?? []).filter((b) => b.isActive === 1);
   const principals = catalogData?.principals ?? [];
   const [principalFilter, setPrincipalFilter] = useState<number | 'all'>('all');
-  const filteredCatalog = catalog.filter((b) =>
-    (principalFilter === 'all' || b.principalId === principalFilter)
-    && b.name.toLowerCase().includes(productSearch.trim().toLowerCase()));
+  const catalogByPrincipal = catalog.filter((b) =>
+    principalFilter === 'all' || b.principalId === principalFilter);
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
 
   const brandById = (id: number) => catalog.find((b) => b.id === id);
@@ -212,7 +229,6 @@ export function OrderEntryScreen() {
       qty: bonusQty[it.productId], unitPrice: 0, discount: 0, amount: 0,
     }] : []);
   });
-  const criteria = criteriaData?.criteria ?? [];
 
   // GPS auto-capture on open
   useEffect(() => {
@@ -235,20 +251,14 @@ export function OrderEntryScreen() {
     }
   };
 
-  const setGolonganRow = (key: string, patch: Partial<GolonganDraft>) => {
-    setGolongan((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  };
-
-  const addGolonganRow = () => {
-    setGolongan((rows) => [...rows, {
-      key: `g-${Date.now()}`, label: '', target: '', achievement: '',
-    }]);
-  };
-  const removeGolonganRow = (key: string) => {
-    setGolongan((rows) => (rows.length > 1 ? rows.filter((r) => r.key !== key) : rows));
-  };
-
   const save = async () => {
+    if (isDayClosed()) return Alert.alert('Hari Selesai', DAY_CLOSED_MESSAGE);
+    // The day is sequential: no order before Go, and the visit at this outlet
+    // must have started (plan visited, or GPS inside the outlet radius today).
+    if (!goStarted) return Alert.alert('Validasi', 'Tekan Absen Go dulu di halaman Activity.');
+    if (!visitStartedHere) {
+      return Alert.alert('Validasi', 'Mulai kunjungan outlet dulu: masuk radius outlet atau tandai dikunjungi di Call Plan.');
+    }
     // Validation
     if (!salesman.trim()) return Alert.alert('Validasi', 'Salesman wajib diisi.');
     if (!period || !isValidPeriod(period)) {
@@ -275,32 +285,17 @@ export function OrderEntryScreen() {
       // formats are active (backend requires formatId).
       formatId: 1,
       wilayah: wilayah.trim() || null,
-      insentifTotal: orderItems.some((it) => it.karton + it.box + it.pcs > 0) ? orderTotal : 0,
       // Server recomputes subtotal, discount, PPN and grand total from the
       // lines; these are the inputs it uses.
       discountTotal: discountValue,
       taxRate,
       docKind,
       outletId,
+      nonPjp: isNonPjpOrder,
       // Photo is a local reference — kept on-device until an upload endpoint exists.
       photoUri: photoUri ?? null,
       photoUrl: uploadedPhotoUrl,
       gps: gpsFix ? { latitude: gpsFix.latitude, longitude: gpsFix.longitude, accuracy: gpsFix.accuracy } : null,
-      golonganRows: golongan
-        .filter((g) => g.label.trim())
-        .map((g) => ({
-          label: g.label.trim(),
-          target: parseMoney(g.target) ?? 0,
-          achievement: parseMoney(g.achievement) ?? 0,
-        })),
-      criteriaRows: criteria
-        .filter((c) => criteriaAch[c.id]?.trim())
-        .map((c) => ({
-          criteriaId: c.id,
-          label: c.label,
-          targetUnit: c.targetUnit ?? null,
-          achievementValue: parseMoney(criteriaAch[c.id] ?? '') ?? 0,
-        })),
       orderLines,
       kwitansi: {
         ...(pono.trim() ? { pono: pono.trim() } : {}),
@@ -314,6 +309,7 @@ export function OrderEntryScreen() {
     };
 
     setSaving(true);
+    setSaveError(null);
     try {
       if (isOnline) {
         await api.post('/documents', payload);
@@ -337,205 +333,280 @@ export function OrderEntryScreen() {
         );
       }
     } catch (e: any) {
-      Alert.alert('Gagal', e?.message ?? 'Dokumen tidak dapat disimpan');
+      const message = e?.message ?? 'Dokumen tidak dapat disimpan';
+      setSaveError(message);
+      Alert.alert('Gagal', message);
     } finally {
       setSaving(false);
     }
   };
 
+  const selectedOutlet = outlets.find((o) => o.id === outletId);
+  const activeSkuCount = orderItems.filter((it) => it.karton + it.box + it.pcs > 0).length;
+  const bonusTotal = Object.values(bonusQty).reduce((sum, q) => sum + q, 0);
+  const principalName = (principalId: number) =>
+    principals.find((p) => p.id === principalId)?.name;
+
   return (
     <View style={styles.container}>
-    <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      {/* Header: back, title, outlet line, GPS pill */}
       <View style={styles.header}>
-        <HeadlineMd>Order Entry</HeadlineMd>
-        <BodySm>
-          {assignedOutlets.find((o) => o.id === outletId)?.name ?? 'Pilih outlet dari rencana supervisor'}
-        </BodySm>
-        <Mono style={{ color: isOnline ? '#006E2D' : '#92400E' }}>
-          {isOnline ? 'Online' : 'Offline'} • tersimpan otomatis
-        </Mono>
-      </View>
-
-      {/* Step tabs, same sequence as the ESKA order flow */}
-      <View style={styles.stepTabs}>
-        {([
-          [1, 'Outlet & Info'],
-          [2, 'Produk & Harga'],
-          [3, 'Foto & Review'],
-        ] as const).map(([n, label]) => (
+        <View style={styles.headerLeft}>
           <TouchableOpacity
-            key={n}
-            onPress={() => setStep(n)}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: step === n }}
-            style={[styles.stepTab, step === n && styles.stepTabActive]}
+            style={styles.backBtn}
+            onPress={() => navigation.goBack()}
+            accessibilityRole="button"
+            accessibilityLabel="Kembali ke Orders"
           >
-            <LabelSm style={{ color: step === n ? '#FFFFFF' : '#475569' }}>{n}. {label}</LabelSm>
+            <BackIcon size={20} color="#111827" />
           </TouchableOpacity>
-        ))}
+
+          <View style={styles.headerTitle}>
+            <HeadlineMd numberOfLines={1}>Order Entry</HeadlineMd>
+            <Mono numberOfLines={1}>
+              {selectedOutlet
+                ? `${selectedOutlet.id} • ${selectedOutlet.name}`
+                : 'Pilih outlet dari rencana supervisor'}
+            </Mono>
+          </View>
+        </View>
+
+        <View style={[styles.gpsPill, gpsFix ? styles.gpsPillOk : styles.gpsPillOff]}>
+          <View style={[styles.gpsDot, { backgroundColor: gpsFix ? '#16A34A' : '#D97706' }]} />
+          <Mono numberOfLines={1} style={{ color: gpsFix ? '#006E2D' : '#92400E' }}>
+            {gpsStatusLabel(gpsFix)}
+          </Mono>
+        </View>
       </View>
 
-      {/* Main fields */}
-      <Card variant="outlined" style={styles.card}>
-        {step === 1 && (<>
-        <Label style={styles.fieldLabel}>Salesman</Label>
-        <Mono style={{ color: '#111827' }}>{salesman}</Mono>
-
-        <Label style={styles.fieldLabel}>Periode * (YYYY-MM)</Label>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.periodScroll}>
-          {periodOptions.map((p) => (
-            <TouchableOpacity
-              key={p}
-              onPress={() => setPeriod(p)}
-              style={[styles.periodChip, period === p && styles.periodChipActive]}
-            >
-              <LabelSm style={{ color: period === p ? '#FFFFFF' : '#475569' }}>{p}</LabelSm>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-
-        <Label style={styles.fieldLabel}>Wilayah</Label>
-        <TextInput style={styles.input} value={wilayah} onChangeText={setWilayah} placeholder="Wilayah / territory" placeholderTextColor="#94A3B8" />
-
-        </>)}
-        {step === 3 && (<>
-        <Label style={styles.fieldLabel}>PONO / No. Pesanan</Label>
-        <TextInput style={styles.input} value={pono} onChangeText={setPono} placeholder="Nomor pesanan (opsional)" placeholderTextColor="#94A3B8" />
-
-        <View style={styles.metaRow}>
-          <View style={styles.metaCol}>
-            <Label style={styles.fieldLabel}>TOP (hari)</Label>
-            <TextInput style={styles.input} value={topDays} onChangeText={setTopDays} placeholder="30" placeholderTextColor="#94A3B8" keyboardType="numeric" />
-          </View>
-          <View style={styles.metaCol}>
-            <Label style={styles.fieldLabel}>Tanggal Kirim</Label>
-            <TextInput style={styles.input} value={deliveryDate} onChangeText={setDeliveryDate} placeholder="YYYY-MM-DD" placeholderTextColor="#94A3B8" />
-          </View>
+      <ScrollView
+        style={styles.scroll}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.scrollContent}
+      >
+        {/* 3-step wizard progress */}
+        <View style={styles.wizardCard}>
+          {STEPS.map(({ n, label }) => {
+            const completed = n < step;
+            const active = n === step;
+            return (
+              <TouchableOpacity
+                key={n}
+                onPress={() => setStep(n)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                style={[styles.wizardStep, active && styles.wizardStepActive]}
+              >
+                <View style={[
+                  styles.wizardNum,
+                  completed && styles.wizardNumDone,
+                  active && styles.wizardNumActive,
+                ]}>
+                  {completed ? (
+                    <CheckIcon size={12} color="#111827" />
+                  ) : (
+                    <LabelSm style={{ color: active ? '#111827' : '#475569' }}>{n}</LabelSm>
+                  )}
+                </View>
+                <LabelSm
+                  numberOfLines={1}
+                  style={{ color: active ? '#FFFFFF' : completed ? '#111827' : '#475569' }}
+                >
+                  {label}
+                </LabelSm>
+              </TouchableOpacity>
+            );
+          })}
         </View>
 
-        <Label style={styles.fieldLabel}>Tipe Order</Label>
-        <View style={styles.kindRow}>
-          {['Reguler', 'Back Order', 'Topping Up'].map((t) => (
-            <TouchableOpacity
-              key={t}
-              onPress={() => setOrderType(t)}
-              style={[styles.kindChip, orderType === t && styles.kindChipActive]}
-            >
-              <LabelSm style={{ color: orderType === t ? '#FFFFFF' : '#475569' }}>{t}</LabelSm>
+        {/* Error banner (shown when saving fails) */}
+        {saveError && (
+          <View style={styles.errorBanner}>
+            <Mono numberOfLines={2} style={{ color: '#991B1B', flex: 1 }}>
+              {saveError}
+            </Mono>
+            <TouchableOpacity onPress={() => setSaveError(null)}>
+              <LabelSm style={{ color: '#991B1B', textDecorationLine: 'underline' }}>Tutup</LabelSm>
             </TouchableOpacity>
-          ))}
-        </View>
-
-        <Label style={styles.fieldLabel}>Split Invoice (Rp, opsional)</Label>
-        <TextInput style={styles.input} value={splitInvoice} onChangeText={setSplitInvoice} placeholder="0" placeholderTextColor="#94A3B8" keyboardType="numeric" />
-        </>)}
-
-        {/* Outlet comes from the supervisor's call plan, not free choice. */}
-        {step === 1 && (
-          <>
-            <Label style={styles.fieldLabel}>Outlet (dari rencana supervisor):</Label>
-            {assignedOutlets.length > 0 ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.outletScroll}>
-                {assignedOutlets.map((o) => (
-                  <TouchableOpacity
-                    key={o.id}
-                    onPress={() => setOutletId(o.id)}
-                    style={[styles.outletChip, outletId === o.id && styles.outletChipActive]}
-                  >
-                    <LabelSm style={{ color: outletId === o.id ? '#FFFFFF' : '#475569' }}>{o.name}</LabelSm>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            ) : (
-              <BodySm style={styles.productHint}>Belum ada outlet di-assign. Hubungi supervisor.</BodySm>
-            )}
-          </>
+          </View>
         )}
-      </Card>
 
-      {/* Multi-unit SKU order items */}
-      {catalog.length > 0 && (
-        <>
-          <Title style={styles.sectionTitle}>Item Order (Multi-Unit)</Title>
-          <Card variant="outlined" style={styles.card} padding="sm">
-            {step === 2 && (<>
+        {/* Mini preview of step 1 once it is behind us */}
+        {step > 1 && (
+          <View style={styles.miniPreview}>
+            <View style={styles.miniLeft}>
+              <View style={styles.miniCheck}>
+                <CheckIcon size={12} color="#111827" />
+              </View>
+              <View style={styles.miniText}>
+                <LabelSm numberOfLines={1}>1. Outlet & Info</LabelSm>
+                <Mono numberOfLines={1}>
+                  {selectedOutlet ? `${selectedOutlet.id} • ${selectedOutlet.name}` : 'Outlet belum dipilih'}
+                  {' • '}
+                  {wilayah.trim() || 'Tanpa wilayah'}
+                </Mono>
+              </View>
+            </View>
+            <LabelSm style={{ color: selectedOutlet ? '#1E40AF' : '#92400E' }}>
+              {selectedOutlet ? 'Terverifikasi' : 'Belum lengkap'}
+            </LabelSm>
+          </View>
+        )}
+
+        {/* Step 1: Outlet & Info */}
+        {step === 1 && (
+          <Card variant="outlined" padding="lg" style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Title>1. Outlet & Info</Title>
+            </View>
+
+            <LabelSm style={styles.fieldLabel}>Salesman</LabelSm>
+            <Mono style={{ color: '#111827' }}>{salesman}</Mono>
+
+            <LabelSm style={styles.fieldLabel}>Wilayah</LabelSm>
             <TextInput
               style={styles.input}
-              value={productSearch}
-              onChangeText={setProductSearch}
-              placeholder="Cari produk..."
+              value={wilayah}
+              onChangeText={setWilayah}
+              placeholder="Wilayah / territory"
               placeholderTextColor="#94A3B8"
             />
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.productScroll}>
-              {([{ id: 'all' as const, name: 'Semua' }, ...principals]).map((p) => (
-                <TouchableOpacity
-                  key={String(p.id)}
-                  onPress={() => setPrincipalFilter(p.id)}
-                  style={[styles.productChip, principalFilter === p.id && styles.productChipActive]}
-                >
-                  <LabelSm style={{ color: principalFilter === p.id ? '#FFFFFF' : '#475569' }}>{p.name}</LabelSm>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.productScroll}>
-              {filteredCatalog.map((b) => (
-                <TouchableOpacity
-                  key={b.id}
-                  onPress={() => toggleProduct(b.id)}
-                  style={[styles.productChip, orderItems.some((it) => it.productId === b.id) && styles.productChipActive]}
-                >
-                  <LabelSm style={{ color: orderItems.some((it) => it.productId === b.id) ? '#FFFFFF' : '#475569' }}>
-                    {b.name}
-                  </LabelSm>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
 
+            <LabelSm style={styles.fieldLabel}>Outlet (rencana supervisor dulu, lalu outlet lain)</LabelSm>
+            {selectableOutlets.length > 0 ? (
+              <TouchableOpacity
+                style={styles.dropdownBtn}
+                onPress={() => setPicker('outlet')}
+                accessibilityRole="button"
+                accessibilityLabel="Pilih outlet"
+              >
+                <LabelSm numberOfLines={1} style={{ flex: 1, color: selectedOutlet ? '#111827' : '#94A3B8' }}>
+                  {selectedOutlet ? `${selectedOutlet.id} • ${selectedOutlet.name}` : 'Pilih outlet…'}
+                </LabelSm>
+                <ChevronDownIcon size={16} color="#475569" />
+              </TouchableOpacity>
+            ) : (
+              <BodySm style={styles.hint}>Belum ada outlet di-assign. Hubungi supervisor.</BodySm>
+            )}
+            {outletId != null && isNonPjpOrder && (
+              <BodySm style={{ color: '#B45309' }}>Non PJP: outlet di luar rencana hari ini. Order tetap dicatat dan ditandai untuk supervisor.</BodySm>
+            )}
+          </Card>
+        )}
+
+        {/* Step 2: Products & prices */}
+        {step === 2 && catalog.length > 0 && (
+          <>
+            <Card variant="outlined" padding="lg" style={styles.card}>
+              <View style={styles.pickerRow}>
+                <TouchableOpacity
+                  style={[styles.dropdownBtn, styles.pickerBtn]}
+                  onPress={() => setPicker('principal')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Pilih principal"
+                >
+                  <LabelSm numberOfLines={1} style={{ flex: 1 }}>
+                    {principalFilter === 'all' ? 'Semua Principal' : (principalName(principalFilter) ?? 'Principal')}
+                  </LabelSm>
+                  <ChevronDownIcon size={16} color="#475569" />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.dropdownBtn, styles.pickerBtn]}
+                  onPress={() => setPicker('product')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Pilih produk"
+                >
+                  <LabelSm numberOfLines={1} style={{ flex: 1 }}>Pilih Produk</LabelSm>
+                  <ChevronDownIcon size={16} color="#475569" />
+                </TouchableOpacity>
+              </View>
+              <Mono style={styles.skuCount}>{activeSkuCount} SKU Aktif • {orderItems.length} dipilih</Mono>
+            </Card>
+
+            {/* Empty cart state with no-order reasons */}
+            {orderItems.length === 0 && (
+              <View style={styles.emptyCart}>
+                <View style={styles.emptyIcon}>
+                  <PackageIcon size={20} color="#475569" />
+                </View>
+                <Title>Keranjang Order Kosong</Title>
+                <BodySm style={styles.emptyText}>
+                  Tambahkan minimal 1 Karton, Box, atau Pcs pada produk di atas untuk menghitung total faktur.
+                </BodySm>
+
+                <View style={styles.reasonBlock}>
+                  <BodySm>Tidak ada order? Pilih alasan:</BodySm>
+                  <View style={styles.reasonRow}>
+                    {NO_ORDER_REASONS.map((reason) => (
+                      <TouchableOpacity
+                        key={reason}
+                        onPress={() => setNoOrderReason((prev) => (prev === reason ? null : reason))}
+                        style={[styles.chip, noOrderReason === reason && styles.chipActive]}
+                      >
+                        <LabelSm style={{ color: noOrderReason === reason ? '#FFFFFF' : '#475569' }}>
+                          {reason}
+                        </LabelSm>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+              </View>
+            )}
+
+            {/* Selected SKU cards with multi-unit steppers */}
             {orderItems.map((it) => {
               const b = brandById(it.productId)!;
               return (
-                <View key={it.productId} style={styles.itemCard}>
-                  <View style={styles.itemHeader}>
-                    <PackageIcon size={16} color="#1E40AF" />
-                    <Label>{b.name}</Label>
-                    <Mono style={styles.itemLineTotal}>{formatCurrency(lineTotal(b, it))}</Mono>
-                  </View>
-                  {([
-                    ['karton', 'Karton', b.priceKarton],
-                    ['box', 'Box', b.priceBox],
-                    ['pcs', 'PCS', b.pricePcs],
-                  ] as const).map(([unit, label, price]) => (
-                    <View key={unit} style={styles.stepperRow}>
-                      <Mono style={styles.stepperLabel}>
-                        {label} • {formatCurrency(price)}
+                <View key={it.productId} style={styles.skuCard}>
+                  <View style={styles.skuHeader}>
+                    <View style={styles.skuTitle}>
+                      <Title numberOfLines={1}>{b.name}</Title>
+                      <Mono numberOfLines={1}>
+                        SKU-{String(b.id).padStart(2, '0')} • {principalName(b.principalId) ?? 'Tanpa principal'}
                       </Mono>
-                      <View style={styles.stepper}>
-                        <TouchableOpacity
-                          style={styles.stepperBtn}
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                          onPress={() => setQty(it.productId, unit, -1)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Kurangi ${label} ${b.name}`}
-                        >
-                          <MinusIcon size={14} color="#111827" />
-                        </TouchableOpacity>
-                        <Mono style={styles.stepperQty}>{it[unit]}</Mono>
-                        <TouchableOpacity
-                          style={styles.stepperBtn}
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                          onPress={() => setQty(it.productId, unit, 1)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Tambah ${label} ${b.name}`}
-                        >
-                          <PlusIcon size={14} color="#111827" />
-                        </TouchableOpacity>
-                      </View>
                     </View>
-                  ))}
+                    <Mono style={styles.skuTotal}>{formatCurrency(lineTotal(b, it))}</Mono>
+                  </View>
+
+                  <View style={styles.unitGrid}>
+                    {([
+                      ['karton', 'KARTON', b.priceKarton],
+                      ['box', 'BOX', b.priceBox],
+                      ['pcs', 'PCS', b.pricePcs],
+                    ] as const).map(([unit, label, price]) => (
+                      <View key={unit} style={styles.unitBox}>
+                        <LabelSm>{label}</LabelSm>
+                        <Mono>{formatCurrency(price)}</Mono>
+                        <View style={styles.stepperRow}>
+                          <TouchableOpacity
+                            style={styles.stepBtn}
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            onPress={() => setQty(it.productId, unit, -1)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Kurangi ${label} ${b.name}`}
+                          >
+                            <MinusIcon size={14} color="#111827" />
+                          </TouchableOpacity>
+                          <Mono style={styles.stepQty}>{it[unit]}</Mono>
+                          <TouchableOpacity
+                            style={[styles.stepBtn, styles.stepBtnPlus]}
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            onPress={() => setQty(it.productId, unit, 1)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Tambah ${label} ${b.name}`}
+                          >
+                            <PlusIcon size={14} color="#FFFFFF" />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+
                   <View style={styles.itemDiscRow}>
-                    <Label style={{ color: '#475569' }}>Diskon item (Rp)</Label>
+                    <LabelSm style={styles.mutedLabel}>Diskon item (Rp)</LabelSm>
                     <TextInput
-                      style={[styles.input, styles.itemDiscInput]}
+                      style={styles.itemDiscInput}
                       value={itemDiscounts[it.productId] ?? ''}
                       onChangeText={(v) => setItemDiscounts((prev) => ({ ...prev, [it.productId]: v }))}
                       keyboardType="numeric"
@@ -543,11 +614,12 @@ export function OrderEntryScreen() {
                       placeholderTextColor="#94A3B8"
                     />
                   </View>
-                  <View style={styles.stepperRow}>
-                    <Mono style={styles.stepperLabel}>Bonus • PCS</Mono>
-                    <View style={styles.stepper}>
+
+                  <View style={styles.bonusRow}>
+                    <LabelSm style={styles.mutedLabel}>Bonus • PCS</LabelSm>
+                    <View style={styles.stepperInline}>
                       <TouchableOpacity
-                        style={styles.stepperBtn}
+                        style={styles.stepBtn}
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                         onPress={() => setBonusQty((prev) => ({ ...prev, [it.productId]: Math.max(0, (prev[it.productId] ?? 0) - 1) }))}
                         accessibilityRole="button"
@@ -555,50 +627,95 @@ export function OrderEntryScreen() {
                       >
                         <MinusIcon size={14} color="#111827" />
                       </TouchableOpacity>
-                      <Mono style={styles.stepperQty}>{bonusQty[it.productId] ?? 0}</Mono>
+                      <Mono style={styles.stepQty}>{bonusQty[it.productId] ?? 0}</Mono>
                       <TouchableOpacity
-                        style={styles.stepperBtn}
+                        style={[styles.stepBtn, styles.stepBtnPlus]}
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                         onPress={() => setBonusQty((prev) => ({ ...prev, [it.productId]: (prev[it.productId] ?? 0) + 1 }))}
                         accessibilityRole="button"
                         accessibilityLabel={`Tambah Bonus ${b.name}`}
                       >
-                        <PlusIcon size={14} color="#111827" />
+                        <PlusIcon size={14} color="#FFFFFF" />
                       </TouchableOpacity>
                     </View>
                   </View>
                 </View>
               );
             })}
+          </>
+        )}
 
-            {orderItems.length === 0 && (
-              <View style={styles.noOrderBox}>
-                <BodySm style={styles.productHint}>Tidak ada order? Pilih alasan:</BodySm>
-                <View style={styles.kindRow}>
-                  {['Stok masih banyak', 'Harga mahal', 'Outlet tutup', 'Pemilik tidak ada', 'Lainnya'].map((reason) => (
-                    <TouchableOpacity
-                      key={reason}
-                      onPress={() => setNoOrderReason((prev) => (prev === reason ? null : reason))}
-                      style={[styles.kindChip, noOrderReason === reason && styles.kindChipActive]}
-                    >
-                      <LabelSm style={{ color: noOrderReason === reason ? '#FFFFFF' : '#475569' }}>{reason}</LabelSm>
-                    </TouchableOpacity>
-                  ))}
-                </View>
+        {/* Step 3: Photo & review */}
+        {step === 3 && (
+          <>
+            {/* Proof photo */}
+            <Card variant="outlined" padding="lg" style={styles.card}>
+              <View style={styles.cardHeader}>
+                <Title>3. Foto & Review</Title>
+                {photoUri
+                  ? <StatusBadge status="success" label="Foto siap" />
+                  : <Mono>Opsional</Mono>}
               </View>
-            )}
-            </>)}
-            {step === 3 && (<>
-            {orderItems.length > 0 && (
-              <>
-                <View style={styles.orderTotalRow}>
-                  <Label style={{ color: '#475569' }}>Subtotal</Label>
-                  <Title style={{ color: '#111827' }}>{formatCurrency(orderTotal)}</Title>
+
+              <View style={styles.photoSlot}>
+                {photoUri ? (
+                  <Image source={{ uri: photoUri }} style={styles.photoImage} />
+                ) : (
+                  <TouchableOpacity style={styles.photoPlaceholder} onPress={takePhoto}>
+                    <PackageIcon size={22} color="#1E40AF" />
+                    <BodySm>Ambil foto bukti order</BodySm>
+                  </TouchableOpacity>
+                )}
+
+                <View style={styles.photoOverlay}>
+                  <Mono numberOfLines={1} style={{ color: '#FFFFFF', flex: 1 }}>
+                    {selectedOutlet ? `${selectedOutlet.id} • ${selectedOutlet.name}` : 'Outlet belum dipilih'}
+                  </Mono>
+                  <Mono style={{ color: '#FFFFFF' }}>{gpsStatusLabel(gpsFix)}</Mono>
                 </View>
-                <View style={styles.orderTotalRow}>
-                  <Label style={{ color: '#475569' }}>Diskon (Rp)</Label>
+
+                {photoUri ? (
+                  <>
+                    <TouchableOpacity
+                      style={styles.photoCaptureBtn}
+                      onPress={takePhoto}
+                      accessibilityRole="button"
+                      accessibilityLabel="Ambil ulang foto bukti order"
+                    >
+                      <PackageIcon size={16} color="#84CC16" />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.photoDeleteBtn}
+                      onPress={() => setPhotoUri(null)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Hapus foto"
+                    >
+                      <LabelSm style={{ color: '#FFFFFF' }}>Hapus</LabelSm>
+                    </TouchableOpacity>
+                  </>
+                ) : null}
+              </View>
+
+              <BodySm>Foto diunggah ke server saat order disimpan (mode online).</BodySm>
+            </Card>
+
+            {/* Price summary */}
+            {orderItems.length > 0 && (
+              <Card variant="outlined" padding="lg" style={styles.card}>
+                <View style={styles.cardHeader}>
+                  <Title>Ringkasan Harga</Title>
+                  <Mono>PPN {taxRate}%</Mono>
+                </View>
+
+                <View style={styles.summaryRow}>
+                  <BodySm>Subtotal</BodySm>
+                  <Mono style={styles.summaryValue}>{formatCurrency(orderTotal)}</Mono>
+                </View>
+
+                <View style={styles.summaryRow}>
+                  <BodySm>Diskon (Rp)</BodySm>
                   <TextInput
-                    style={[styles.input, styles.discInput]}
+                    style={styles.discountInput}
                     value={discount}
                     onChangeText={setDiscount}
                     keyboardType="numeric"
@@ -606,262 +723,392 @@ export function OrderEntryScreen() {
                     placeholderTextColor="#94A3B8"
                   />
                 </View>
-                <View style={styles.ppnRow}>
-                  <Label style={{ color: '#475569' }}>PPN</Label>
-                  {[0, 11].map((rate) => (
-                    <TouchableOpacity
-                      key={rate}
-                      onPress={() => setTaxRate(rate)}
-                      style={[styles.ppnChip, taxRate === rate && styles.ppnChipActive]}
-                    >
-                      <LabelSm style={{ color: taxRate === rate ? '#FFFFFF' : '#475569' }}>{rate}%</LabelSm>
-                    </TouchableOpacity>
-                  ))}
-                  <Mono style={{ marginLeft: 'auto', color: '#475569' }}>{formatCurrency(taxValue)}</Mono>
+
+                <View style={styles.summaryRow}>
+                  <BodySm>PPN</BodySm>
+                  <View style={styles.ppnChips}>
+                    {[0, 11].map((rate) => (
+                      <TouchableOpacity
+                        key={rate}
+                        onPress={() => setTaxRate(rate)}
+                        style={[styles.chip, taxRate === rate && styles.chipActive]}
+                      >
+                        <LabelSm style={{ color: taxRate === rate ? '#FFFFFF' : '#475569' }}>
+                          {rate}%
+                        </LabelSm>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  <Mono style={styles.summaryValue}>{formatCurrency(taxValue)}</Mono>
                 </View>
-                <View style={styles.orderTotalRow}>
-                  <Label style={{ color: '#475569' }}>Grand Total</Label>
-                  <Title style={{ color: '#16A34A' }}>{formatCurrency(grandTotal)}</Title>
+
+                <View style={styles.summaryRow}>
+                  <BodySm>Bonus</BodySm>
+                  <Mono style={{ color: '#006E2D' }}>+{bonusTotal} PCS</Mono>
                 </View>
-              </>
+
+                <View style={[styles.summaryRow, styles.grandRow]}>
+                  <Title>Grand Total</Title>
+                  <HeadlineMd style={{ color: '#1E40AF' }}>{formatCurrency(grandTotal)}</HeadlineMd>
+                </View>
+              </Card>
             )}
-            </>)}
-          </Card>
-        </>
-      )}
 
-      {step === 3 && (<>
-      {/* Golongan rows */}
-      <Title style={styles.sectionTitle}>Golongan Produk</Title>
-      {golongan.map((g) => (
-        <Card key={g.key} variant="outlined" style={styles.card} padding="sm">
-          <TextInput
-            style={styles.input}
-            value={g.label}
-            onChangeText={(v) => setGolonganRow(g.key, { label: v })}
-            placeholder="Label golongan (mis. Gol A)"
-            placeholderTextColor="#94A3B8"
-          />
-          <View style={styles.golRowInputs}>
-            <TextInput
-              style={[styles.input, styles.golInput]}
-              value={g.target}
-              onChangeText={(v) => setGolonganRow(g.key, { target: v })}
-              placeholder="Target"
-              placeholderTextColor="#94A3B8"
-              keyboardType="numeric"
-            />
-            <TextInput
-              style={[styles.input, styles.golInput]}
-              value={g.achievement}
-              onChangeText={(v) => setGolonganRow(g.key, { achievement: v })}
-              placeholder="Achievement"
-              placeholderTextColor="#94A3B8"
-              keyboardType="numeric"
-            />
-            <TouchableOpacity
-              onPress={() => removeGolonganRow(g.key)}
-              style={styles.minusBtn}
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              disabled={golongan.length === 1}
-            >
-              <MinusIcon size={16} color="#DC2626" />
-            </TouchableOpacity>
-          </View>
-        </Card>
-      ))}
-      <TouchableOpacity onPress={addGolonganRow} style={styles.addRowBtn}>
-        <PlusIcon size={18} color="#111827" />
-        <Label>Tambah Golongan</Label>
-      </TouchableOpacity>
-
-      {/* Criteria */}
-      {criteria.length > 0 && (
-        <>
-          <Title style={styles.sectionTitle}>Kriteria</Title>
-          <Card variant="outlined" style={styles.card} padding="sm">
-            {criteria.map((c) => (
-              <View key={c.id} style={styles.criteriaRow}>
-                <View style={styles.criteriaLabel}>
-                  <BodySm numberOfLines={1}>{c.label}</BodySm>
-                  {c.targetUnit && <Mono>{c.targetUnit}</Mono>}
-                </View>
-                <TextInput
-                  style={[styles.input, styles.criteriaInput]}
-                  value={criteriaAch[c.id] ?? ''}
-                  onChangeText={(v) => setCriteriaAch((prev) => ({ ...prev, [c.id]: v }))}
-                  placeholder="Achievement"
-                  placeholderTextColor="#94A3B8"
-                  keyboardType="numeric"
-                />
+            {/* Order meta */}
+            <Card variant="outlined" padding="lg" style={styles.card}>
+              <View style={styles.cardHeader}>
+                <Title>Info Pesanan</Title>
+                <Mono>{orderType}</Mono>
               </View>
-            ))}
-          </Card>
-        </>
-      )}
 
-      {/* Photo */}
-      <Title style={styles.sectionTitle}>Bukti Foto (opsional)</Title>
-      <Card variant="outlined" style={styles.card} padding="sm">
-        {photoUri ? (
-          <View style={styles.photoRow}>
-            <StatusBadge status="success" label="1 foto tersimpan di perangkat" />
-            <TouchableOpacity onPress={() => setPhotoUri(null)}>
-              <LabelSm style={{ color: '#DC2626' }}>Hapus</LabelSm>
-            </TouchableOpacity>
-          </View>
-        ) : (
-          <TouchableOpacity onPress={takePhoto} style={styles.photoBtn}>
-            <PackageIcon size={18} color="#1E40AF" />
-            <Body>Ambil foto dari kamera</Body>
-          </TouchableOpacity>
+              <LabelSm style={styles.fieldLabel}>PONO / No. Pesanan</LabelSm>
+              <TextInput
+                style={styles.input}
+                value={pono}
+                onChangeText={setPono}
+                placeholder="Nomor pesanan (opsional)"
+                placeholderTextColor="#94A3B8"
+              />
+
+              <View style={styles.metaRow}>
+                <View style={styles.metaCol}>
+                  <LabelSm style={styles.fieldLabel}>TOP (hari)</LabelSm>
+                  <TextInput
+                    style={styles.input}
+                    value={topDays}
+                    onChangeText={setTopDays}
+                    placeholder="30"
+                    placeholderTextColor="#94A3B8"
+                    keyboardType="numeric"
+                  />
+                </View>
+                <View style={styles.metaCol}>
+                  <LabelSm style={styles.fieldLabel}>Tanggal Kirim</LabelSm>
+                  <TextInput
+                    style={styles.input}
+                    value={deliveryDate}
+                    onChangeText={setDeliveryDate}
+                    placeholder="YYYY-MM-DD"
+                    placeholderTextColor="#94A3B8"
+                  />
+                </View>
+              </View>
+
+              <LabelSm style={styles.fieldLabel}>Tipe Order</LabelSm>
+              <View style={styles.wrapRow}>
+                {['Reguler', 'Back Order', 'Topping Up'].map((t) => (
+                  <TouchableOpacity
+                    key={t}
+                    onPress={() => setOrderType(t)}
+                    style={[styles.chip, orderType === t && styles.chipActive]}
+                  >
+                    <LabelSm style={{ color: orderType === t ? '#FFFFFF' : '#475569' }}>{t}</LabelSm>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <LabelSm style={styles.fieldLabel}>Split Invoice (Rp, opsional)</LabelSm>
+              <TextInput
+                style={styles.input}
+                value={splitInvoice}
+                onChangeText={setSplitInvoice}
+                placeholder="0"
+                placeholderTextColor="#94A3B8"
+                keyboardType="numeric"
+              />
+            </Card>
+
+            {/* Recipient */}
+            <Card variant="outlined" padding="lg" style={styles.card}>
+              <LabelSm style={styles.fieldLabel}>Nama Penerima / Penanda Tangan</LabelSm>
+              <TextInput
+                style={styles.input}
+                value={recipientName}
+                onChangeText={setRecipientName}
+                placeholder="Nama penerima order"
+                placeholderTextColor="#94A3B8"
+              />
+            </Card>
+          </>
         )}
-        <BodySm style={styles.photoNote}>
-          Foto diunggah ke server saat order disimpan (mode online).
-        </BodySm>
-      </Card>
+      </ScrollView>
 
-      <Card variant="outlined" style={styles.card}>
-        <Label style={styles.fieldLabel}>Nama Penerima / Penanda Tangan</Label>
-        <TextInput
-          style={styles.input}
-          value={recipientName}
-          onChangeText={setRecipientName}
-          placeholder="Nama penerima order"
-          placeholderTextColor="#94A3B8"
-        />
-      </Card>
-      </>)}
-    </ScrollView>
+      {/* Sticky checkout sheet */}
+      <View style={styles.footer}>
+        <TouchableOpacity
+          style={styles.breakdownRow}
+          onPress={() => setBreakdownOpen((v) => !v)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: breakdownOpen }}
+        >
+          <Mono numberOfLines={breakdownOpen ? 3 : 1} style={styles.breakdownText}>
+            Subtotal {formatCurrency(orderTotal)} • Diskon -{formatCurrency(discountValue)} • PPN {taxRate}% {formatCurrency(taxValue)}
+          </Mono>
+          {breakdownOpen
+            ? <ChevronUpIcon size={16} color="#475569" />
+            : <ChevronDownIcon size={16} color="#475569" />}
+        </TouchableOpacity>
 
-    {/* Sticky checkout bar: totals and save stay visible, like ESKA's
-        persistent order footer. */}
-    <View style={styles.stickyBar}>
-      <View style={styles.stickyTotals}>
-        <Mono numberOfLines={1} style={{ color: '#475569' }}>
-          Subtotal {formatCurrency(orderTotal)} • Diskon -{formatCurrency(discountValue)} • PPN {taxRate}% {formatCurrency(taxValue)}
-        </Mono>
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
-          <Label style={{ color: '#475569' }}>Langkah {step}/3 • Grand Total</Label>
-          <Title style={{ color: '#16A34A' }}>{formatCurrency(grandTotal)}</Title>
+        <View style={styles.totalRow}>
+          <View style={styles.totalMeta}>
+            <BodySm>Grand Total</BodySm>
+            <View style={styles.syncLine}>
+              <View style={[styles.syncDot, { backgroundColor: isOnline ? '#16A34A' : '#D97706' }]} />
+              <Mono numberOfLines={1} style={{ color: isOnline ? '#006E2D' : '#92400E' }}>
+                {isOnline ? 'Online' : 'Offline'} • tersimpan otomatis
+              </Mono>
+            </View>
+          </View>
+          <HeadlineMd>{formatCurrency(grandTotal)}</HeadlineMd>
+        </View>
+
+        <View style={styles.footerActions}>
+          {step > 1 && (
+            <Button
+              variant="outlined"
+              onPress={() => setStep((s) => (s - 1) as 1 | 2 | 3)}
+              disabled={saving}
+            >
+              Kembali
+            </Button>
+          )}
+          <TouchableOpacity
+            style={[styles.cta, saving && styles.ctaBusy]}
+            onPress={step < 3 ? nextStep : save}
+            disabled={saving}
+            accessibilityRole="button"
+            accessibilityLabel={step < 3 ? 'Lanjut ke langkah berikutnya' : 'Simpan order'}
+          >
+            <LabelSm style={styles.ctaLabel}>
+              {step < 3 ? 'Lanjut' : saving ? 'Menyimpan…' : 'Simpan Order'}
+            </LabelSm>
+            <View style={styles.ctaIcon}>
+              {saving
+                ? <ActivityIndicator size="small" color="#111827" />
+                : <ChevronRightIcon size={18} color="#111827" />}
+            </View>
+          </TouchableOpacity>
         </View>
       </View>
-      {step > 1 && (
-        <Button variant="outlined" onPress={() => setStep((s) => (s - 1) as 1 | 2 | 3)}>
-          Kembali
-        </Button>
-      )}
-      {step < 3 ? (
-        <Button
-          variant="with-icon"
-          onPress={nextStep}
-          icon={<ChevronRightIcon size={18} color="#FFFFFF" />}
-        >
-          Lanjut
-        </Button>
-      ) : (
-        <Button
-          variant="with-icon"
-          loading={saving}
-          onPress={save}
-          icon={<ChevronRightIcon size={18} color="#FFFFFF" />}
-        >
-          Simpan
-        </Button>
-      )}
-    </View>
+
+      <SearchableSelect
+        visible={picker === 'outlet'}
+        title="Pilih Outlet"
+        placeholder="Cari outlet…"
+        options={selectableOutlets.map((o) => ({
+          id: o.id,
+          label: `${o.id} • ${o.name}`,
+          selected: o.id === outletId,
+        }))}
+        emptyText="Outlet tidak ditemukan."
+        onSelect={(id) => setOutletId(Number(id))}
+        onClose={() => setPicker(null)}
+      />
+      <SearchableSelect
+        visible={picker === 'principal'}
+        title="Pilih Principal"
+        placeholder="Cari principal…"
+        options={[
+          { id: 'all', label: 'Semua Principal', selected: principalFilter === 'all' },
+          ...principals.map((p) => ({ id: p.id, label: p.name, selected: p.id === principalFilter })),
+        ]}
+        emptyText="Principal tidak ditemukan."
+        onSelect={(id) => setPrincipalFilter(id === 'all' ? 'all' : Number(id))}
+        onClose={() => setPicker(null)}
+      />
+      <SearchableSelect
+        visible={picker === 'product'}
+        title="Pilih Produk"
+        placeholder="Cari SKU atau nama produk…"
+        multi
+        options={catalogByPrincipal.map((b) => ({
+          id: b.id,
+          label: b.name,
+          sublabel: `${principalName(b.principalId) ?? 'Tanpa principal'} • Ktn ${formatCurrency(b.priceKarton ?? 0)} • Box ${formatCurrency(b.priceBox ?? 0)} • Pcs ${formatCurrency(b.pricePcs ?? 0)}`,
+          selected: orderItems.some((it) => it.productId === b.id),
+        }))}
+        emptyText="Produk tidak ditemukan."
+        onSelect={(id) => toggleProduct(Number(id))}
+        onClose={() => setPicker(null)}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F8FAFC' },
+  header: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+    paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8,
+    borderBottomWidth: 1, borderBottomColor: '#E2E8F0', backgroundColor: '#F8FAFC',
+  },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 },
+  backBtn: {
+    width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFFFFF',
+    borderWidth: 1, borderColor: '#E2E8F0', justifyContent: 'center', alignItems: 'center',
+  },
+  headerTitle: { flex: 1, minWidth: 0, gap: 1 },
+  gpsPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    borderRadius: 9999, borderWidth: 1, paddingHorizontal: 8, paddingVertical: 4,
+  },
+  gpsPillOk: { backgroundColor: '#F6FFF1', borderColor: '#16A34A4D' },
+  gpsPillOff: { backgroundColor: '#FFFBEB', borderColor: '#D977064D' },
+  gpsDot: { width: 8, height: 8, borderRadius: 4 },
   scroll: { flex: 1 },
-  stickyBar: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-    paddingHorizontal: 16, paddingVertical: 10,
-    backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: '#E2E8F0',
+  scrollContent: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24, gap: 12 },
+  wizardCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0',
+    padding: 12,
   },
-  stickyTotals: { flex: 1, minWidth: 0, gap: 1 },
-  noOrderBox: { gap: 6, marginTop: 8 },
-  stepTabs: { flexDirection: 'row', gap: 6, paddingHorizontal: 16, marginTop: 8 },
-  stepTab: {
-    flex: 1, alignItems: 'center', paddingVertical: 8,
-    borderRadius: 9999, backgroundColor: '#FFFFFF',
-    borderWidth: 1, borderColor: '#E2E8F0',
+  wizardStep: {
+    flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4,
+    paddingHorizontal: 4, paddingVertical: 6, borderRadius: 12,
   },
-  stepTabActive: { backgroundColor: '#111827', borderColor: '#111827' },
-  header: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 8, gap: 4 },
-  card: { marginHorizontal: 24, marginTop: 12, gap: 10 },
-  gpsRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  gpsRefresh: { marginLeft: 'auto' },
-  gpsCoords: { color: '#16A34A' },
-  fieldLabel: { color: '#475569', fontSize: 12 },
+  wizardStepActive: { backgroundColor: '#111827', borderWidth: 2, borderColor: '#84CC16' },
+  wizardNum: {
+    width: 24, height: 24, borderRadius: 12, backgroundColor: '#F1F5F9',
+    borderWidth: 1, borderColor: '#E2E8F0', justifyContent: 'center', alignItems: 'center',
+  },
+  wizardNumDone: { backgroundColor: '#84CC16', borderColor: '#84CC16' },
+  wizardNumActive: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#84CC16', borderColor: '#84CC16' },
+  errorBanner: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+    backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#DC26264D',
+    borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8,
+  },
+  miniPreview: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+    backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0',
+    paddingHorizontal: 12, paddingVertical: 8,
+  },
+  miniLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 },
+  miniCheck: {
+    width: 20, height: 20, borderRadius: 10, backgroundColor: '#84CC16',
+    justifyContent: 'center', alignItems: 'center',
+  },
+  miniText: { flex: 1, minWidth: 0, gap: 1 },
+  card: { gap: 10 },
+  cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  fieldLabel: { color: '#475569' },
   input: {
     fontFamily: FONT.regular,
     backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
     borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10,
     fontSize: 14, color: '#111827',
   },
-  periodScroll: { flexDirection: 'row' },
-  periodChip: {
+  chipRow: { flexDirection: 'row', gap: 6, paddingRight: 8 },
+  chip: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
     borderRadius: 9999, paddingHorizontal: 12, paddingVertical: 6,
     backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
-    marginRight: 8,
   },
-  periodChipActive: { backgroundColor: '#111827', borderColor: '#111827' },
-  kindRow: { flexDirection: 'row', gap: 8 },
-  kindChip: {
-    borderRadius: 9999, paddingHorizontal: 16, paddingVertical: 6,
+  chipActive: { backgroundColor: '#111827', borderColor: '#111827' },
+  hint: { color: '#475569' },
+  searchBox: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
     backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
+    borderRadius: 12, paddingHorizontal: 12, height: 44,
   },
-  kindChipActive: { backgroundColor: '#111827', borderColor: '#111827' },
-  outletScroll: { marginTop: 4 },
-  outletChip: {
-    borderRadius: 9999, paddingHorizontal: 14, paddingVertical: 7,
-    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
-    marginRight: 8,
+  searchInput: { fontFamily: FONT.regular, flex: 1, fontSize: 14, color: '#111827' },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  brandScroll: { flex: 1 },
+  skuCount: { color: '#475569', flexShrink: 0 },
+  dropdownBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12,
+    paddingHorizontal: 14, paddingVertical: 12, backgroundColor: '#FFFFFF',
   },
-  outletChipActive: { backgroundColor: '#111827', borderColor: '#111827' },
-  productScroll: { marginTop: 4, marginBottom: 8 },
-  productChip: {
-    borderRadius: 9999, paddingHorizontal: 14, paddingVertical: 7,
-    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
-    marginRight: 8,
+  pickerRow: { flexDirection: 'row', gap: 8 },
+  pickerBtn: { flex: 1 },
+  emptyCart: {
+    alignItems: 'center', gap: 8, padding: 20,
+    backgroundColor: '#FFFFFF', borderRadius: 16,
+    borderWidth: 1, borderStyle: 'dashed', borderColor: '#94A3B8',
   },
-  productChipActive: { backgroundColor: '#111827', borderColor: '#111827' },
-  itemCard: {
-    backgroundColor: '#F1F5F9', borderRadius: 12, padding: 12, gap: 8,
-    marginTop: 4,
+  emptyIcon: {
+    width: 40, height: 40, borderRadius: 20, backgroundColor: '#F1F5F9',
+    justifyContent: 'center', alignItems: 'center',
   },
-  itemHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  itemLineTotal: { marginLeft: 'auto', color: '#16A34A' },
-  stepperRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  stepperLabel: { color: '#475569', flex: 1 },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  stepperBtn: {
-    width: 28, height: 28, borderRadius: 14,
+  emptyText: { textAlign: 'center' },
+  reasonBlock: { alignSelf: 'stretch', gap: 6, marginTop: 4 },
+  reasonRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  skuCard: {
+    backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0',
+    padding: 12, gap: 10,
+    shadowColor: '#111827', shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04, shadowRadius: 10, elevation: 2,
+  },
+  skuHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
+  skuTitle: { flex: 1, minWidth: 0, gap: 1 },
+  skuTotal: { color: '#006E2D', fontWeight: '600', flexShrink: 0 },
+  unitGrid: { flexDirection: 'row', gap: 6 },
+  unitBox: {
+    flex: 1, alignItems: 'center', gap: 4,
+    backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0',
+    borderRadius: 12, padding: 8,
+  },
+  stepperRow: {
+    width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    marginTop: 2,
+  },
+  stepperInline: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  stepBtn: {
+    width: 26, height: 26, borderRadius: 13,
     backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
     justifyContent: 'center', alignItems: 'center',
   },
-  stepperQty: { minWidth: 24, textAlign: 'center', color: '#111827', fontWeight: '600', fontSize: 14 },
-  orderTotalRow: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingTop: 12, borderTopWidth: 1, borderTopColor: '#E2E8F0', marginTop: 8,
+  stepBtnPlus: { backgroundColor: '#111827', borderColor: '#111827' },
+  stepQty: {
+    minWidth: 20, textAlign: 'center', color: '#111827',
+    fontWeight: '600', fontSize: 14,
   },
-  discInput: { flex: 1, marginLeft: 12, textAlign: 'right' },
-  metaRow: { flexDirection: 'row', gap: 8 },
-  metaCol: { flex: 1 },
-  itemDiscRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
-  itemDiscInput: { flex: 1, textAlign: 'right' },
-  ppnRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
-  ppnChip: {
-    borderRadius: 9999, paddingHorizontal: 12, paddingVertical: 5,
+  itemDiscRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  itemDiscInput: {
+    flex: 1, fontFamily: FONT.regular, textAlign: 'right',
     backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
+    borderRadius: 9999, paddingHorizontal: 12, paddingVertical: 6,
+    fontSize: 13, color: '#111827',
   },
-  ppnChipActive: { backgroundColor: '#111827', borderColor: '#111827' },
-  productHint: { marginTop: 8, color: '#475569' },
-  sectionTitle: { marginHorizontal: 24, marginTop: 24, marginBottom: 4 },
+  mutedLabel: { color: '#475569' },
+  bonusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  metaRow: { flexDirection: 'row', gap: 8 },
+  metaCol: { flex: 1, gap: 4 },
+  wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  photoSlot: {
+    width: '100%', aspectRatio: 4 / 3, borderRadius: 12, overflow: 'hidden',
+    backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#E2E8F0',
+  },
+  photoImage: { width: '100%', height: '100%' },
+  photoPlaceholder: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 6 },
+  photoOverlay: {
+    position: 'absolute', left: 0, right: 0, bottom: 0,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+    backgroundColor: 'rgba(17,24,39,0.8)', paddingHorizontal: 8, paddingVertical: 6,
+  },
+  photoCaptureBtn: {
+    position: 'absolute', top: 8, right: 8,
+    width: 36, height: 36, borderRadius: 18, backgroundColor: '#111827',
+    justifyContent: 'center', alignItems: 'center',
+  },
+  photoDeleteBtn: {
+    position: 'absolute', top: 8, left: 8,
+    borderRadius: 9999, backgroundColor: 'rgba(17,24,39,0.8)',
+    paddingHorizontal: 10, paddingVertical: 4,
+  },
+  summaryRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  summaryValue: { color: '#111827', fontWeight: '600' },
+  discountInput: {
+    flex: 1, marginLeft: 12, textAlign: 'right', fontFamily: FONT.regular,
+    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
+    borderRadius: 9999, paddingHorizontal: 12, paddingVertical: 6,
+    fontSize: 13, color: '#111827',
+  },
+  ppnChips: { flexDirection: 'row', gap: 6, marginLeft: 'auto' },
+  grandRow: { paddingTop: 10, marginTop: 2, borderTopWidth: 1, borderTopColor: '#E2E8F0' },
+  sectionTitle: { marginTop: 8, marginBottom: -4 },
+  compactCard: { gap: 8 },
   golRowInputs: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   golInput: { flex: 1 },
   minusBtn: {
@@ -869,16 +1116,34 @@ const styles = StyleSheet.create({
     backgroundColor: '#FEF2F2', justifyContent: 'center', alignItems: 'center',
   },
   addRowBtn: {
-    marginHorizontal: 24, marginTop: 12,
-    flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8,
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    paddingVertical: 8, paddingHorizontal: 4,
   },
-  criteriaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
-  criteriaLabel: { flex: 1, gap: 2 },
-  criteriaInput: { width: 130 },
-  photoRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  photoBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
-  photoNote: { marginTop: 4 },
-  saveBtn: { marginHorizontal: 24, marginTop: 20, marginBottom: 32 },
+  footer: {
+    backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: '#E2E8F0',
+    borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16, gap: 8,
+    shadowColor: '#111827', shadowOffset: { width: 0, height: -8 },
+    shadowOpacity: 0.1, shadowRadius: 28, elevation: 12,
+  },
+  breakdownRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  breakdownText: { flex: 1, color: '#475569' },
+  totalRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  totalMeta: { flex: 1, minWidth: 0, gap: 2 },
+  syncLine: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  syncDot: { width: 6, height: 6, borderRadius: 3 },
+  footerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  cta: {
+    flex: 1, flexDirection: 'row', alignItems: 'center',
+    backgroundColor: '#111827', borderRadius: 9999,
+    paddingLeft: 16, paddingRight: 6, paddingVertical: 6,
+  },
+  ctaBusy: { opacity: 0.75 },
+  ctaLabel: { color: '#FFFFFF', flex: 1, textAlign: 'center' },
+  ctaIcon: {
+    width: 36, height: 36, borderRadius: 18, backgroundColor: '#84CC16',
+    justifyContent: 'center', alignItems: 'center',
+  },
 });
 
 export default OrderEntryScreen;

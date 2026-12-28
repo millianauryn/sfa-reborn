@@ -40,7 +40,7 @@ export async function getSessionUser(request: Request): Promise<SessionUser | nu
   if (!session) return null;
 
   if (new Date(session.expiresAt).getTime() <= Date.now()) {
-    await db.delete(schema.sessions).where(eq(schema.sessions.id, session.id)).run();
+    await db.delete(schema.sessions).where(eq(schema.sessions.id, session.id));
     return null;
   }
 
@@ -75,7 +75,7 @@ export async function audit(
     entityId: String(entityId),
     oldValue: oldValue === undefined ? null : JSON.stringify(oldValue),
     newValue: newValue === undefined ? null : JSON.stringify(newValue),
-  }).run();
+  });
 }
 
 /** Role guard: true when the user's role is in the allowed list. */

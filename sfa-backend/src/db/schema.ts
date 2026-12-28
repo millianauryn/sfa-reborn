@@ -105,26 +105,10 @@ export const positionBranches = sqliteTable('position_branches', {
   branchId: integer('branch_id').notNull().references(() => branches.id),
 }, (t) => ({ pk: primaryKey({ columns: [t.positionId, t.branchId] }) }));
 
-export const positionCriteria = sqliteTable('position_criteria', {
-  positionId: integer('position_id').notNull().references(() => positions.id),
-  criteriaId: integer('criteria_id').notNull().references(() => criteriaDefinitions.id),
-}, (t) => ({ pk: primaryKey({ columns: [t.positionId, t.criteriaId] }) }));
-
 export const userBranches = sqliteTable('user_branches', {
   userId: integer('user_id').notNull().references(() => users.id),
   branchId: integer('branch_id').notNull().references(() => branches.id),
 }, (t) => ({ pk: primaryKey({ columns: [t.userId, t.branchId] }) }));
-
-// ============ Criteria ============
-export const criteriaDefinitions = sqliteTable('criteria_definitions', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  label: text('label').notNull(),
-  targetUnit: text('target_unit'),
-  formula: text('formula'),
-  sortOrder: integer('sort_order').notNull().default(0),
-  active: integer('active').notNull().default(1),
-  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
-});
 
 // ============ Documents ============
 export const documentFormats = sqliteTable('document_formats', {
@@ -145,11 +129,13 @@ export const incentiveDocuments = sqliteTable('incentive_documents', {
   period: text('period'),
   periodEnd: text('period_end'),
   docKind: text('doc_kind', { enum: ['sales', 'spv'] }).notNull().default('sales'),
+  // ESKA-style flag: order taken outside today's PJP plan (e.g. out-of-town
+  // outlet). Order is still recorded; supervisors review it as an exception.
+  nonPjp: integer('non_pjp').notNull().default(0),
   positionId: integer('position_id'),
   outletId: integer('outlet_id'),
   status: text('status', { enum: ['Draft', 'Final'] }).notNull().default('Draft'),
   wilayah: text('wilayah'),
-  insentifTotal: real('insentif_total'),
   // Order totals, computed server-side from order_lines + discount + tax.
   subtotal: real('subtotal'),
   discountTotal: real('discount_total'),
@@ -161,35 +147,6 @@ export const incentiveDocuments = sqliteTable('incentive_documents', {
   divisi: text('divisi'),
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
   updatedAt: text('updated_at').notNull().default(sql`CURRENT_TIMESTAMP`),
-});
-
-export const golonganRows = sqliteTable('golongan_rows', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  documentId: integer('document_id').notNull().references(() => incentiveDocuments.id),
-  parentId: integer('parent_id'),
-  label: text('label'),
-  principalId: integer('principal_id'),
-  brandId: integer('brand_id'),
-  target: real('target'),
-  achievement: real('achievement'),
-  sortOrder: integer('sort_order').notNull().default(0),
-  isGroup: integer('is_group').notNull().default(0),
-});
-
-export const documentCriteriaRows = sqliteTable('document_criteria_rows', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  documentId: integer('document_id').notNull().references(() => incentiveDocuments.id),
-  criteriaId: integer('criteria_id').notNull(),
-  label: text('label').notNull(),
-  targetUnit: text('target_unit'),
-  formula: text('formula'),
-  targetValue: real('target_value'),
-  achievementValue: real('achievement_value'),
-  percentage: real('percentage'),
-  percentageValue: real('percentage_value'),
-  status: text('status'),
-  incentiveAmount: real('incentive_amount'),
-  sortOrder: integer('sort_order').notNull().default(0),
 });
 
 // Order lines (product x unit x qty x price), the ESKA FOrderD1 equivalent.
@@ -229,6 +186,11 @@ export const payments = sqliteTable('payments', {
   documentId: integer('document_id'),
   amount: real('amount').notNull(),
   method: text('method'),
+  // Multi-tender: JSON array [{ method, amount, reference }]
+  tenders: text('tenders'),
+  reference: text('reference'),
+  dueDate: text('due_date'),
+  materai: real('materai'),
   note: text('note'),
   createdById: integer('created_by_id'),
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
@@ -262,6 +224,36 @@ export const timeSessions = sqliteTable('time_sessions', {
   startedAt: integer('started_at').notNull(),   // epoch ms
   endedAt: integer('ended_at'),                 // epoch ms
   durationMs: integer('duration_ms').notNull(),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+// Invoice verification workflow (supervisor checks a final invoice)
+export const invoiceVerifications = sqliteTable('invoice_verifications', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  documentId: integer('document_id').notNull().references(() => incentiveDocuments.id),
+  status: text('status', { enum: ['pending', 'verified', 'rejected'] }).notNull().default('pending'),
+  note: text('note'),
+  requestedById: integer('requested_by_id').notNull(),
+  requestedBy: text('requested_by'),
+  decidedById: integer('decided_by_id'),
+  decidedBy: text('decided_by'),
+  decidedAt: text('decided_at'),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+// Stock van requests (supervisor approves a warehouse to van transfer)
+export const stockRequests = sqliteTable('stock_requests', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  requestedById: integer('requested_by_id').notNull(),
+  requestedBy: text('requested_by'),
+  salesman: text('salesman'),
+  branchId: integer('branch_id'),
+  status: text('status', { enum: ['pending', 'approved', 'rejected'] }).notNull().default('pending'),
+  items: text('items').notNull(), // JSON [{ productId, productName, qty }]
+  note: text('note'),
+  decidedById: integer('decided_by_id'),
+  decidedBy: text('decided_by'),
+  decidedAt: text('decided_at'),
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
@@ -321,7 +313,21 @@ export const locationStocks = sqliteTable('location_stocks', {
   updatedAt: text('updated_at').notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
-// Daily call plan (PJP route) per salesman
+// Permanent route assignment (the Call Plan): salesman <-> outlet for good.
+// Daily PJP rows in call_plans are generated from these and reset each day.
+export const routeAssignments = sqliteTable('route_assignments', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  salesman: text('salesman').notNull(),
+  outletId: integer('outlet_id').notNull().references(() => outlets.id),
+  outletName: text('outlet_name'),
+  isPjp: integer('is_pjp').notNull().default(1),
+  sortOrder: integer('sort_order').notNull().default(0),
+  active: integer('active').notNull().default(1),
+  createdById: integer('created_by_id'),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+// Daily call plan (PJP route) per salesman, generated from route_assignments
 export const callPlans = sqliteTable('call_plans', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   salesman: text('salesman').notNull(),
@@ -330,6 +336,8 @@ export const callPlans = sqliteTable('call_plans', {
   outletName: text('outlet_name'),
   isPjp: integer('is_pjp').notNull().default(1),
   status: text('status', { enum: ['planned', 'visited', 'skipped'] }).notNull().default('planned'),
+  pauseReason: text('pause_reason'),
+  pausedAt: text('paused_at'),
   visitedAt: text('visited_at'),
   createdById: integer('created_by_id'),
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
@@ -343,6 +351,25 @@ export const notifications = sqliteTable('notifications', {
   title: text('title').notNull(),
   body: text('body'),
   isRead: integer('is_read').notNull().default(0),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+// Expo push tokens, one row per device (user can re-login on a new phone).
+export const deviceTokens = sqliteTable('device_tokens', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  userId: integer('user_id').notNull(),
+  token: text('token').notNull().unique(),
+  platform: text('platform').notNull().default('android'),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text('updated_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+// Web Push subscriptions (VAPID), one row per browser endpoint.
+export const webSubscriptions = sqliteTable('web_subscriptions', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  userId: integer('user_id').notNull(),
+  endpoint: text('endpoint').notNull().unique(),
+  keys: text('keys').notNull(), // JSON { p256dh, auth }
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 

@@ -108,22 +108,6 @@ export const userBranches = mysqlTable('user_branches', {
   branchId: int('branch_id').notNull(),
 }, (t) => ({ pk: primaryKey({ columns: [t.userId, t.branchId] }) }));
 
-// ============ Criteria ============
-export const criteriaDefinitions = mysqlTable('criteria_definitions', {
-  id: int('id').autoincrement().primaryKey(),
-  label: varchar('label', { length: 255 }).notNull(),
-  targetUnit: varchar('target_unit', { length: 64 }),
-  formula: text('formula'),
-  sortOrder: int('sort_order').notNull().default(0),
-  active: int('active').notNull().default(1),
-  createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
-});
-
-export const positionCriteria = mysqlTable('position_criteria', {
-  positionId: int('position_id').notNull(),
-  criteriaId: int('criteria_id').notNull(),
-}, (t) => ({ pk: primaryKey({ columns: [t.positionId, t.criteriaId] }) }));
-
 // ============ Documents ============
 export const documentFormats = mysqlTable('document_formats', {
   id: int('id').autoincrement().primaryKey(),
@@ -143,11 +127,11 @@ export const incentiveDocuments = mysqlTable('incentive_documents', {
   period: varchar('period', { length: 32 }),
   periodEnd: varchar('period_end', { length: 32 }),
   docKind: varchar('doc_kind', { length: 16 }).notNull().default('sales'),
+  nonPjp: int('non_pjp').notNull().default(0),
   positionId: int('position_id'),
   outletId: int('outlet_id'),
   status: varchar('status', { length: 16 }).notNull().default('Draft'),
   wilayah: varchar('wilayah', { length: 255 }),
-  insentifTotal: double('insentif_total'),
   subtotal: double('subtotal'),
   discountTotal: double('discount_total'),
   taxRate: double('tax_rate'),
@@ -158,35 +142,6 @@ export const incentiveDocuments = mysqlTable('incentive_documents', {
   divisi: varchar('divisi', { length: 255 }),
   createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
   updatedAt: varchar('updated_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
-});
-
-export const golonganRows = mysqlTable('golongan_rows', {
-  id: int('id').autoincrement().primaryKey(),
-  documentId: int('document_id').notNull(),
-  parentId: int('parent_id'),
-  label: varchar('label', { length: 255 }),
-  principalId: int('principal_id'),
-  brandId: int('brand_id'),
-  target: double('target'),
-  achievement: double('achievement'),
-  sortOrder: int('sort_order').notNull().default(0),
-  isGroup: int('is_group').notNull().default(0),
-});
-
-export const documentCriteriaRows = mysqlTable('document_criteria_rows', {
-  id: int('id').autoincrement().primaryKey(),
-  documentId: int('document_id').notNull(),
-  criteriaId: int('criteria_id').notNull(),
-  label: varchar('label', { length: 255 }).notNull(),
-  targetUnit: varchar('target_unit', { length: 64 }),
-  formula: text('formula'),
-  targetValue: double('target_value'),
-  achievementValue: double('achievement_value'),
-  percentage: double('percentage'),
-  percentageValue: double('percentage_value'),
-  status: varchar('status', { length: 64 }),
-  incentiveAmount: double('incentive_amount'),
-  sortOrder: int('sort_order').notNull().default(0),
 });
 
 export const orderLines = mysqlTable('order_lines', {
@@ -225,6 +180,10 @@ export const payments = mysqlTable('payments', {
   documentId: int('document_id'),
   amount: double('amount').notNull(),
   method: varchar('method', { length: 32 }),
+  tenders: text('tenders'),
+  reference: varchar('reference', { length: 128 }),
+  dueDate: varchar('due_date', { length: 32 }),
+  materai: double('materai'),
   note: text('note'),
   createdById: int('created_by_id'),
   createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
@@ -258,6 +217,34 @@ export const timeSessions = mysqlTable('time_sessions', {
   startedAt: bigint('started_at', { mode: 'number' }).notNull(),  // epoch ms
   endedAt: bigint('ended_at', { mode: 'number' }),                // epoch ms
   durationMs: int('duration_ms').notNull(),
+  createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
+});
+
+export const invoiceVerifications = mysqlTable('invoice_verifications', {
+  id: int('id').autoincrement().primaryKey(),
+  documentId: int('document_id').notNull(),
+  status: varchar('status', { length: 16 }).notNull().default('pending'),
+  note: text('note'),
+  requestedById: int('requested_by_id').notNull(),
+  requestedBy: varchar('requested_by', { length: 255 }),
+  decidedById: int('decided_by_id'),
+  decidedBy: varchar('decided_by', { length: 255 }),
+  decidedAt: varchar('decided_at', { length: 64 }),
+  createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
+});
+
+export const stockRequests = mysqlTable('stock_requests', {
+  id: int('id').autoincrement().primaryKey(),
+  requestedById: int('requested_by_id').notNull(),
+  requestedBy: varchar('requested_by', { length: 255 }),
+  salesman: varchar('salesman', { length: 255 }),
+  branchId: int('branch_id'),
+  status: varchar('status', { length: 16 }).notNull().default('pending'),
+  items: text('items').notNull(),
+  note: text('note'),
+  decidedById: int('decided_by_id'),
+  decidedBy: varchar('decided_by', { length: 255 }),
+  decidedAt: varchar('decided_at', { length: 64 }),
   createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
 });
 
@@ -313,6 +300,18 @@ export const locationStocks = mysqlTable('location_stocks', {
   updatedAt: varchar('updated_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
 });
 
+export const routeAssignments = mysqlTable('route_assignments', {
+  id: int('id').autoincrement().primaryKey(),
+  salesman: varchar('salesman', { length: 255 }).notNull(),
+  outletId: int('outlet_id').notNull(),
+  outletName: varchar('outlet_name', { length: 255 }),
+  isPjp: int('is_pjp').notNull().default(1),
+  sortOrder: int('sort_order').notNull().default(0),
+  active: int('active').notNull().default(1),
+  createdById: int('created_by_id'),
+  createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
+});
+
 export const callPlans = mysqlTable('call_plans', {
   id: int('id').autoincrement().primaryKey(),
   salesman: varchar('salesman', { length: 255 }).notNull(),
@@ -321,6 +320,8 @@ export const callPlans = mysqlTable('call_plans', {
   outletName: varchar('outlet_name', { length: 255 }),
   isPjp: int('is_pjp').notNull().default(1),
   status: varchar('status', { length: 16 }).notNull().default('planned'),
+  pauseReason: varchar('pause_reason', { length: 255 }),
+  pausedAt: varchar('paused_at', { length: 64 }),
   visitedAt: varchar('visited_at', { length: 64 }),
   createdById: int('created_by_id'),
   createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
@@ -333,6 +334,23 @@ export const notifications = mysqlTable('notifications', {
   title: varchar('title', { length: 255 }).notNull(),
   body: text('body'),
   isRead: int('is_read').notNull().default(0),
+  createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
+});
+
+export const deviceTokens = mysqlTable('device_tokens', {
+  id: int('id').autoincrement().primaryKey(),
+  userId: int('user_id').notNull(),
+  token: text('token').notNull().unique(),
+  platform: varchar('platform', { length: 16 }).notNull().default('android'),
+  createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
+  updatedAt: varchar('updated_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
+});
+
+export const webSubscriptions = mysqlTable('web_subscriptions', {
+  id: int('id').autoincrement().primaryKey(),
+  userId: int('user_id').notNull(),
+  endpoint: text('endpoint').notNull().unique(),
+  keys: text('keys').notNull(),
   createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
 });
 

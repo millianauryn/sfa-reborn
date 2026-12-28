@@ -133,7 +133,9 @@ export async function getLastSync(): Promise<StoredSyncRecord | null> {
   }
 }
 
-const BATCH_SIZE = 10;
+// 50 per request: the backend handles operations in a loop and each payload
+// is small, so a bigger batch drains the queue much faster.
+export const BATCH_SIZE = 50;
 
 /**
  * Drain the queue: send the next batch to /sync/batch.

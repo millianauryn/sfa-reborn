@@ -1,19 +1,19 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createStackNavigator } from '@react-navigation/stack';
-import { NavigationContainer } from '@react-navigation/native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { NavigationContainer, DefaultTheme as NavLightTheme } from '@react-navigation/native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { useAuthStore } from '../stores';
+import { navigationRef } from '../services/navigationRef';
+import { initPushNotificationListeners } from '../services/pushNotifications';
 
 // Screens
 import { LoginScreen } from '../screens/auth/LoginScreen';
 import { DashboardScreen } from '../screens/dashboard/DashboardScreen';
-import { DocumentsScreen } from '../screens/documents/DocumentsScreen';
 import { DocumentDetailScreen } from '../screens/documents/DocumentDetailScreen';
 import { SpvDocumentScreen } from '../screens/documents/SpvDocumentScreen';
-import { MasterDataScreen } from '../screens/master/MasterDataScreen';
 import { OrdersScreen } from '../screens/orders/OrdersScreen';
 import { OrderEntryScreen } from '../screens/orders/OrderEntryScreen';
 import { SyncScreen } from '../screens/sync/SyncScreen';
@@ -30,7 +30,7 @@ import { StockLocationScreen } from '../screens/stock/StockLocationScreen';
 import { InboxScreen } from '../screens/inbox/InboxScreen';
 
 // Icons
-import { DashboardIcon, OrdersIcon, SyncIcon } from '../components/Icons';
+import { DashboardIcon, OrdersIcon, SyncIcon, ActivityIcon, MapPinIcon } from '../components/Icons';
 
 const Tab = createBottomTabNavigator();
 const AuthStack = createStackNavigator();
@@ -48,13 +48,11 @@ function DashboardStack() {
   return (
     <MainStack.Navigator screenOptions={{ headerShown: false }}>
       <MainStack.Screen name="Dashboard" component={DashboardScreen} />
-      <MainStack.Screen name="Documents" component={DocumentsScreen} />
       <MainStack.Screen name="DocumentDetail" component={DocumentDetailScreen} />
       <MainStack.Screen name="SpvDocument" component={SpvDocumentScreen} />
       <MainStack.Screen name="CallPlan" component={CallPlanScreen} />
       <MainStack.Screen name="ActivityProgress" component={ActivityProgressScreen} />
       <MainStack.Screen name="OrderEntry" component={OrderEntryScreen} />
-      <MainStack.Screen name="MasterData" component={MasterDataScreen} />
       <MainStack.Screen name="RegisterOutlet" component={RegisterOutletScreen} />
       <MainStack.Screen name="ArCollection" component={ArCollectionScreen} />
       <MainStack.Screen name="ProductCatalog" component={ProductCatalogScreen} />
@@ -82,27 +80,18 @@ function MainTabNavigator() {
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
-        tabBarActiveTintColor: '#111827',
-        tabBarInactiveTintColor: '#94A3B8',
+        tabBarActiveTintColor: '#65A30D',
+        tabBarInactiveTintColor: '#64748B',
         headerShown: false,
         tabBarStyle: {
-          backgroundColor: 'rgba(248,250,252,0.95)',
-          borderTopWidth: 1,
-          borderTopColor: '#E2E8F0',
-          borderRadius: 9999,
-          position: 'absolute',
-          left: 16,
-          right: 16,
-          bottom: 12,
+          backgroundColor: 'transparent',
+          borderTopWidth: 0,
           height: 64,
           paddingTop: 6,
           paddingBottom: 8,
           paddingHorizontal: 6,
-          shadowColor: '#111827',
-          shadowOffset: { width: 0, height: -8 },
-          shadowOpacity: 0.12,
-          shadowRadius: 24,
-          elevation: 12,
+          shadowOpacity: 0,
+          elevation: 0,
         },
         tabBarItemStyle: { borderRadius: 9999, minHeight: 44 },
         tabBarLabelStyle: {
@@ -117,19 +106,39 @@ function MainTabNavigator() {
         component={DashboardStack}
         options={{
           tabBarLabel: 'Dashboard',
-          tabBarIcon: ({ focused, color }) => (
-            <DashboardIcon size={20} color={color} filled={focused} />
+          tabBarIcon: ({ color }) => (
+            <DashboardIcon size={22} color={color} />
           ),
         }}
       />
 
       <Tab.Screen
+        name="Visit"
+        component={CallPlanScreen}
+        options={{
+          tabBarLabel: 'Visit',
+          tabBarIcon: ({ color }) => (
+            <MapPinIcon size={22} color={color} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="Activity"
+        component={ActivityProgressScreen}
+        options={{
+          tabBarLabel: 'Activity',
+          tabBarIcon: ({ color }) => (
+            <ActivityIcon size={22} color={color} />
+          ),
+        }}
+      />
+      <Tab.Screen
         name="Orders"
         component={OrdersStack}
         options={{
           tabBarLabel: 'Orders',
-          tabBarIcon: ({ focused, color }) => (
-            <OrdersIcon size={20} color={color} filled={focused} />
+          tabBarIcon: ({ color }) => (
+            <OrdersIcon size={22} color={color} />
           ),
         }}
       />
@@ -138,8 +147,8 @@ function MainTabNavigator() {
         component={SyncScreen}
         options={{
           tabBarLabel: 'Sync',
-          tabBarIcon: ({ focused, color }) => (
-            <SyncIcon size={20} color={color} filled={focused} />
+          tabBarIcon: ({ color }) => (
+            <SyncIcon size={22} color={color} />
           ),
         }}
       />
@@ -150,13 +159,21 @@ function MainTabNavigator() {
 export function AppNavigator() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
 
+  useEffect(() => {
+    initPushNotificationListeners();
+  }, []);
+
   return (
     <SafeAreaProvider>
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        <NavigationContainer>
-          {isAuthenticated ? <MainTabNavigator /> : <AuthNavigator />}
-        </NavigationContainer>
-      </GestureHandlerRootView>
+      {/* The app draws edge-to-edge on newer devices: keep every screen clear
+          of the status bar (top) and the system navigation bar (bottom). */}
+      <SafeAreaView style={{ flex: 1, backgroundColor: '#F8FAFC' }} edges={['top', 'bottom']}>
+        <GestureHandlerRootView style={{ flex: 1 }}>
+          <NavigationContainer ref={navigationRef} theme={{ ...NavLightTheme, colors: { ...NavLightTheme.colors, background: '#F8FAFC' } }}>
+            {isAuthenticated ? <MainTabNavigator /> : <AuthNavigator />}
+          </NavigationContainer>
+        </GestureHandlerRootView>
+      </SafeAreaView>
     </SafeAreaProvider>
   );
 }

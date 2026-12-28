@@ -4,6 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 import { useAuthStore, type User } from '../stores';
 import { api, setAuthToken, getAuthToken, type LoginResponse } from '../utils/api';
 import { getDeviceId } from '../services/offlineQueue';
+import { registerPushToken, unregisterPushToken } from '../services/pushNotifications';
 import {
   clearSession,
   restoreSession,
@@ -63,6 +64,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } else if (restored) {
           setAuthToken(restored.token);
           storeLogin(restored.user, restored.token);
+          void registerPushToken();
           try {
             const me = await api.get<MeResponse>('/auth/me');
             if (me.user) updateUser(me.user);
@@ -95,9 +97,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAuthToken(response.token);
     storeLogin(response.user, response.token);
     await saveSession(secureStore, AsyncStorage, response.user, response.token);
+    void registerPushToken();
   };
 
   const logout = async () => {
+    await unregisterPushToken();
     try {
       await api.post('/auth/logout');
     } catch {

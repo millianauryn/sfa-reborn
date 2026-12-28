@@ -10,6 +10,11 @@ interface StockRow {
   id: number; stockType: 'warehouse' | 'van'; branchId: number | null; salesman: string | null;
   productId: number; productName: string | null; qty: number; updatedAt: string;
 }
+interface StockRequestRow {
+  id: number; requestedBy: string | null; salesman: string | null; status: string;
+  items: Array<{ productId: number; productName: string | null; qty: number }>;
+  createdAt: string;
+}
 
 export default function LocationStocksPage() {
   const queryClient = useQueryClient();
@@ -42,6 +47,17 @@ export default function LocationStocksPage() {
     queryFn: () => api.get(`/api/location-stocks?${params}`),
   });
   const stocks = data?.stocks ?? [];
+
+  const { data: requestsData, refetch: refetchRequests } = useQuery<{ requests: StockRequestRow[] }>({
+    queryKey: ['stock-requests'],
+    queryFn: () => api.get('/api/stock-requests?status=pending'),
+  });
+  const requests = requestsData?.requests ?? [];
+  const decide = async (id: number, status: 'approved' | 'rejected') => {
+    await api.post(`/api/stock-requests/${id}/decide`, { status });
+    refetchRequests();
+    queryClient.invalidateQueries({ queryKey: ['location-stocks'] });
+  };
 
   const save = async () => {
     setError(null);
@@ -160,6 +176,26 @@ export default function LocationStocksPage() {
           </table>
         </div>
       </section>
+      {requests.length > 0 && (
+        <section aria-label="Request Stock Van" className="bg-pure-white border border-light-outline-variant rounded-md p-4 flex flex-col gap-3">
+          <h2 className="font-headline text-headline-md text-light-on-surface">Request Stock Van ({requests.length})</h2>
+          {requests.map((r) => (
+            <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 border border-light-outline-variant rounded-DEFAULT px-3 py-2">
+              <div className="flex flex-col">
+                <span className="font-label text-label-md text-light-on-surface">{r.requestedBy ?? r.salesman}</span>
+                <span className="font-mono text-mono-sm text-light-on-surface-variant">
+                  {r.items.map((i) => `${i.productName ?? `#${i.productId}`} x${i.qty}`).join(', ')}
+                </span>
+                <span className="font-mono text-mono-sm text-light-on-surface-variant">{formatDate(r.createdAt)}</span>
+              </div>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => decide(r.id, 'approved')} className="h-7 px-3 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal font-label text-label-sm hover:bg-sidebar-hover">Approve</button>
+                <button type="button" onClick={() => decide(r.id, 'rejected')} className="h-7 px-3 rounded-full border border-light-outline-variant bg-pure-white font-label text-label-sm text-crimson-red hover:bg-map-ground">Reject</button>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
     </main>
   );
 }

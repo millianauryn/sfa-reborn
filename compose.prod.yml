@@ -1,0 +1,63 @@
+# SFA Reborn — production stack (MariaDB + backend + web statis).
+#
+# Siapkan .env.production dulu (lihat .env.production.example), lalu:
+#   kiri compose --env-file .env.production -f compose.prod.yml up -d --build
+#
+# Web dipublikasikan di WEB_PORT; TLS dan domain publik ditangani reverse
+# proxy di host (Caddy/nginx/Cloudflare) yang menunjuk ke port itu.
+# App mobile memakai EXPO_PUBLIC_API_URL=https://<domain>/api saat build/OTA.
+
+services:
+  db:
+    image: mariadb:11
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: "${DB_NAME:-sfa_return}"
+      MARIADB_USER: "${DB_USER:-sfa}"
+      MARIADB_PASSWORD: "${DB_PASSWORD:?DB_PASSWORD wajib diisi}"
+      MARIADB_ROOT_PASSWORD: "${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD wajib diisi}"
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  backend:
+    build: ./sfa-backend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3004"
+      DB_DRIVER: mariadb
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: "${DB_NAME:-sfa_return}"
+      DB_USER: "${DB_USER:-sfa}"
+      DB_PASSWORD: "${DB_PASSWORD:?DB_PASSWORD wajib diisi}"
+      SUPERADMIN_PASSWORD: "${SUPERADMIN_PASSWORD:?SUPERADMIN_PASSWORD wajib diisi}"
+      CORS_ORIGINS: "${CORS_ORIGINS:?CORS_ORIGINS wajib diisi, contoh https://sfa.perusahaan.co.id}"
+      WEB_PUSH_PUBLIC_KEY: "${WEB_PUSH_PUBLIC_KEY:-}"
+      WEB_PUSH_PRIVATE_KEY: "${WEB_PUSH_PRIVATE_KEY:-}"
+      WEB_PUSH_SUBJECT: "${WEB_PUSH_SUBJECT:-mailto:admin@localhost}"
+      EXPO_ACCESS_TOKEN: "${EXPO_ACCESS_TOKEN:-}"
+      FIREBASE_SERVICE_ACCOUNT_JSON: "${FIREBASE_SERVICE_ACCOUNT_JSON:-}"
+      FIREBASE_SERVICE_ACCOUNT_PATH: "${FIREBASE_SERVICE_ACCOUNT_PATH:-./data/firebase-service-account.json}"
+    volumes:
+      - backend_data:/app/data
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build: ./sfa-web
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      - backend
+
+volumes:
+  db_data:
+  backend_data:

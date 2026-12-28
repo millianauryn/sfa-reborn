@@ -21,10 +21,10 @@ export interface DocumentRow {
   period: string | null;
   periodEnd: string | null;
   docKind: string;
+  nonPjp?: number;
   positionId: number | null;
   status: DocStatus;
   wilayah: string | null;
-  insentifTotal: number | null;
   subtotal?: number | null;
   discountTotal?: number | null;
   taxRate?: number | null;
@@ -34,34 +34,6 @@ export interface DocumentRow {
   divisi: string | null;
   createdAt: string;
   updatedAt: string;
-}
-
-export interface GolonganRow {
-  id: number;
-  documentId: number;
-  label: string | null;
-  principalId: number | null;
-  brandId: number | null;
-  target: number | null;
-  achievement: number | null;
-  sortOrder: number;
-  isGroup: number;
-}
-
-export interface CriteriaRow {
-  id: number;
-  documentId: number;
-  criteriaId: number;
-  label: string;
-  targetUnit: string | null;
-  formula: string | null;
-  targetValue: number | null;
-  achievementValue: number | null;
-  percentage: number | null;
-  percentageValue: number | null;
-  status: string | null;
-  incentiveAmount: number | null;
-  sortOrder: number;
 }
 
 export interface OrderLine {
@@ -79,8 +51,6 @@ export interface OrderLine {
 
 export interface DocumentDetail extends DocumentRow {
   kwitansi: unknown;
-  golonganRows: GolonganRow[];
-  criteriaRows: CriteriaRow[];
   orderLines: OrderLine[];
 }
 

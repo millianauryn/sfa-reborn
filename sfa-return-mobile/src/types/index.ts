@@ -9,7 +9,6 @@ export interface User {
   avatarKey?: string;
   avatarColor?: string;
   branchIds: string[];
-  criteriaIds: string[] | null;
   active: boolean;
   createdAt: string;
   updatedAt: string;
@@ -36,7 +35,6 @@ export interface Position {
   joinDate?: string;
   parentPositionId?: string;
   branchIds: string[];
-  criteriaIds: string[];
   active: boolean;
   createdAt: string;
   updatedAt: string;
@@ -121,43 +119,11 @@ export interface Document {
   positionId?: number;
   status: 'Draft' | 'Final';
   wilayah?: string;
-  insentifTotal?: number;
+  grandTotal?: number;
   kwitansi?: KwitansiData | null;
   divisi?: string;
-  golonganRows: GolonganRow[];
-  criteriaRows: CriteriaRow[];
   createdAt: string;
   updatedAt: string;
-}
-
-export interface GolonganRow {
-  id: string;
-  documentId: string;
-  parentId?: string;
-  label?: string;
-  principalId?: string;
-  brandId?: string;
-  target?: number;
-  achievement?: number;
-  sortOrder: number;
-  isGroup: boolean;
-  createdAt: string;
-}
-
-export interface CriteriaRow {
-  id: string;
-  documentId: string;
-  criteriaId: number;
-  label: string;
-  targetUnit?: string;
-  formula?: string;
-  targetValue?: number;
-  achievementValue?: number;
-  percentage?: number;
-  percentageValue?: number;
-  status?: string;
-  incentiveAmount?: number;
-  sortOrder: number;
 }
 
 export interface KwitansiData {
@@ -185,32 +151,6 @@ export interface SyncQueue {
   pending: number;
   synced: number;
   failed: number;
-}
-
-export interface SpvPreview {
-  golonganRows: SpvGolonganRow[];
-  criteriaRows: SpvCriteriaRow[];
-}
-
-export interface SpvGolonganRow {
-  principalId?: number;
-  principalName?: string;
-  brandId?: number;
-  brandName?: string;
-  label?: string;
-  target: number;
-  achievement: number;
-}
-
-export interface SpvCriteriaRow {
-  criteriaId: number;
-  label: string;
-  targetUnit: string;
-  formula: string;
-  targetValue: number;
-  achievementValue: number;
-  incentiveAmount: number | null;
-  sortOrder: number;
 }
 
 export interface AuditLog {
@@ -258,31 +198,8 @@ export interface CreateDocumentRequest {
   docKind: 'sales' | 'spv';
   positionId?: number;
   wilayah?: string;
-  insentifTotal?: number;
-  golonganRows: GolonganRowInput[];
-  criteriaRows: CriteriaRowInput[];
   kwitansi?: KwitansiData;
   divisi?: string;
-}
-
-export interface GolonganRowInput {
-  label?: string;
-  parentIndex?: number;
-  type: 'brand' | 'principal' | 'total-divisi' | 'total' | 'divisi';
-  divisi?: string;
-  target?: number;
-  achievement?: number;
-  isGroup?: boolean;
-  principalId?: string;
-  brandId?: string;
-}
-
-export interface CriteriaRowInput {
-  criteriaId: number;
-  targetValue?: number;
-  achievementValue?: number;
-  percentageValue?: number;
-  incentiveAmount?: number;
 }
 
 export interface UpdateDocumentRequest extends Partial<CreateDocumentRequest> {
@@ -335,13 +252,13 @@ export type RootStackParamList = {
   SpvDocument: { documentId?: string };
   CallPlan: undefined;
   ActivityProgress: undefined;
-  OrderEntry: { outletId?: string; resume?: boolean };
+  OrderEntry: { outletId?: number; resume?: boolean };
   MasterData: undefined;
   Orders: undefined;
   OrderDetail: { documentId: string };
   Sync: undefined;
   Profile: undefined;
-  ARCollection: undefined;
+  ARCollection: { outletId?: number };
   Catalog: undefined;
   RegisterOutlet: undefined;
   Approvals: undefined;

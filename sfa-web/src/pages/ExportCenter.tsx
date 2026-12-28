@@ -31,46 +31,46 @@ export default function ExportCenter() {
 
   const exports = [
     {
-      label: 'Orders / Dokumen Incentive',
-      desc: `${docs.length} dokumen: Faktur, salesman, wilayah, status, insentif`,
+      label: 'Orders / Dokumen Order',
+      desc: `${docs.length} dokumen: Faktur, salesman, wilayah, status, total`,
       icon: 'receipt_long',
       run: () => csvOf('sfa-documents',
-        ['Faktur', 'Salesman', 'Wilayah', 'Produk', 'Periode', 'Status', 'Insentif', 'Diubah'],
-        docs.map((d) => [`DOC-${String(d.id).padStart(4, '0')}`, d.salesman ?? '', d.wilayah ?? '', d.product ?? '', d.period ?? '', d.status, String(d.insentifTotal ?? 0), formatDate(d.updatedAt)])),
+        ['Faktur', 'Salesman', 'Wilayah', 'Produk', 'Periode', 'Status', 'Total', 'Diubah'],
+        docs.map((d) => [`DOC-${String(d.id).padStart(4, '0')}`, d.salesman ?? '', d.wilayah ?? '', d.product ?? '', d.period ?? '', d.status, String(d.grandTotal ?? 0), formatDate(d.updatedAt)])),
     },
     {
       label: 'Sales Performance',
-      desc: 'Insentif per salesman: ringkasan dokumen dan finalisasi',
+      desc: 'Nilai order per salesman: ringkasan dokumen dan finalisasi',
       icon: 'bar_chart',
       run: () => {
-        const per = Object.values(docs.reduce<Record<string, { salesman: string; docs: number; final: number; insentif: number }>>((acc, d) => {
+        const per = Object.values(docs.reduce<Record<string, { salesman: string; docs: number; final: number; nilai: number }>>((acc, d) => {
           const key = d.salesman ?? '(tanpa salesman)';
-          acc[key] ??= { salesman: key, docs: 0, final: 0, insentif: 0 };
+          acc[key] ??= { salesman: key, docs: 0, final: 0, nilai: 0 };
           acc[key].docs += 1;
           if (d.status === 'Final') acc[key].final += 1;
-          acc[key].insentif += d.insentifTotal ?? 0;
+          acc[key].nilai += d.grandTotal ?? 0;
           return acc;
         }, {}));
         csvOf('sfa-sales-performance',
-          ['Salesman', 'Dokumen', 'Final', 'TotalInsentif'],
-          per.map((s) => [s.salesman, String(s.docs), String(s.final), String(s.insentif)]));
+          ['Salesman', 'Dokumen', 'Final', 'TotalNilai'],
+          per.map((s) => [s.salesman, String(s.docs), String(s.final), String(s.nilai)]));
       },
     },
     {
       label: 'Territory Report',
-      desc: 'Insentif per wilayah',
+      desc: 'Nilai order per wilayah',
       icon: 'map',
       run: () => {
-        const per = Object.values(docs.reduce<Record<string, { wilayah: string; docs: number; insentif: number }>>((acc, d) => {
+        const per = Object.values(docs.reduce<Record<string, { wilayah: string; docs: number; nilai: number }>>((acc, d) => {
           const key = d.wilayah?.trim() || '(tanpa wilayah)';
-          acc[key] ??= { wilayah: key, docs: 0, insentif: 0 };
+          acc[key] ??= { wilayah: key, docs: 0, nilai: 0 };
           acc[key].docs += 1;
-          acc[key].insentif += d.insentifTotal ?? 0;
+          acc[key].nilai += d.grandTotal ?? 0;
           return acc;
         }, {}));
         csvOf('sfa-territory-report',
-          ['Wilayah', 'Dokumen', 'TotalInsentif'],
-          per.map((w) => [w.wilayah, String(w.docs), String(w.insentif)]));
+          ['Wilayah', 'Dokumen', 'TotalNilai'],
+          per.map((w) => [w.wilayah, String(w.docs), String(w.nilai)]));
       },
     },
     {

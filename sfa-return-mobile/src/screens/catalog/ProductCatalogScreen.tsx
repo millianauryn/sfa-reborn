@@ -1,14 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import {
-  View, Text, TextInput, ScrollView, StyleSheet, RefreshControl, TouchableOpacity,
+  View, TextInput, ScrollView, StyleSheet, RefreshControl, TouchableOpacity,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../utils/api';
 import { Card } from '../../components/Card';
+import { Button } from '../../components/Button';
 import { StatusBadge } from '../../components/Badge';
-import { HeadlineMd, Title, Body, BodySm, Label, LabelSm, Mono, FONT } from '../../components/Typography';
-import { SearchIcon, PackageIcon, BackIcon, PromoIcon } from '../../components/Icons';
+import { HeadlineMd, Title, BodySm, LabelSm, Mono, FONT } from '../../components/Typography';
+import { SearchIcon, BackIcon, PromoIcon, ForwardIcon } from '../../components/Icons';
 import { formatCurrency } from '../../utils/formatters';
 
 interface Brand {
@@ -56,147 +57,164 @@ export function ProductCatalogScreen() {
         || (principalNames.get(b.principalId) ?? '').toLowerCase().includes(q));
   }, [data, search, principalFilter]);
 
+  const activeCount = (data?.brands ?? []).filter((b) => b.isActive === 1).length;
+
   return (
-    <ScrollView
-      style={styles.container}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#111827']} />}
-      showsVerticalScrollIndicator={false}
-    >
-      {/* Top bar */}
-      <View style={styles.topBar}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <BackIcon size={20} color="#111827" />
-        </TouchableOpacity>
-        <View style={styles.topTitle}>
-          <HeadlineMd>Katalog Produk</HeadlineMd>
-          <BodySm>Harga multi-unit Karton / Box / PCS dan promo</BodySm>
-        </View>
-      </View>
+    <View style={styles.container}>
+      <ScrollView
+        style={styles.scroll}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#111827']} />}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* Top app bar + search + principal filters */}
+        <View style={styles.header}>
+          <View style={styles.headerRow}>
+            <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} accessibilityLabel="Kembali">
+              <BackIcon size={20} color="#111827" />
+            </TouchableOpacity>
+            <HeadlineMd style={styles.headerTitle} numberOfLines={1}>Product Catalog</HeadlineMd>
+          </View>
 
-      {/* Search */}
-      <View style={styles.searchWrap}>
-        <View style={styles.searchBox}>
-          <SearchIcon size={16} color="#94A3B8" />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Cari produk atau principal…"
-            placeholderTextColor="#94A3B8"
-            value={search}
-            onChangeText={setSearch}
-          />
-        </View>
-      </View>
+          <View style={styles.searchBox}>
+            <SearchIcon size={20} color="#475569" />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Cari nama produk atau principal..."
+              placeholderTextColor="#94A3B8"
+              value={search}
+              onChangeText={setSearch}
+              returnKeyType="search"
+            />
+          </View>
 
-      {/* Principal filter pills */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.pillScroll}>
-        {([{ id: 'all' as const, name: 'Semua' }, ...(data?.principals ?? [])]).map((p) => (
-          <TouchableOpacity
-            key={String(p.id)}
-            onPress={() => setPrincipalFilter(p.id)}
-            style={[styles.pill, principalFilter === p.id && styles.pillActive]}
-          >
-            <LabelSm style={{ color: principalFilter === p.id ? '#FFFFFF' : '#475569' }}>{p.name}</LabelSm>
-          </TouchableOpacity>
-        ))}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillRow}>
+            <TouchableOpacity
+              onPress={() => setPrincipalFilter('all')}
+              style={[styles.pill, principalFilter === 'all' && styles.pillActive]}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: principalFilter === 'all' }}
+            >
+              <LabelSm style={{ color: principalFilter === 'all' ? '#FFFFFF' : '#475569' }}>
+                Semua ({activeCount})
+              </LabelSm>
+            </TouchableOpacity>
+            {(data?.principals ?? []).map((p) => (
+              <TouchableOpacity
+                key={p.id}
+                onPress={() => setPrincipalFilter(p.id)}
+                style={[styles.pill, principalFilter === p.id && styles.pillActive]}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: principalFilter === p.id }}
+              >
+                <LabelSm style={{ color: principalFilter === p.id ? '#FFFFFF' : '#475569' }}>
+                  {p.name}
+                </LabelSm>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+
+        {/* Multi-unit SKU cards */}
+        <View style={styles.list}>
+          {brands.map((b) => (
+            <Card key={b.id} variant="outlined" padding="lg" style={styles.card}>
+              <View style={styles.cardHeader}>
+                <View style={styles.cardTitle}>
+                  <Mono numberOfLines={1}>
+                    SKU-{b.id} • {principalNames.get(b.principalId) ?? `principal #${b.principalId}`}
+                  </Mono>
+                  <Title numberOfLines={1}>{b.name}</Title>
+                </View>
+                <StatusBadge status="success" label="Aktif" style={styles.activeBadge} />
+              </View>
+
+              {b.promo ? (
+                <View style={styles.promoPill}>
+                  <PromoIcon size={14} color="#111827" />
+                  <LabelSm style={styles.promoText} numberOfLines={2}>{b.promo}</LabelSm>
+                </View>
+              ) : null}
+
+              <View style={styles.priceGrid}>
+                {([['KARTON', b.priceKarton], ['BOX', b.priceBox], ['PCS', b.pricePcs]] as const).map(([unit, price]) => (
+                  <View key={unit} style={styles.priceCell}>
+                    <LabelSm style={styles.priceLabel}>{unit}</LabelSm>
+                    <Mono style={styles.priceValue}>{formatCurrency(price)}</Mono>
+                  </View>
+                ))}
+              </View>
+            </Card>
+          ))}
+
+          {brands.length === 0 && (
+            <Card variant="outlined" padding="lg">
+              <BodySm>Tidak ada produk yang cocok.</BodySm>
+            </Card>
+          )}
+        </View>
       </ScrollView>
 
-      {/* Catalog cards */}
-      {brands.map((b) => (
-        <Card key={b.id} variant="outlined" style={styles.card}>
-          <View style={styles.brandHeader}>
-            <View style={styles.brandIcon}>
-              <PackageIcon size={20} color="#1E40AF" />
-            </View>
-            <View style={styles.brandTitle}>
-              <Title>{b.name}</Title>
-              <Mono>SKU-{b.id} • {principalNames.get(b.principalId) ?? `principal #${b.principalId}`}</Mono>
-            </View>
-            {b.promo ? (
-              <View style={styles.promoBadge}>
-                <PromoIcon size={13} color="#84CC16" />
-                <LabelSm style={{ color: '#111827' }}>PROMO</LabelSm>
-              </View>
-            ) : null}
-          </View>
-
-          {b.promo ? (
-            <View style={styles.promoRow}>
-              <StatusBadge status="success" label={b.promo} />
-            </View>
-          ) : null}
-
-          {/* Multi-unit prices */}
-          <View style={styles.priceGrid}>
-            <View style={styles.priceCell}>
-              <Label style={styles.priceLabel}>Karton</Label>
-              <Title style={styles.priceValue}>{formatCurrency(b.priceKarton)}</Title>
-            </View>
-            <View style={styles.priceCell}>
-              <Label style={styles.priceLabel}>Box</Label>
-              <Title style={styles.priceValue}>{formatCurrency(b.priceBox)}</Title>
-            </View>
-            <View style={styles.priceCell}>
-              <Label style={styles.priceLabel}>PCS</Label>
-              <Title style={styles.priceValue}>{formatCurrency(b.pricePcs)}</Title>
-            </View>
-          </View>
-        </Card>
-      ))}
-
-      {brands.length === 0 && (
-        <Card variant="outlined" style={styles.card}>
-          <BodySm>Tidak ada produk yang cocok.</BodySm>
-        </Card>
-      )}
-    </ScrollView>
+      {/* Bottom action */}
+      <View style={styles.footer}>
+        <Button
+          variant="primary"
+          fullWidth
+          onPress={() => navigation.navigate('OrderEntry')}
+          icon={<ForwardIcon size={20} color="#111827" />}
+          iconPosition="right"
+        >
+          Terapkan ke Order Outlet
+        </Button>
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F8FAFC' },
-  topBar: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
-    paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8,
+  scroll: { flex: 1 },
+  header: {
+    paddingHorizontal: 24, paddingTop: 16, paddingBottom: 12, gap: 12,
+    borderBottomWidth: 1, borderBottomColor: '#E2E8F0',
   },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   backBtn: {
     width: 40, height: 40, borderRadius: 20,
     backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
     justifyContent: 'center', alignItems: 'center',
   },
-  topTitle: { flex: 1, minWidth: 0, gap: 2 },
-  searchWrap: { paddingHorizontal: 16, marginBottom: 12 },
-  pillScroll: { paddingHorizontal: 16, marginBottom: 12 },
+  headerTitle: { flex: 1, minWidth: 0 },
+  searchBox: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, height: 44,
+    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
+    borderRadius: 8, paddingHorizontal: 12,
+  },
+  searchInput: { flex: 1, fontFamily: FONT.regular, fontSize: 14, color: '#111827', paddingVertical: 0 },
+  pillRow: { gap: 4, paddingBottom: 2 },
   pill: {
-    borderRadius: 9999, paddingHorizontal: 14, paddingVertical: 6, marginRight: 8,
+    borderRadius: 9999, paddingHorizontal: 12, paddingVertical: 6,
     backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
   },
   pillActive: { backgroundColor: '#111827', borderColor: '#111827' },
-  searchBox: {
-    flexDirection: 'row', alignItems: 'center', gap: 8,
-    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
-    borderRadius: 14, paddingHorizontal: 14, height: 42,
+  list: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 24, gap: 12 },
+  card: { gap: 8 },
+  cardHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
+  cardTitle: { flex: 1, minWidth: 0, gap: 2 },
+  activeBadge: { paddingHorizontal: 8, paddingVertical: 2, gap: 4, flexShrink: 0 },
+  promoPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start',
+    borderRadius: 9999, backgroundColor: '#84CC16', paddingHorizontal: 12, paddingVertical: 4,
   },
-  searchInput: { fontFamily: FONT.regular, flex: 1, fontSize: 14, color: '#111827' },
-  card: { marginHorizontal: 16, marginBottom: 12, gap: 12 },
-  brandHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  brandIcon: {
-    width: 40, height: 40, borderRadius: 10,
-    backgroundColor: '#EFF6FF', justifyContent: 'center', alignItems: 'center',
-  },
-  brandTitle: { flex: 1, minWidth: 0, gap: 2 },
-  promoBadge: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    borderRadius: 9999, backgroundColor: '#F9FFE8', borderWidth: 1, borderColor: 'rgba(132,204,22,0.4)',
-    paddingHorizontal: 8, paddingVertical: 3,
-  },
-  promoRow: { marginTop: -4 },
-  priceGrid: { flexDirection: 'row', gap: 8 },
+  promoText: { color: '#111827', flexShrink: 1 },
+  priceGrid: { flexDirection: 'row', gap: 4, paddingTop: 4 },
   priceCell: {
-    flex: 1, backgroundColor: '#F1F5F9', borderRadius: 12,
-    padding: 12, gap: 4, alignItems: 'center',
+    flex: 1, backgroundColor: '#F8FAFC', borderRadius: 8, borderWidth: 1,
+    borderColor: '#E2E8F0', padding: 8, gap: 2,
   },
-  priceLabel: { color: '#475569', fontSize: 11 },
-  priceValue: { fontSize: 15, lineHeight: 20, textAlign: 'center' },
+  priceLabel: { color: '#475569' },
+  priceValue: { fontFamily: FONT.semibold, fontSize: 13, color: '#111827' },
+  footer: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 24, backgroundColor: '#F8FAFC' },
 });
 
 export default ProductCatalogScreen;

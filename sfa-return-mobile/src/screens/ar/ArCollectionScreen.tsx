@@ -1,17 +1,20 @@
 import React, { useMemo, useState } from 'react';
 import {
-  View, Text, ScrollView, Alert, StyleSheet, TouchableOpacity, RefreshControl, TextInput,
+  View, ScrollView, Alert, StyleSheet, TouchableOpacity, RefreshControl, TextInput,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
+import { useRoute } from '@react-navigation/native';
 import { useOffline } from '../../hooks/useOffline';
 import { useOfflineStore } from '../../stores';
 import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
-import { HeadlineMd, Title, Body, BodySm, Label, LabelSm, Mono, FONT } from '../../components/Typography';
-import { DollarIcon, BackIcon, CheckIcon } from '../../components/Icons';
+import { SearchableSelect } from '../../components/SearchableSelect';
+import { HeadlineMd, Title, BodySm, LabelSm, Mono, FONT } from '../../components/Typography';
+import { BackIcon, CheckIcon, ChevronDownIcon, ChevronSingleRightIcon, SuccessIcon, WarningIcon } from '../../components/Icons';
 import { enqueue } from '../../services/offlineQueue';
+import { isDayClosed, DAY_CLOSED_MESSAGE } from '../../services/geofence';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 
 interface OutletsResponse { outlets: Array<{ id: number; name: string; city: string | null }> }
@@ -44,7 +47,7 @@ interface PaymentRow {
 }
 interface PaymentsResponse { payments: PaymentRow[]; total: number }
 
-const PAYMENT_METHODS = ['Tunai', 'Transfer', 'Cheq', 'Giro'] as const;
+const PAYMENT_METHODS = ['Tunai', 'Transfer', 'Cheq', 'Giro', 'QRIS'] as const;
 
 export function ArCollectionScreen() {
   const navigation = useNavigation<any>();
@@ -52,12 +55,21 @@ export function ArCollectionScreen() {
   const { isOnline } = useOffline();
   const incrementPendingSync = useOfflineStore((s) => s.incrementPendingSync);
 
-  const [outletId, setOutletId] = useState<number | null>(null);
+  const route = useRoute<any>();
+  const paramOutletId = route.params?.outletId != null ? Number(route.params.outletId) : null;
+  const [outletId, setOutletId] = useState<number | null>(paramOutletId);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [selected, setSelected] = useState<number[]>([]);
   const [method, setMethod] = useState<string>('Tunai');
   const [partialAmount, setPartialAmount] = useState('');
+  const [tenders, setTenders] = useState<Array<{ method: string; amount: string; reference: string }>>([]);
+  const updateTender = (i: number, patch: Partial<{ method: string; amount: string; reference: string }>) =>
+    setTenders((rows) => rows.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
+  const addTender = () => setTenders((rows) => [...rows, { method: 'Tunai', amount: '', reference: '' }]);
+  const removeTender = (i: number) => setTenders((rows) => rows.filter((_, idx) => idx !== i));
   const [refreshing, setRefreshing] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const { data: outletsData } = useQuery({
     queryKey: ['outlets'],
@@ -66,6 +78,7 @@ export function ArCollectionScreen() {
   });
   const outlets = outletsData?.outlets ?? [];
   const activeOutletId = outletId ?? outlets[0]?.id ?? null;
+  const activeOutlet = outlets.find((o) => o.id === activeOutletId);
 
   const { data: ar, refetch } = useQuery<ArResponse>({
     queryKey: ['ar', activeOutletId],
@@ -87,14 +100,16 @@ export function ArCollectionScreen() {
   const toggleInvoice = (id: number) => {
     const next = selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id];
     setSelected(next);
+    setFormError(null);
     // A single selected invoice can be paid partially; default to its open amount.
     const inv = (ar?.invoices ?? []).find((i) => i.id === id);
     setPartialAmount(next.length === 1 && inv ? String(inv.open) : '');
   };
 
   const recordPayment = async () => {
+    if (isDayClosed()) return Alert.alert('Hari Selesai', DAY_CLOSED_MESSAGE);
     if (activeOutletId == null || selected.length === 0 || selectedTotal <= 0) {
-      Alert.alert('Validasi', 'Pilih minimal satu faktur terbuka.');
+      setFormError('Pilih minimal satu faktur terbuka.');
       return;
     }
     const single = selected.length === 1
@@ -102,12 +117,27 @@ export function ArCollectionScreen() {
       : undefined;
     const parsedPartial = Number(partialAmount.replace(/[^0-9]/g, ''));
     if (single && (!Number.isFinite(parsedPartial) || parsedPartial <= 0)) {
-      Alert.alert('Validasi', 'Nominal pembayaran harus lebih dari 0.');
+      setFormError('Nominal pembayaran harus lebih dari 0.');
       return;
     }
     if (single && parsedPartial > single.open) {
-      Alert.alert('Validasi', `Nominal melebihi sisa tagihan (${formatCurrency(single.open)}).`);
+      setFormError(`Nominal melebihi sisa tagihan (${formatCurrency(single.open)}).`);
       return;
+    }
+    setFormError(null);
+    const parsedTenders = tenders.map((t) => ({
+      method: t.method,
+      amount: Number(t.amount.replace(/[^0-9]/g, '')),
+      reference: t.reference.trim() || null,
+    }));
+    if (tenders.length > 0) {
+      if (selected.length !== 1) { setFormError('Tender hanya untuk satu faktur.'); return; }
+      if (parsedTenders.some((t) => !(t.amount > 0))) { setFormError('Nominal tiap tender wajib diisi.'); return; }
+      const sum = parsedTenders.reduce((s, t) => s + t.amount, 0);
+      if (sum !== parsedPartial) {
+        setFormError(`Total tender (${formatCurrency(sum)}) harus sama dengan nominal (${formatCurrency(parsedPartial)}).`);
+        return;
+      }
     }
     setPaying(true);
     try {
@@ -117,7 +147,8 @@ export function ArCollectionScreen() {
           outletId: activeOutletId,
           documentId,
           amount: single ? parsedPartial : (invoice?.open ?? 0),
-          method,
+          method: tenders.length > 0 ? parsedTenders[0].method : method,
+          ...(tenders.length > 0 ? { tenders: parsedTenders } : {}),
           note: `Penagihan AR • ${invoice?.faktur ?? ''}`,
         };
         if (isOnline) {
@@ -143,7 +174,7 @@ export function ArCollectionScreen() {
         Alert.alert('Tersimpan Offline', 'Pembayaran masuk antrian sync.');
       }
     } catch (e: any) {
-      Alert.alert('Gagal', e?.message ?? 'Pembayaran tidak dapat dicatat');
+      setFormError(e?.message ?? 'Pembayaran tidak dapat dicatat');
     } finally {
       setPaying(false);
     }
@@ -157,169 +188,294 @@ export function ArCollectionScreen() {
   };
 
   const utilization = ar?.utilization ?? 0;
+  const remainingLimit = Math.max(0, (ar?.outlet.creditLimit ?? 0) - (ar?.outstanding ?? 0));
+  const parsedPartial = Number(partialAmount.replace(/[^0-9]/g, '')) || 0;
+  const remainingInvoice = Math.max(0, selectedTotal - (selected.length === 1 ? parsedPartial : 0));
+  const allInvoicesPaid = (ar?.invoices ?? []).length > 0 && (ar?.invoices ?? []).every((i) => i.open === 0);
 
   return (
     <View style={styles.container}>
-    <ScrollView style={styles.scroll} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#111827']} />} keyboardShouldPersistTaps="handled">
-      {/* Top bar */}
-      <View style={styles.topBar}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <BackIcon size={20} color="#111827" />
-        </TouchableOpacity>
-        <View style={styles.topTitle}>
-          <HeadlineMd>Penagihan AR</HeadlineMd>
-          <BodySm numberOfLines={1}>{ar?.outlet.name ?? 'Pilih outlet'}</BodySm>
-        </View>
-        <View style={styles.gpsPill}>
-          <View style={styles.gpsDot} />
-          <Mono style={{ color: '#006E2D' }}>{isOnline ? 'Online' : 'Offline'}</Mono>
-        </View>
-      </View>
-
-      {/* Outlet selector */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.outletScroll}>
-        {outlets.map((o) => (
-          <TouchableOpacity
-            key={o.id}
-            onPress={() => { setOutletId(o.id); setSelected([]); }}
-            style={[styles.chip, activeOutletId === o.id && styles.chipActive]}
-          >
-            <LabelSm style={{ color: activeOutletId === o.id ? '#FFFFFF' : '#475569' }}>{o.name}</LabelSm>
+      <ScrollView
+        style={styles.scroll}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#111827']} />}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Top app bar */}
+        <View style={styles.topBar}>
+          <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} accessibilityLabel="Kembali">
+            <BackIcon size={20} color="#111827" />
           </TouchableOpacity>
-        ))}
-      </ScrollView>
-
-      {/* Credit limit card */}
-      {ar && (
-        <Card variant="action" style={styles.card}>
-          <View style={styles.creditHeader}>
-            <Label style={{ color: '#475569', fontSize: 12 }}>Sisa Limit Kredit Outlet</Label>
-            <Mono>{utilization.toFixed(1)}% Terpakai</Mono>
+          <View style={styles.topTitle}>
+            <HeadlineMd numberOfLines={1}>AR Collection</HeadlineMd>
+            <Mono numberOfLines={1}>
+              {ar?.outlet.id ?? activeOutletId ?? '-'} • {ar?.outlet.name ?? 'Pilih outlet'}
+            </Mono>
           </View>
-          <Body>
-            Terpakai {formatCurrency(ar.outstanding)} / Limit {formatCurrency(ar.outlet.creditLimit)}
-          </Body>
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: `${Math.min(utilization, 100)}%` }]} />
+          <View style={[styles.gpsPill, {
+            backgroundColor: isOnline ? '#F6FFF1' : '#FEF2F2',
+            borderColor: isOnline ? 'rgba(22,163,74,0.3)' : 'rgba(220,38,38,0.3)',
+          }]}>
+            <View style={[styles.gpsDot, { backgroundColor: isOnline ? '#16A34A' : '#DC2626' }]} />
+            <Mono style={{ color: isOnline ? '#006E2D' : '#991B1B' }}>{isOnline ? 'Online' : 'Offline'}</Mono>
           </View>
-        </Card>
-      )}
+        </View>
 
-      {/* Invoice list */}
-      <Label style={styles.sectionLabel}>Pilih Faktur Penagihan</Label>
-      {(ar?.invoices ?? []).map((inv) => {
-        const isSelected = selected.includes(inv.id);
-        return (
-          <TouchableOpacity
-            key={inv.id}
-            onPress={() => toggleInvoice(inv.id)}
-            style={[styles.invoiceCard, isSelected && styles.invoiceCardSelected]}
-            activeOpacity={0.85}
-          >
-            <View style={styles.invoiceInfo}>
-              <View style={styles.invoiceTitleRow}>
-                <Mono style={styles.invoiceFaktur}>{inv.faktur}</Mono>
-                <View style={inv.open > 0 ? styles.badgeRed : styles.badgeGreen}>
-                  <Mono style={inv.open > 0 ? { color: '#991B1B' } : { color: '#006E2D' }}>
-                    {inv.open > 0 ? `Terbuka • ${formatCurrency(inv.open)}` : 'Lunas'}
-                  </Mono>
+        {/* Outlet selector */}
+        {outlets.length > 0 && (
+          <View style={styles.outletPickerWrap}>
+            <TouchableOpacity
+              style={styles.dropdownBtn}
+              onPress={() => setPickerOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Pilih outlet"
+            >
+              <LabelSm numberOfLines={1} style={{ flex: 1, color: activeOutlet ? '#111827' : '#94A3B8' }}>
+                {activeOutlet ? `${activeOutlet.id} • ${activeOutlet.name}` : 'Pilih outlet…'}
+              </LabelSm>
+              <ChevronDownIcon size={16} color="#475569" />
+            </TouchableOpacity>
+          </View>
+        )}
+
+        <View style={styles.body}>
+          {/* Error banner */}
+          {formError && (
+            <View style={styles.errorBanner} accessibilityRole="alert">
+              <View style={styles.errorBannerContent}>
+                <WarningIcon size={16} color="#DC2626" />
+                <BodySm style={styles.errorBannerText}>{formError}</BodySm>
+              </View>
+              <TouchableOpacity onPress={() => setFormError(null)} accessibilityLabel="Tutup pesan galat">
+                <LabelSm style={styles.errorBannerDismiss}>Tutup</LabelSm>
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {/* Credit limit hero */}
+          {ar && (
+            <Card variant="outlined" padding="lg" style={styles.creditCard}>
+              <View style={styles.rowBetween}>
+                <LabelSm style={styles.muted}>Limit Kredit {formatCurrency(ar.outlet.creditLimit)}</LabelSm>
+                <Mono>{utilization.toFixed(1)}%</Mono>
+              </View>
+
+              <View style={styles.creditGrid}>
+                <View style={styles.creditCell}>
+                  <Mono>Terpakai</Mono>
+                  <Title style={styles.creditStrong}>{formatCurrency(ar.outstanding)}</Title>
+                </View>
+                <View style={[styles.creditCell, styles.creditCellRight]}>
+                  <Mono>Sisa Limit</Mono>
+                  <Title style={styles.creditRemaining}>{formatCurrency(remainingLimit)}</Title>
                 </View>
               </View>
-              <Title style={styles.invoiceAmount}>{formatCurrency(inv.amount)}</Title>
-              <Mono style={styles.invoiceMeta}>
-                {inv.salesman ?? '-'} • {inv.period ?? '-'} • {formatDate(inv.createdAt)}
-              </Mono>
-            </View>
-            <View style={isSelected ? styles.checkboxChecked : styles.checkbox}>
-              {isSelected && <CheckIcon size={16} color="#FFFFFF" />}
-            </View>
-          </TouchableOpacity>
-        );
-      })}
-      {ar && ar.invoices.length === 0 && (
-        <Card variant="outlined" style={styles.card}>
-          <BodySm>Tidak ada faktur terbuka untuk outlet ini.</BodySm>
-        </Card>
-      )}
-      {ar && ar.invoices.length > 0 && ar.invoices.every((i) => i.open === 0) && selected.length === 0 && (
-        <Card variant="outlined" style={styles.card}>
-          <BodySm>Semua faktur sudah lunas. 👍</BodySm>
-        </Card>
-      )}
 
-      {/* CTA */}
-      {selected.length > 0 && (
-        <Card variant="outlined" style={styles.card}>
-          <View style={styles.totalRow}>
-            <Label style={{ color: '#475569' }}>Total Faktur Dipilih</Label>
-            <Title>{formatCurrency(selectedTotal)}</Title>
-          </View>
-          <Label style={{ color: '#475569', fontSize: 12 }}>Metode Pembayaran</Label>
-          <View style={styles.methodRow}>
-            {PAYMENT_METHODS.map((m) => (
-              <TouchableOpacity
-                key={m}
-                onPress={() => setMethod(m)}
-                style={[styles.methodChip, method === m && styles.methodChipActive]}
-              >
-                <LabelSm style={{ color: method === m ? '#FFFFFF' : '#475569' }}>{m}</LabelSm>
-              </TouchableOpacity>
-            ))}
-          </View>
-          {selected.length === 1 && (
-            <>
-              <Label style={{ color: '#475569', fontSize: 12 }}>Nominal Bayar (bisa sebagian)</Label>
-              <TextInput
-                style={styles.amountInput}
-                value={partialAmount}
-                onChangeText={setPartialAmount}
-                keyboardType="numeric"
-                placeholder="0"
-                placeholderTextColor="#94A3B8"
-              />
-            </>
+              <View style={styles.progressTrack}>
+                <View style={[styles.progressFill, { width: `${Math.max(0, Math.min(utilization, 100))}%` }]} />
+              </View>
+            </Card>
           )}
-        </Card>
-      )}
 
-      {/* Payment history */}
-      <Label style={styles.sectionLabel}>Riwayat Pembayaran Terakhir</Label>
-      {(history?.payments ?? []).map((p) => (
-        <Card key={p.id} variant="outlined" style={styles.historyCard} padding="sm">
-          <View style={styles.totalRow}>
-            <Mono style={{ color: '#111827', fontWeight: '600' }}>{p.method ?? 'Tunai'}</Mono>
-            <Title style={{ fontSize: 16 }}>{formatCurrency(p.amount)}</Title>
-          </View>
-          <Mono style={styles.invoiceMeta}>
-            {p.documentId != null ? `Faktur #${p.documentId} • ` : ''}{formatDate(p.createdAt)}
-          </Mono>
-          {p.note ? <BodySm numberOfLines={1}>{p.note}</BodySm> : null}
-        </Card>
-      ))}
-      {history && history.payments.length === 0 && (
-        <Card variant="outlined" style={styles.card}>
-          <BodySm>Belum ada pembayaran untuk outlet ini.</BodySm>
-        </Card>
-      )}
-    </ScrollView>
+          {/* Empty invoices state */}
+          {ar && ar.invoices.length === 0 && (
+            <View style={styles.emptyCard}>
+              <View style={styles.emptyIcon}>
+                <SuccessIcon size={20} color="#475569" />
+              </View>
+              <Title>Tidak Ada Faktur Terbuka</Title>
+              <BodySm style={styles.emptyText}>
+                Seluruh tagihan piutang untuk {ar.outlet.name} telah lunas.
+              </BodySm>
+            </View>
+          )}
+          {ar && allInvoicesPaid && (
+            <View style={styles.paidNote}>
+              <SuccessIcon size={16} color="#16A34A" />
+              <BodySm>Semua faktur sudah lunas.</BodySm>
+            </View>
+          )}
 
-    {/* Sticky checkout: total and save stay reachable while scrolling */}
-    <View style={styles.stickyBar}>
-      <View style={styles.stickyTotals}>
-        <Label style={{ color: '#475569' }}>Total Dipilih</Label>
-        <Title style={{ color: '#16A34A' }}>{formatCurrency(selectedTotal)}</Title>
-      </View>
-      <Button
-        variant="primary"
-        loading={paying}
-        disabled={selected.length === 0}
-        onPress={recordPayment}
-        icon={<DollarIcon size={18} color="#FFFFFF" />}
-        iconPosition="left"
-      >
-        Simpan Pembayaran
-      </Button>
-    </View>
+          {/* Open invoice selection */}
+          <LabelSm style={styles.sectionLabel}>Pilih Faktur Terbuka</LabelSm>
+          {(ar?.invoices ?? []).map((inv) => {
+            const isSelected = selected.includes(inv.id);
+            const isOpen = inv.open > 0;
+            return (
+              <TouchableOpacity
+                key={inv.id}
+                onPress={() => toggleInvoice(inv.id)}
+                style={[styles.invoiceCard, isSelected && styles.invoiceCardSelected]}
+                activeOpacity={0.85}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: isSelected }}
+              >
+                <View style={styles.invoiceInfo}>
+                  <View style={[styles.invoiceBadge, isOpen ? styles.badgeRed : styles.badgeGreen]}>
+                    <View style={[styles.badgeDot, { backgroundColor: isOpen ? '#DC2626' : '#16A34A' }]} />
+                    <LabelSm
+                      numberOfLines={1}
+                      style={{ color: isOpen ? '#991B1B' : '#006E2D' }}
+                    >
+                      {inv.faktur} • {isOpen ? 'Terbuka' : 'Lunas'}
+                    </LabelSm>
+                  </View>
+                  <HeadlineMd style={styles.invoiceAmount}>{formatCurrency(inv.open)}</HeadlineMd>
+                  <Mono numberOfLines={1} style={styles.invoiceMeta}>
+                    {inv.salesman ?? '-'} • {inv.period ?? '-'} • {formatDate(inv.createdAt)}
+                  </Mono>
+                </View>
+                <View style={[styles.checkbox, isSelected && styles.checkboxChecked]}>
+                  {isSelected && <CheckIcon size={16} color="#84CC16" />}
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+
+          {/* Payment card */}
+          <Card variant="outlined" padding="lg" style={styles.paymentCard}>
+            <View style={styles.fieldBlock}>
+              <LabelSm>Metode Pembayaran</LabelSm>
+              <View style={styles.methodRow} accessibilityRole="radiogroup">
+                {PAYMENT_METHODS.map((m) => (
+                  <TouchableOpacity
+                    key={m}
+                    onPress={() => setMethod(m)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: method === m }}
+                    style={[styles.methodChip, method === m && styles.methodChipActive]}
+                  >
+                    <LabelSm style={{ color: method === m ? '#FFFFFF' : '#475569' }}>{m}</LabelSm>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+
+            {selected.length === 1 && (
+              <View style={styles.fieldBlock}>
+                <LabelSm>Nominal Bayar (Bisa Sebagian)</LabelSm>
+                <TextInput
+                  style={styles.amountInput}
+                  value={partialAmount}
+                  onChangeText={(v) => { setPartialAmount(v); setFormError(null); }}
+                  keyboardType="numeric"
+                  placeholder="0"
+                  placeholderTextColor="#94A3B8"
+                />
+              </View>
+            )}
+
+            {selected.length === 1 && (
+              <View style={styles.fieldBlock}>
+                <LabelSm>Tender (opsional, total harus sama dengan nominal)</LabelSm>
+                {tenders.map((t, i) => (
+                  <View key={i} style={styles.tenderRow}>
+                    <View style={styles.methodRow}>
+                      {PAYMENT_METHODS.map((m) => (
+                        <TouchableOpacity
+                          key={m}
+                          onPress={() => updateTender(i, { method: m })}
+                          style={[styles.methodChip, t.method === m && styles.methodChipActive]}
+                        >
+                          <LabelSm style={{ color: t.method === m ? '#FFFFFF' : '#475569' }}>{m}</LabelSm>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                    <TextInput
+                      style={styles.amountInput}
+                      value={t.amount}
+                      onChangeText={(v) => updateTender(i, { amount: v })}
+                      keyboardType="numeric"
+                      placeholder="Nominal tender"
+                      placeholderTextColor="#94A3B8"
+                    />
+                    <TextInput
+                      style={styles.amountInput}
+                      value={t.reference}
+                      onChangeText={(v) => updateTender(i, { reference: v })}
+                      placeholder="No. referensi (opsional)"
+                      placeholderTextColor="#94A3B8"
+                    />
+                    <TouchableOpacity onPress={() => removeTender(i)} accessibilityRole="button" accessibilityLabel="Hapus tender">
+                      <LabelSm style={{ color: '#DC2626' }}>Hapus tender</LabelSm>
+                    </TouchableOpacity>
+                  </View>
+                ))}
+                <TouchableOpacity onPress={addTender} style={styles.addTenderBtn} accessibilityRole="button">
+                  <LabelSm>+ Tambah tender</LabelSm>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            <View style={styles.previewBlock}>
+              <View style={styles.rowBetween}>
+                <Mono>Total Faktur Dipilih:</Mono>
+                <Mono style={styles.previewStrong}>{formatCurrency(selectedTotal)}</Mono>
+              </View>
+              {selected.length === 1 && (
+                <View style={styles.rowBetween}>
+                  <Mono>Sisa Faktur:</Mono>
+                  <LabelSm style={{ color: remainingInvoice === 0 && selectedTotal > 0 ? '#006E2D' : '#92400E' }}>
+                    {formatCurrency(remainingInvoice)}
+                  </LabelSm>
+                </View>
+              )}
+            </View>
+
+            <Button
+              variant="primary"
+              fullWidth
+              loading={paying}
+              disabled={selected.length === 0}
+              onPress={recordPayment}
+              icon={<ChevronSingleRightIcon size={20} color="#111827" />}
+              iconPosition="right"
+            >
+              Simpan Penagihan
+            </Button>
+          </Card>
+
+          {/* Collection history */}
+          <LabelSm style={styles.sectionLabel}>Riwayat Tagihan</LabelSm>
+          {(history?.payments ?? []).map((p) => (
+            <Card key={p.id} variant="outlined" style={styles.historyCard}>
+              <View style={styles.historyInfo}>
+                <View style={styles.historyTopRow}>
+                  <Mono style={styles.historyId}>#{p.id}</Mono>
+                  <View style={styles.historyChip}>
+                    <LabelSm style={styles.historyChipText}>{p.method ?? 'Tunai'}</LabelSm>
+                  </View>
+                </View>
+                <Mono numberOfLines={1}>
+                  {formatDate(p.createdAt)}
+                  {p.documentId != null ? ` • Faktur #${p.documentId}` : ''}
+                </Mono>
+                {p.note ? <BodySm numberOfLines={1}>{p.note}</BodySm> : null}
+              </View>
+              <Title style={styles.historyAmount}>{formatCurrency(p.amount)}</Title>
+            </Card>
+          ))}
+          {history && history.payments.length === 0 && (
+            <Card variant="outlined" style={styles.historyCard}>
+              <BodySm>Belum ada pembayaran untuk outlet ini.</BodySm>
+            </Card>
+          )}
+        </View>
+      </ScrollView>
+      <SearchableSelect
+        visible={pickerOpen}
+        title="Pilih Outlet"
+        placeholder="Cari outlet…"
+        options={outlets.map((o) => ({
+          id: o.id,
+          label: `${o.id} • ${o.name}`,
+          sublabel: o.city ?? undefined,
+          selected: o.id === activeOutletId,
+        }))}
+        emptyText="Outlet tidak ditemukan."
+        onSelect={(id) => { setOutletId(Number(id)); setSelected([]); setPartialAmount(''); setFormError(null); }}
+        onClose={() => setPickerOpen(false)}
+      />
     </View>
   );
 }
@@ -327,15 +483,10 @@ export function ArCollectionScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F8FAFC' },
   scroll: { flex: 1 },
-  stickyBar: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-    paddingHorizontal: 16, paddingVertical: 10,
-    backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: '#E2E8F0',
-  },
-  stickyTotals: { flex: 1, minWidth: 0, gap: 1 },
   topBar: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
-    paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8,
+    paddingHorizontal: 24, paddingTop: 16, paddingBottom: 12,
+    borderBottomWidth: 1, borderBottomColor: '#E2E8F0',
   },
   backBtn: {
     width: 40, height: 40, borderRadius: 20,
@@ -344,42 +495,67 @@ const styles = StyleSheet.create({
   },
   topTitle: { flex: 1, minWidth: 0, gap: 2 },
   gpsPill: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    borderRadius: 9999, borderWidth: 1, borderColor: 'rgba(22,163,74,0.3)',
-    backgroundColor: '#F6FFF1', paddingHorizontal: 8, paddingVertical: 4,
+    flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 9999,
+    borderWidth: 1, paddingHorizontal: 8, paddingVertical: 4,
   },
-  gpsDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#16A34A' },
-  outletScroll: { paddingHorizontal: 16, marginTop: 4 },
+  gpsDot: { width: 8, height: 8, borderRadius: 4 },
+  outletScroll: { paddingHorizontal: 24, paddingTop: 12, gap: 8 },
+  outletPickerWrap: { paddingHorizontal: 24, paddingTop: 12 },
+  dropdownBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12,
+    paddingHorizontal: 14, paddingVertical: 12, backgroundColor: '#FFFFFF',
+  },
   chip: {
     borderRadius: 9999, paddingHorizontal: 14, paddingVertical: 7,
     backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
-    marginRight: 8,
   },
   chipActive: { backgroundColor: '#111827', borderColor: '#111827' },
-  card: { marginHorizontal: 16, marginTop: 12, gap: 10 },
-  creditHeader: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
-  progressTrack: { width: '100%', height: 8, borderRadius: 4, backgroundColor: '#F1F5F9', overflow: 'hidden' },
-  progressFill: { height: '100%', borderRadius: 4, backgroundColor: '#84CC16' },
-  sectionLabel: { marginHorizontal: 16, marginTop: 16, marginBottom: 4, color: '#475569', fontSize: 12 },
+  body: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 32, gap: 12 },
+  errorBanner: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+    borderRadius: 8, borderWidth: 1, borderColor: 'rgba(220,38,38,0.3)',
+    backgroundColor: '#FEF2F2', paddingHorizontal: 12, paddingVertical: 8,
+  },
+  errorBannerContent: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 },
+  errorBannerText: { color: '#991B1B', flex: 1 },
+  errorBannerDismiss: { color: '#991B1B', textDecorationLine: 'underline' },
+  creditCard: { gap: 8, borderRadius: 20 },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  muted: { color: '#475569' },
+  creditGrid: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  creditCell: { flex: 1, gap: 2 },
+  creditCellRight: { alignItems: 'flex-end' },
+  creditStrong: { fontFamily: FONT.bold, color: '#111827' },
+  creditRemaining: { fontFamily: FONT.bold, color: '#1E40AF' },
+  progressTrack: { width: '100%', height: 10, borderRadius: 5, backgroundColor: '#F1F5F9', overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 5, backgroundColor: '#84CC16' },
+  emptyCard: {
+    borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: '#94A3B8',
+    backgroundColor: '#FFFFFF', padding: 20, alignItems: 'center', gap: 8,
+  },
+  emptyIcon: {
+    width: 40, height: 40, borderRadius: 20, backgroundColor: '#F1F5F9',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  emptyText: { textAlign: 'center' },
+  paidNote: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  sectionLabel: { color: '#475569', marginTop: 4 },
   invoiceCard: {
-    marginHorizontal: 16, marginBottom: 10,
     backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 20,
-    padding: 16, flexDirection: 'row', alignItems: 'flex-start', gap: 12,
+    padding: 14, flexDirection: 'row', alignItems: 'flex-start', gap: 12,
   },
   invoiceCardSelected: { borderWidth: 2, borderColor: '#111827' },
-  invoiceInfo: { flex: 1, minWidth: 0, gap: 6 },
-  invoiceTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  invoiceFaktur: { color: '#111827', fontWeight: '600', fontSize: 14 },
-  invoiceAmount: { fontSize: 18, lineHeight: 24, fontWeight: '700', color: '#111827' },
+  invoiceInfo: { flex: 1, minWidth: 0, gap: 4 },
+  invoiceBadge: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start',
+    borderRadius: 9999, borderWidth: 1, paddingHorizontal: 8, paddingVertical: 2,
+  },
+  badgeDot: { width: 6, height: 6, borderRadius: 3 },
+  badgeRed: { backgroundColor: '#FEF2F2', borderColor: 'rgba(220,38,38,0.3)' },
+  badgeGreen: { backgroundColor: '#F6FFF1', borderColor: 'rgba(22,163,74,0.3)' },
+  invoiceAmount: { fontFamily: FONT.bold, color: '#111827' },
   invoiceMeta: { color: '#475569' },
-  badgeRed: {
-    borderRadius: 9999, borderWidth: 1, borderColor: 'rgba(220,38,38,0.3)',
-    backgroundColor: '#FEF2F2', paddingHorizontal: 8, paddingVertical: 2,
-  },
-  badgeGreen: {
-    borderRadius: 9999, borderWidth: 1, borderColor: 'rgba(22,163,74,0.3)',
-    backgroundColor: '#F6FFF1', paddingHorizontal: 8, paddingVertical: 2,
-  },
   checkbox: {
     width: 24, height: 24, borderRadius: 6,
     borderWidth: 1, borderColor: '#94A3B8', backgroundColor: '#F8FAFC',
@@ -387,22 +563,42 @@ const styles = StyleSheet.create({
   },
   checkboxChecked: {
     width: 24, height: 24, borderRadius: 6,
-    backgroundColor: '#111827', justifyContent: 'center', alignItems: 'center', marginTop: 2,
+    borderWidth: 1, borderColor: '#111827', backgroundColor: '#111827',
+    justifyContent: 'center', alignItems: 'center', marginTop: 2,
   },
-  totalRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  methodRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  paymentCard: { gap: 12, borderRadius: 20 },
+  fieldBlock: { gap: 6 },
+  tenderRow: {
+    gap: 6, borderWidth: 1, borderColor: '#E2E8F0',
+    borderRadius: 12, padding: 8,
+  },
+  addTenderBtn: { alignSelf: 'flex-start', paddingVertical: 4 },
+  methodRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   methodChip: {
-    borderRadius: 9999, paddingHorizontal: 14, paddingVertical: 7,
-    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
+    flexGrow: 1, alignItems: 'center', borderRadius: 9999, paddingHorizontal: 12, paddingVertical: 6,
+    backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0',
   },
   methodChipActive: { backgroundColor: '#111827', borderColor: '#111827' },
   amountInput: {
     fontFamily: FONT.semibold,
     borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12,
     paddingHorizontal: 14, paddingVertical: 10,
-    fontSize: 18, color: '#111827', backgroundColor: '#FFFFFF',
+    fontSize: 16, color: '#111827', backgroundColor: '#F8FAFC',
   },
-  historyCard: { marginHorizontal: 16, marginBottom: 10, gap: 6 },
+  previewBlock: { gap: 4 },
+  previewStrong: { color: '#111827', fontFamily: FONT.semibold },
+  historyCard: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+  },
+  historyInfo: { flex: 1, minWidth: 0, gap: 4 },
+  historyTopRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+  historyId: { color: '#111827', fontFamily: FONT.semibold },
+  historyChip: {
+    borderRadius: 9999, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#F1F5F9',
+    paddingHorizontal: 8, paddingVertical: 1,
+  },
+  historyChipText: { color: '#475569' },
+  historyAmount: { fontFamily: FONT.bold, color: '#111827', flexShrink: 0 },
 });
 
 export default ArCollectionScreen;

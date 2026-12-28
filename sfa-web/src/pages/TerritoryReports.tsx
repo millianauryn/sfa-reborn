@@ -22,20 +22,20 @@ export default function TerritoryReports() {
   const docs = data?.documents ?? [];
 
   const perWilayah = Object.values(
-    docs.reduce<Record<string, { wilayah: string; insentif: number; docs: number }>>((acc, d) => {
+    docs.reduce<Record<string, { wilayah: string; nilai: number; docs: number }>>((acc, d) => {
       const key = d.wilayah?.trim() || '(tanpa wilayah)';
-      acc[key] ??= { wilayah: key, insentif: 0, docs: 0 };
-      acc[key].insentif += d.insentifTotal ?? 0;
+      acc[key] ??= { wilayah: key, nilai: 0, docs: 0 };
+      acc[key].nilai += d.grandTotal ?? 0;
       acc[key].docs += 1;
       return acc;
     }, {}),
-  ).sort((a, b) => b.insentif - a.insentif);
+  ).sort((a, b) => b.nilai - a.nilai);
 
   return (
     <main className="flex-1 p-4 xl:p-5 flex flex-col gap-4">
       <PageHeader
         title="Territory Performance Reports"
-        description="Distribusi dokumen dan insentif per wilayah / cabang"
+        description="Distribusi dokumen dan nilai order per wilayah / cabang"
       />
 
       <section className="bg-pure-white border border-light-outline-variant rounded-lg p-4 flex flex-col gap-3">
@@ -60,7 +60,7 @@ export default function TerritoryReports() {
                   contentStyle={{ borderRadius: 8, border: '1px solid #E2E8F0', fontSize: 12, fontFamily: 'Inter' }}
                   formatter={((value: any) => formatIDR(value)) as never}
                 />
-                <Bar dataKey="insentif" name="Insentif" fill="#84CC16" radius={[4, 4, 0, 0]} maxBarSize={36} />
+                <Bar dataKey="nilai" name="Nilai Order" fill="#84CC16" radius={[4, 4, 0, 0]} maxBarSize={36} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -76,7 +76,7 @@ export default function TerritoryReports() {
               <span className="font-title text-title-md text-light-on-surface">{b.name}</span>
               <span className="font-mono text-mono-sm text-light-on-surface-variant">{b.city ?? '-'} • {b.code ?? '-'}</span>
               <span className="font-label text-label-lg tabular-nums text-light-on-surface">
-                {docsInBranch.length} dokumen • {formatIDR(docsInBranch.reduce((s, d) => s + (d.insentifTotal ?? 0), 0))}
+                {docsInBranch.length} dokumen • {formatIDR(docsInBranch.reduce((s, d) => s + (d.grandTotal ?? 0), 0))}
               </span>
             </article>
           );

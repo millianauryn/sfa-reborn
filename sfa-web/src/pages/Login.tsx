@@ -51,7 +51,7 @@ export default function Login() {
           <div>
             <h2 className="text-headline-md text-light-primary">Masuk</h2>
             <p className="text-body-sm text-light-on-surface-variant mt-1">
-              Gunakan akun yang terdaftar di sistem incentive.
+              Gunakan akun yang terdaftar di sistem SFA.
             </p>
           </div>
 

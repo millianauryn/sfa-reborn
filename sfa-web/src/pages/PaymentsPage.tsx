@@ -21,11 +21,13 @@ interface ArResponse {
 interface PaymentRow {
   id: number; outletId: number | null; documentId: number | null;
   amount: number; method: string | null; note: string | null;
+  tenders?: Array<{ method: string; amount: number; reference: string | null }> | null;
+  dueDate?: string | null; materai?: number | null;
   createdAt: string; outletName: string | null;
 }
 interface PaymentsResponse { payments: PaymentRow[]; total: number }
 
-const PAYMENT_METHODS = ['Tunai', 'Transfer', 'Cheq', 'Giro'];
+const PAYMENT_METHODS = ['Tunai', 'Transfer', 'Cheq', 'Giro', 'QRIS'];
 
 export default function PaymentsPage() {
   const queryClient = useQueryClient();
@@ -267,7 +269,11 @@ export default function PaymentsPage() {
                   <td className="py-2 pr-3 font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">{formatDate(p.createdAt)}</td>
                   <td className="py-2 px-3 font-body text-body-sm text-light-on-surface">{p.outletName ?? '-'}</td>
                   <td className="py-2 px-3 font-mono text-mono-sm text-light-on-surface-variant">{p.documentId != null ? `DOC-${String(p.documentId).padStart(4, '0')}` : '-'}</td>
-                  <td className="py-2 px-3 font-label text-label-md text-light-on-surface">{p.method ?? 'Tunai'}</td>
+                  <td className="py-2 px-3 font-label text-label-md text-light-on-surface">
+                    {p.tenders?.length
+                      ? p.tenders.map((t) => `${t.method} ${formatIDR(t.amount)}${t.reference ? ` (${t.reference})` : ''}`).join(' + ')
+                      : p.method ?? 'Tunai'}
+                  </td>
                   <td className="py-2 px-3 text-right font-mono text-mono-sm tabular-nums text-light-on-surface">{formatIDR(p.amount)}</td>
                   <td className="py-2 pl-3 font-body text-body-sm text-light-on-surface-variant max-w-[280px] truncate">{p.note ?? '-'}</td>
                 </tr>

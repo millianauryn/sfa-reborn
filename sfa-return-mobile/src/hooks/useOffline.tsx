@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { AppState } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { useOfflineStore } from '../stores';
@@ -37,7 +37,9 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
     const queue = await loadQueue();
     setQueueCount(queue.length);
     setPendingSync(queue.length);
-    setQueueLabels(queue.map((op) => op.label));
+    // Rendering thousands of cards lags the phone: the Sync screen shows
+    // the first 50 and the rest as a count.
+    setQueueLabels(queue.slice(0, 50).map((op) => op.label));
     return;
   }, [setQueueCount, setPendingSync]);
 
@@ -60,6 +62,26 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
     });
     return () => sub?.remove();
   }, [refreshQueue]);
+
+  // Auto-sync when connectivity returns: GPS points and every other queued
+  // operation drain themselves, no manual Sync tap needed.
+  const wasOnline = useRef(isOnline);
+  useEffect(() => {
+    const cameOnline = isOnline && !wasOnline.current;
+    wasOnline.current = isOnline;
+    if (!cameOnline) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        while (!cancelled) {
+          const outcome = await drainQueue();
+          if (!outcome || outcome.attempted === 0) break;
+        }
+        await refreshQueue();
+      } catch { /* keep the queue for the next attempt */ }
+    })();
+    return () => { cancelled = true; };
+  }, [isOnline, refreshQueue]);
 
   const sync = useCallback(async (): Promise<SyncOutcome | null> => {
     const outcome = await drainQueue();

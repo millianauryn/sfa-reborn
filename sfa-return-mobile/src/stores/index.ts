@@ -11,36 +11,6 @@ export interface User {
   avatarKey?: string;
   avatarColor?: string;
   branchIds: string[];
-  criteriaIds: string[] | null;
-}
-
-export interface GolonganRow {
-  id: string;
-  documentId: string;
-  parentId?: string;
-  label?: string;
-  principalId?: string;
-  brandId?: string;
-  target?: number;
-  achievement?: number;
-  sortOrder: number;
-  isGroup: boolean;
-}
-
-export interface CriteriaRow {
-  id: string;
-  documentId: string;
-  criteriaId: number;
-  label: string;
-  targetUnit?: string;
-  formula?: string;
-  targetValue?: number;
-  achievementValue?: number;
-  percentage?: number;
-  percentageValue?: number;
-  status?: string;
-  incentiveAmount?: number;
-  sortOrder: number;
 }
 
 export interface KwitansiData {
@@ -65,11 +35,9 @@ export interface Document {
   positionId?: number;
   status: 'Draft' | 'Final';
   wilayah?: string;
-  insentifTotal?: number;
+  grandTotal?: number;
   kwitansi?: KwitansiData | null;
   divisi?: string;
-  golonganRows: GolonganRow[];
-  criteriaRows: CriteriaRow[];
 }
 
 // ============ Auth Store ============
@@ -204,11 +172,10 @@ interface MasterDataState {
     id: string; name: string; code?: string; address?: string; city?: string;
     regionId?: string; divisionIds: string[]; regionIds: string[]; isActive: boolean;
   }>;
-  criteria: Array<{ id: number; label: string; targetUnit?: string; sortOrder: number; active: boolean }>;
   positions: Array<{
     id: string; name: string; salesCode?: string;
     positionType: 'BM' | 'SPV' | 'SALES';
-    branchIds: string[]; criteriaIds: string[]; active: boolean;
+    branchIds: string[]; active: boolean;
   }>;
   users: User[];
   setMasterData: (data: Partial<MasterDataState>) => void;
@@ -220,7 +187,6 @@ export const useMasterDataStore = create<MasterDataState>((set) => ({
   brands: [],
   regions: [],
   branches: [],
-  criteria: [],
   positions: [],
   users: [],
   setMasterData: (data) => set(data),

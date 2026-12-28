@@ -122,20 +122,6 @@ if (dbDialect === 'mariadb') {
       branch_id INT NOT NULL,
       PRIMARY KEY (position_id, branch_id)
     );
-    CREATE TABLE IF NOT EXISTS criteria_definitions (
-      id INT AUTO_INCREMENT PRIMARY KEY,
-      label VARCHAR(255) NOT NULL,
-      target_unit VARCHAR(64),
-      formula TEXT,
-      sort_order INT NOT NULL DEFAULT 0,
-      active INT NOT NULL DEFAULT 1,
-      created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
-    );
-    CREATE TABLE IF NOT EXISTS position_criteria (
-      position_id INT NOT NULL,
-      criteria_id INT NOT NULL,
-      PRIMARY KEY (position_id, criteria_id)
-    );
     CREATE TABLE IF NOT EXISTS user_branches (
       user_id INT NOT NULL,
       branch_id INT NOT NULL,
@@ -162,7 +148,6 @@ if (dbDialect === 'mariadb') {
       outlet_id INT,
       status VARCHAR(16) NOT NULL DEFAULT 'Draft',
       wilayah VARCHAR(255),
-      insentif_total DOUBLE,
       subtotal DOUBLE,
       discount_total DOUBLE,
       tax_rate DOUBLE,
@@ -173,33 +158,6 @@ if (dbDialect === 'mariadb') {
       divisi VARCHAR(255),
       created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
-    );
-    CREATE TABLE IF NOT EXISTS golongan_rows (
-      id INT AUTO_INCREMENT PRIMARY KEY,
-      document_id INT NOT NULL,
-      parent_id INT,
-      label VARCHAR(255),
-      principal_id INT,
-      brand_id INT,
-      target DOUBLE,
-      achievement DOUBLE,
-      sort_order INT NOT NULL DEFAULT 0,
-      is_group INT NOT NULL DEFAULT 0
-    );
-    CREATE TABLE IF NOT EXISTS document_criteria_rows (
-      id INT AUTO_INCREMENT PRIMARY KEY,
-      document_id INT NOT NULL,
-      criteria_id INT NOT NULL,
-      label VARCHAR(255) NOT NULL,
-      target_unit VARCHAR(64),
-      formula TEXT,
-      target_value DOUBLE,
-      achievement_value DOUBLE,
-      percentage DOUBLE,
-      percentage_value DOUBLE,
-      status VARCHAR(64),
-      incentive_amount DOUBLE,
-      sort_order INT NOT NULL DEFAULT 0
     );
     CREATE TABLE IF NOT EXISTS order_lines (
       id INT AUTO_INCREMENT PRIMARY KEY,
@@ -270,6 +228,10 @@ if (dbDialect === 'mariadb') {
       document_id INT,
       amount DOUBLE NOT NULL,
       method VARCHAR(32),
+      tenders TEXT,
+      reference VARCHAR(128),
+      due_date VARCHAR(32),
+      materai DOUBLE,
       note TEXT,
       created_by_id INT,
       created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -285,6 +247,32 @@ if (dbDialect === 'mariadb') {
       started_at BIGINT NOT NULL,
       ended_at BIGINT,
       duration_ms INT NOT NULL,
+      created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS stock_requests (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      requested_by_id INT NOT NULL,
+      requested_by VARCHAR(255),
+      salesman VARCHAR(255),
+      branch_id INT,
+      status VARCHAR(16) NOT NULL DEFAULT 'pending',
+      items TEXT NOT NULL,
+      note TEXT,
+      decided_by_id INT,
+      decided_by VARCHAR(255),
+      decided_at VARCHAR(64),
+      created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS invoice_verifications (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      document_id INT NOT NULL,
+      status VARCHAR(16) NOT NULL DEFAULT 'pending',
+      note TEXT,
+      requested_by_id INT NOT NULL,
+      requested_by VARCHAR(255),
+      decided_by_id INT,
+      decided_by VARCHAR(255),
+      decided_at VARCHAR(64),
       created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
     CREATE TABLE IF NOT EXISTS approval_requests (
@@ -334,6 +322,18 @@ if (dbDialect === 'mariadb') {
       updated_by_id INT,
       updated_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+    CREATE TABLE IF NOT EXISTS route_assignments (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      salesman VARCHAR(255) NOT NULL,
+      outlet_id INT NOT NULL,
+      outlet_name VARCHAR(255),
+      is_pjp INT NOT NULL DEFAULT 1,
+      sort_order INT NOT NULL DEFAULT 0,
+      active INT NOT NULL DEFAULT 1,
+      created_by_id INT,
+      created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_route_salesman_outlet (salesman, outlet_id)
+    );
     CREATE TABLE IF NOT EXISTS call_plans (
       id INT AUTO_INCREMENT PRIMARY KEY,
       salesman VARCHAR(255) NOT NULL,
@@ -342,6 +342,8 @@ if (dbDialect === 'mariadb') {
       outlet_name VARCHAR(255),
       is_pjp INT NOT NULL DEFAULT 1,
       status VARCHAR(16) NOT NULL DEFAULT 'planned',
+      pause_reason VARCHAR(255),
+      paused_at VARCHAR(64),
       visited_at VARCHAR(64),
       created_by_id INT,
       created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -355,15 +357,37 @@ if (dbDialect === 'mariadb') {
       is_read INT NOT NULL DEFAULT 0,
       created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+    CREATE TABLE IF NOT EXISTS device_tokens (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      user_id INT NOT NULL,
+      token TEXT NOT NULL UNIQUE,
+      platform VARCHAR(16) NOT NULL DEFAULT 'android',
+      created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS web_subscriptions (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      user_id INT NOT NULL,
+      endpoint TEXT NOT NULL UNIQUE,
+      keys TEXT NOT NULL,
+      created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
   `);
+
+  // Backfill permanent routes from historical daily plans (one-time, ignore dupes).
+  try {
+    await mariadbPool.query(`
+      INSERT IGNORE INTO route_assignments (salesman, outlet_id, outlet_name, is_pjp, sort_order, active, created_by_id)
+      SELECT DISTINCT salesman, outlet_id, outlet_name, is_pjp, 0, 1, created_by_id
+      FROM call_plans WHERE outlet_id IS NOT NULL
+    `);
+  } catch { /* exists / not critical */ }
 
   // MariaDB has no CREATE INDEX IF NOT EXISTS — create, tolerate "exists" errors.
   const indexes = [
     'CREATE INDEX idx_sessions_token ON sessions (token_hash)',
     'CREATE INDEX idx_docs_owner ON incentive_documents (owner_id)',
     'CREATE INDEX idx_docs_period ON incentive_documents (period)',
-    'CREATE INDEX idx_golongan_doc ON golongan_rows (document_id)',
-    'CREATE INDEX idx_criteria_doc ON document_criteria_rows (document_id)',
     'CREATE INDEX idx_tracking_branch ON location_points (branch_id)',
     'CREATE INDEX idx_tracking_salesman ON location_points (salesman)',
     'CREATE INDEX idx_timesessions_date ON time_sessions (session_date)',
@@ -390,8 +414,19 @@ if (dbDialect === 'mariadb') {
     try { await mariadbPool.query(`ALTER TABLE outlets ADD COLUMN ${col}`); } catch { /* exists */ }
   }
   try { await mariadbPool.query('ALTER TABLE users ADD COLUMN device_id VARCHAR(128)'); } catch { /* exists */ }
+  for (const col of ['pause_reason VARCHAR(255)', 'paused_at VARCHAR(64)']) {
+    try { await mariadbPool.query(`ALTER TABLE call_plans ADD COLUMN ${col}`); } catch { /* exists */ }
+  }
+  for (const col of ['tenders TEXT', 'reference VARCHAR(128)', 'due_date VARCHAR(32)', 'materai DOUBLE']) {
+    try { await mariadbPool.query(`ALTER TABLE payments ADD COLUMN ${col}`); } catch { /* exists */ }
+  }
   try { await mariadbPool.query('ALTER TABLE incentive_documents ADD COLUMN outlet_id INT'); } catch { /* exists */ }
-  for (const col of ['subtotal DOUBLE', 'discount_total DOUBLE', 'tax_rate DOUBLE', 'tax_total DOUBLE', 'grand_total DOUBLE', 'photo_url VARCHAR(512)']) {
+  // Permanent routes backfilled from every dated plan row that ever existed.
+  try {
+    await mariadbPool.query(`INSERT IGNORE INTO route_assignments (salesman, outlet_id, outlet_name, is_pjp, sort_order, active, created_by_id)
+      SELECT DISTINCT salesman, outlet_id, outlet_name, is_pjp, 0, 1, created_by_id FROM call_plans WHERE outlet_id IS NOT NULL`);
+  } catch { /* table may not exist on very old installs pre-DDL */ }
+  for (const col of ['subtotal DOUBLE', 'discount_total DOUBLE', 'tax_rate DOUBLE', 'tax_total DOUBLE', 'grand_total DOUBLE', 'photo_url VARCHAR(512)', 'non_pjp INT NOT NULL DEFAULT 0']) {
     try { await mariadbPool.query(`ALTER TABLE incentive_documents ADD COLUMN ${col}`); } catch { /* exists */ }
   }
   try { await mariadbPool.query('ALTER TABLE location_points ADD COLUMN outlet_id INT'); } catch { /* exists */ }
@@ -515,22 +550,6 @@ if (dbDialect === 'mariadb') {
       PRIMARY KEY (position_id, branch_id)
     );
 
-    CREATE TABLE IF NOT EXISTS criteria_definitions (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      label TEXT NOT NULL,
-      target_unit TEXT,
-      formula TEXT,
-      sort_order INTEGER NOT NULL DEFAULT 0,
-      active INTEGER NOT NULL DEFAULT 1,
-      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    );
-
-    CREATE TABLE IF NOT EXISTS position_criteria (
-      position_id INTEGER NOT NULL REFERENCES positions(id),
-      criteria_id INTEGER NOT NULL REFERENCES criteria_definitions(id),
-      PRIMARY KEY (position_id, criteria_id)
-    );
-
     CREATE TABLE IF NOT EXISTS user_branches (
       user_id INTEGER NOT NULL REFERENCES users(id),
       branch_id INTEGER NOT NULL REFERENCES branches(id),
@@ -559,7 +578,6 @@ if (dbDialect === 'mariadb') {
       outlet_id INTEGER,
       status TEXT NOT NULL DEFAULT 'Draft' CHECK (status IN ('Draft', 'Final')),
       wilayah TEXT,
-      insentif_total REAL,
       subtotal REAL,
       discount_total REAL,
       tax_rate REAL,
@@ -570,35 +588,6 @@ if (dbDialect === 'mariadb') {
       divisi TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    );
-
-    CREATE TABLE IF NOT EXISTS golongan_rows (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      document_id INTEGER NOT NULL REFERENCES incentive_documents(id),
-      parent_id INTEGER,
-      label TEXT,
-      principal_id INTEGER,
-      brand_id INTEGER,
-      target REAL,
-      achievement REAL,
-      sort_order INTEGER NOT NULL DEFAULT 0,
-      is_group INTEGER NOT NULL DEFAULT 0
-    );
-
-    CREATE TABLE IF NOT EXISTS document_criteria_rows (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      document_id INTEGER NOT NULL REFERENCES incentive_documents(id),
-      criteria_id INTEGER NOT NULL,
-      label TEXT NOT NULL,
-      target_unit TEXT,
-      formula TEXT,
-      target_value REAL,
-      achievement_value REAL,
-      percentage REAL,
-      percentage_value REAL,
-      status TEXT,
-      incentive_amount REAL,
-      sort_order INTEGER NOT NULL DEFAULT 0
     );
 
     CREATE TABLE IF NOT EXISTS order_lines (
@@ -650,6 +639,10 @@ if (dbDialect === 'mariadb') {
       document_id INTEGER,
       amount REAL NOT NULL,
       method TEXT,
+      tenders TEXT,
+      reference TEXT,
+      due_date TEXT,
+      materai REAL,
       note TEXT,
       created_by_id INTEGER,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -691,6 +684,34 @@ if (dbDialect === 'mariadb') {
       started_at INTEGER NOT NULL,
       ended_at INTEGER,
       duration_ms INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS stock_requests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      requested_by_id INTEGER NOT NULL,
+      requested_by TEXT,
+      salesman TEXT,
+      branch_id INTEGER,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+      items TEXT NOT NULL,
+      note TEXT,
+      decided_by_id INTEGER,
+      decided_by TEXT,
+      decided_at TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS invoice_verifications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      document_id INTEGER NOT NULL REFERENCES incentive_documents(id),
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'verified', 'rejected')),
+      note TEXT,
+      requested_by_id INTEGER NOT NULL,
+      requested_by TEXT,
+      decided_by_id INTEGER,
+      decided_by TEXT,
+      decided_at TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -745,6 +766,19 @@ if (dbDialect === 'mariadb') {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
 
+    CREATE TABLE IF NOT EXISTS route_assignments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      salesman TEXT NOT NULL,
+      outlet_id INTEGER NOT NULL REFERENCES outlets(id),
+      outlet_name TEXT,
+      is_pjp INTEGER NOT NULL DEFAULT 1,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      active INTEGER NOT NULL DEFAULT 1,
+      created_by_id INTEGER,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(salesman, outlet_id)
+    );
+
     CREATE TABLE IF NOT EXISTS call_plans (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       salesman TEXT NOT NULL,
@@ -753,6 +787,8 @@ if (dbDialect === 'mariadb') {
       outlet_name TEXT,
       is_pjp INTEGER NOT NULL DEFAULT 1,
       status TEXT NOT NULL DEFAULT 'planned' CHECK (status IN ('planned', 'visited', 'skipped')),
+      pause_reason TEXT,
+      paused_at TEXT,
       visited_at TEXT,
       created_by_id INTEGER,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -768,11 +804,26 @@ if (dbDialect === 'mariadb') {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
 
+    CREATE TABLE IF NOT EXISTS device_tokens (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      token TEXT NOT NULL UNIQUE,
+      platform TEXT NOT NULL DEFAULT 'android',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS web_subscriptions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      endpoint TEXT NOT NULL UNIQUE,
+      keys TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
     CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token_hash);
     CREATE INDEX IF NOT EXISTS idx_docs_owner ON incentive_documents(owner_id);
     CREATE INDEX IF NOT EXISTS idx_docs_period ON incentive_documents(period);
-    CREATE INDEX IF NOT EXISTS idx_golongan_doc ON golongan_rows(document_id);
-    CREATE INDEX IF NOT EXISTS idx_criteria_doc ON document_criteria_rows(document_id);
     CREATE INDEX IF NOT EXISTS idx_tracking_branch ON location_points(branch_id);
     CREATE INDEX IF NOT EXISTS idx_tracking_salesman ON location_points(salesman);
     CREATE INDEX IF NOT EXISTS idx_timesessions_date ON time_sessions(session_date);
@@ -782,6 +833,15 @@ if (dbDialect === 'mariadb') {
     CREATE INDEX IF NOT EXISTS idx_callplans_date ON call_plans(plan_date, salesman);
     CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, is_read);
   `);
+
+  // Backfill permanent routes from historical daily plans (one-time).
+  try {
+    sqlite.exec(`
+      INSERT OR IGNORE INTO route_assignments (salesman, outlet_id, outlet_name, is_pjp, sort_order, active, created_by_id)
+      SELECT DISTINCT salesman, outlet_id, outlet_name, is_pjp, 0, 1, created_by_id
+      FROM call_plans WHERE outlet_id IS NOT NULL
+    `);
+  } catch { /* exists / not critical */ }
 
   // Existing DBs: add late-arriving columns (idempotent)
   for (const col of ['latitude REAL', 'longitude REAL']) {
@@ -796,8 +856,19 @@ if (dbDialect === 'mariadb') {
     try { sqlite.exec(`ALTER TABLE outlets ADD COLUMN ${col}`); } catch { /* exists */ }
   }
   try { sqlite.exec('ALTER TABLE users ADD COLUMN device_id TEXT'); } catch { /* exists */ }
+  for (const col of ['pause_reason TEXT', 'paused_at TEXT']) {
+    try { sqlite.exec(`ALTER TABLE call_plans ADD COLUMN ${col}`); } catch { /* exists */ }
+  }
+  for (const col of ['tenders TEXT', 'reference TEXT', 'due_date TEXT', 'materai REAL']) {
+    try { sqlite.exec(`ALTER TABLE payments ADD COLUMN ${col}`); } catch { /* exists */ }
+  }
   try { sqlite.exec('ALTER TABLE incentive_documents ADD COLUMN outlet_id INTEGER'); } catch { /* exists */ }
-  for (const col of ['subtotal REAL', 'discount_total REAL', 'tax_rate REAL', 'tax_total REAL', 'grand_total REAL', 'photo_url TEXT']) {
+  // Permanent routes backfilled from every dated plan row that ever existed.
+  try {
+    sqlite.exec(`INSERT OR IGNORE INTO route_assignments (salesman, outlet_id, outlet_name, is_pjp, sort_order, active, created_by_id)
+      SELECT DISTINCT salesman, outlet_id, outlet_name, is_pjp, 0, 1, created_by_id FROM call_plans WHERE outlet_id IS NOT NULL`);
+  } catch { /* table may not exist on very old installs pre-DDL */ }
+  for (const col of ['subtotal REAL', 'discount_total REAL', 'tax_rate REAL', 'tax_total REAL', 'grand_total REAL', 'photo_url TEXT', 'non_pjp INTEGER NOT NULL DEFAULT 0']) {
     try { sqlite.exec(`ALTER TABLE incentive_documents ADD COLUMN ${col}`); } catch { /* exists */ }
   }
   try { sqlite.exec('ALTER TABLE location_points ADD COLUMN outlet_id INTEGER'); } catch { /* exists */ }

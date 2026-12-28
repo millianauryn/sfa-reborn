@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "287914833691",
+    "project_id": "sfa-reborn",
+    "storage_bucket": "sfa-reborn.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:287914833691:android:f50ce7c6d891afe87245be",
+        "android_client_info": {
+          "package_name": "com.sfareturn.mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBvrm3aQZqoqiB2yX4j5ouNfCFoANid_gc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

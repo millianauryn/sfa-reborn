@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   Activity, BadgePercent, BarChart3, Box, CalendarCheck, ChartLine, CheckCircle2,
   ClipboardList, Database, Download, Factory, History, LayoutDashboard, Map, MapPin,
-  Package, Pin, PinOff, ReceiptText, ScrollText,
+  Package, Pin, PinOff, ReceiptText, ScrollText, FileCheck2,
   Search, ShieldCheck, Star, Store, Tag, Undo2, UserRound, Users, Wallet, Warehouse, X,
   type LucideIcon,
 } from 'lucide-react';
@@ -38,6 +38,7 @@ const GROUPS: NavGroup[] = [
       { to: '/call-plan', label: 'Call Plan', icon: CalendarCheck },
       { to: '/payments', label: 'Payments & AR', icon: Wallet },
       { to: '/approvals', label: 'Approval Center', icon: CheckCircle2, badge: 'approval' },
+      { to: '/invoice-verifications', label: 'Verifikasi Invoice', icon: FileCheck2 },
       { to: '/returns', label: 'Returns', icon: Undo2 },
       { to: '/outlet-stocks', label: 'Stock Outlet', icon: Package },
       { to: '/location-stocks', label: 'Stock Gudang & Van', icon: Warehouse },

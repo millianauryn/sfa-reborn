@@ -15,6 +15,16 @@ const MIN_INTERVAL_MS = 60_000;
 if (!TaskManager.isTaskDefined(BACKGROUND_LOCATION_TASK)) {
   TaskManager.defineTask(BACKGROUND_LOCATION_TASK, async ({ data, error }) => {
     if (error) return;
+    // Window guard: record only from today's Start Visit (first outlet)
+    // until End of Day. Keys mirror geofence.ts (kept local here to avoid import cycles).
+    try {
+      const today = new Date().toDateString();
+      const isTodayStamp = (n: number) => !Number.isNaN(n) && new Date(n).toDateString() === today;
+      const sv = Number(await AsyncStorage.getItem('sfa_start_visit'));
+      if (!isTodayStamp(sv)) return;
+      const fd = Number(await AsyncStorage.getItem('sfa_full_day'));
+      if (isTodayStamp(fd)) return;
+    } catch { return; }
     const locations = (data as any)?.locations as Location.LocationObject[] | undefined;
     if (!locations?.length) return;
     const now = Date.now();

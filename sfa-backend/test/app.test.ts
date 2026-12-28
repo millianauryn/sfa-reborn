@@ -1,6 +1,6 @@
 // SFA Return — API tests (in-memory SQLite, no network)
 import { test, expect, beforeAll } from 'bun:test';
-import { eq } from 'drizzle-orm';
+import { eq, and } from 'drizzle-orm';
 
 // Must be set before src/db is imported (dynamic import below happens after this line).
 process.env.DATABASE_PATH = ':memory:';
@@ -197,21 +197,15 @@ test('sync/queue: empty queue returns zero pending', async () => {
 
 let docId: number;
 
-test('create document persists golongan AND criteria rows, and is audited', async () => {
+test('create document ignores legacy golongan/criteria payloads and is audited', async () => {
   const res = await call('POST', '/api/documents', {
     token: superToken,
     body: {
       period: '2026-12',
       formatId: 1,
       salesman: 'SARI',
-      golonganRows: [
-        { label: 'Gol A', target: 100, achievement: 80 },
-        { label: 'Gol B', target: 50, achievement: 60 },
-      ],
-      criteriaRows: [
-        { criteriaId: 1, label: 'EFFECTIVE CALLS', targetValue: 50, achievementValue: 40 },
-        { criteriaId: 4, label: 'TOTAL OMZET', targetValue: 1000000, achievementValue: 900000 },
-      ],
+      golonganRows: [{ label: 'Gol A', target: 100, achievement: 80 }],
+      criteriaRows: [{ criteriaId: 1, label: 'EFFECTIVE CALLS', targetValue: 50, achievementValue: 40 }],
     },
   });
   expect(res.status).toBe(201);
@@ -219,31 +213,27 @@ test('create document persists golongan AND criteria rows, and is audited', asyn
 
   const detail = await call('GET', `/api/documents/${docId}`, { token: superToken });
   expect(detail.status).toBe(200);
-  expect(detail.json.document.golonganRows.length).toBe(2);
-  expect(detail.json.document.criteriaRows.length).toBe(2);
-  expect(detail.json.document.criteriaRows[0].label).toBe('EFFECTIVE CALLS');
+  expect(detail.json.document.golonganRows).toBeUndefined();
+  expect(detail.json.document.criteriaRows).toBeUndefined();
 
   const auditRow = db.select().from(schema.auditLogs)
     .where(eq(schema.auditLogs.action, 'document.create')).all();
   expect(auditRow.length).toBeGreaterThanOrEqual(1);
 });
 
-test('patch replaces child rows when provided', async () => {
+test('patch ignores legacy golongan/criteria payloads', async () => {
   const res = await call('PATCH', `/api/documents/${docId}`, {
     token: superToken,
     body: {
       golonganRows: [{ label: 'Gol A (revised)', target: 120, achievement: 90 }],
-      criteriaRows: [
-        { criteriaId: 1, label: 'EFFECTIVE CALLS', targetValue: 60, achievementValue: 55 },
-      ],
+      criteriaRows: [{ criteriaId: 1, label: 'EFFECTIVE CALLS', targetValue: 60, achievementValue: 55 }],
     },
   });
   expect(res.status).toBe(200);
 
   const detail = await call('GET', `/api/documents/${docId}`, { token: superToken });
-  expect(detail.json.document.golonganRows.length).toBe(1);
-  expect(detail.json.document.golonganRows[0].label).toBe('Gol A (revised)');
-  expect(detail.json.document.criteriaRows.length).toBe(1);
+  expect(detail.json.document.golonganRows).toBeUndefined();
+  expect(detail.json.document.criteriaRows).toBeUndefined();
 });
 
 test('finalize locks the document', async () => {
@@ -285,8 +275,7 @@ test('sync/batch creates documents, records the queue, and returns per-op result
       operations: [
         {
           id: 'op-1', entity: 'document', operation: 'create',
-          payload: { period: '2026-10', formatId: 2, salesman: 'MOBILE',
-            golonganRows: [{ label: 'Gol M', target: 10, achievement: 5 }] },
+          payload: { period: '2026-10', formatId: 2, salesman: 'MOBILE' },
         },
       ],
     },
@@ -631,7 +620,7 @@ test('outlet registration, AR summary, and payment recording', async () => {
   // 2) A Final document linked to this outlet = an open invoice
   const doc = await call('POST', '/api/documents', {
     token: superToken,
-    body: { period: '2026-12', formatId: 1, salesman: 'SARI', outletId, insentifTotal: 4_000_000 },
+    body: { period: '2026-12', formatId: 1, salesman: 'SARI', outletId, orderLines: [{ productId: 1, qty: 40, unitPrice: 100_000 }] },
   });
   expect(doc.status).toBe(201);
   const docId2 = doc.json.document.id;
@@ -701,7 +690,7 @@ test('payment method validation and payment history', async () => {
   const outletId = created.json.outlet.id;
   const doc = await call('POST', '/api/documents', {
     token: superToken,
-    body: { period: '2026-12', formatId: 1, salesman: 'SARI', outletId, insentifTotal: 2_000_000 },
+    body: { period: '2026-12', formatId: 1, salesman: 'SARI', outletId, orderLines: [{ productId: 1, qty: 20, unitPrice: 100_000 }] },
   });
   const docId = doc.json.document.id;
   await call('POST', `/api/documents/${docId}/finalize`, { token: superToken });
@@ -899,7 +888,7 @@ test('P1 summary report aggregates the modules', async () => {
   expect(typeof res.json.collection.byMethod).toBe('object');
   expect(res.json.callPlan.planned).toBeGreaterThan(0);
   expect(res.json.callPlan.visited).toBeGreaterThan(0);
-  expect(typeof res.json.target.percentage).toBe('number');
+  expect(res.json.target).toBeUndefined();
 });
 
 test('sales device binding: a locked account cannot log in from another phone', async () => {
@@ -995,7 +984,7 @@ test('order totals: subtotal, discount, PPN and grand total are computed server-
   expect(d.taxRate).toBe(11);
   expect(d.taxTotal).toBe(17_600); // (190000 - 30000) * 11%
   expect(d.grandTotal).toBe(177_600);
-  expect(d.insentifTotal).toBe(177_600);
+  expect(d.grandTotal).toBe(177_600);
 
   // A discount larger than the subtotal is rejected, not silently clamped
   const bad = await call('POST', '/api/documents', {
@@ -1006,6 +995,42 @@ test('order totals: subtotal, discount, PPN and grand total are computed server-
     },
   });
   expect(bad.status).toBe(422);
+});
+
+test('source guard: no sqlite-only .run()/.all()/.get() remain in app/session (MariaDB builders are thenables)', async () => {
+  const { readFileSync } = await import('fs');
+  for (const f of ['app.ts', 'session.ts']) {
+    const src = readFileSync(`src/${f}`, 'utf8');
+    expect(src.includes('.run()')).toBe(false);
+    expect(src.includes('.all()')).toBe(false);
+    expect(src.includes('.get()')).toBe(false);
+  }
+});
+
+test('non-PJP flag: stored on create and returned in detail/list', async () => {
+  const flagged = await call('POST', '/api/documents', {
+    token: superToken,
+    body: { period: '2026-12', formatId: 1, salesman: 'SARI', outletId: 9, nonPjp: true },
+  });
+  expect(flagged.status).toBe(201);
+  expect(flagged.json.document.nonPjp).toBe(1);
+
+  const detail = await call('GET', `/api/documents/${flagged.json.document.id}`, { token: superToken });
+  expect(detail.json.document.nonPjp).toBe(1);
+
+  const plain = await call('POST', '/api/documents', {
+    token: superToken,
+    body: { period: '2026-12', formatId: 1, salesman: 'SARI', outletId: 9 },
+  });
+  expect(plain.status).toBe(201);
+  expect(plain.json.document.nonPjp).toBe(0);
+
+  // Flag can be corrected via PATCH while still Draft
+  const upd = await call('PATCH', `/api/documents/${plain.json.document.id}`, {
+    token: superToken, body: { nonPjp: true },
+  });
+  expect(upd.status).toBe(200);
+  expect(upd.json.document.nonPjp).toBe(1);
 });
 
 test('photo upload returns a served file and documents store its URL', async () => {
@@ -1095,6 +1120,314 @@ test('change own password requires the current one', async () => {
     body: { username: 'pwuser', password: 'password2', deviceId: 'dev-pw' },
   });
   expect(relogin.status).toBe(200);
+});
+
+test('multi-tender payments: sum must match, tenders are stored and returned', async () => {
+  const badSum = await call('POST', '/api/payments', {
+    token: superToken,
+    body: { outletId: 1, amount: 100_000, tenders: [{ method: 'Tunai', amount: 60_000 }] },
+  });
+  expect(badSum.status).toBe(422);
+
+  const badMethod = await call('POST', '/api/payments', {
+    token: superToken,
+    body: { outletId: 1, amount: 100_000, tenders: [{ method: 'Bitcoin', amount: 100_000 }] },
+  });
+  expect(badMethod.status).toBe(422);
+
+  const ok = await call('POST', '/api/payments', {
+    token: superToken,
+    body: {
+      outletId: 1, amount: 100_000,
+      tenders: [
+        { method: 'Tunai', amount: 60_000 },
+        { method: 'Transfer', amount: 40_000, reference: 'TRX-99' },
+      ],
+      dueDate: '2027-01-15', materai: 10_000,
+    },
+  });
+  expect(ok.status).toBe(201);
+  expect(ok.json.payment.method).toBe('Multi');
+  expect(ok.json.payment.dueDate).toBe('2027-01-15');
+
+  const list = await call('GET', '/api/payments?outlet_id=1&limit=5', { token: superToken });
+  const saved = list.json.payments.find((p: any) => p.id === ok.json.payment.id);
+  expect(saved.tenders.length).toBe(2);
+  expect(saved.tenders[1].reference).toBe('TRX-99');
+  expect(saved.materai).toBe(10_000);
+});
+
+test('invoice verification: request, list, decide, double decide is 409', async () => {
+  const doc = await call('POST', '/api/documents', {
+    token: superToken, body: { period: '2026-12', formatId: 1, salesman: 'SARI' },
+  });
+  const docId = doc.json.document.id;
+
+  const created = await call('POST', '/api/invoice-verifications', {
+    token: superToken, body: { documentId: docId, note: 'Cek faktur' },
+  });
+  expect(created.status).toBe(201);
+  expect(created.json.verification.status).toBe('pending');
+
+  const dup = await call('POST', '/api/invoice-verifications', { token: superToken, body: { documentId: docId } });
+  expect(dup.status).toBe(409);
+
+  const list = await call('GET', '/api/invoice-verifications?status=pending', { token: superToken });
+  expect(list.json.verifications.some((v: any) => v.id === created.json.verification.id)).toBe(true);
+  expect(list.json.verifications[0].document).toBeTruthy();
+
+  const decided = await call('POST', `/api/invoice-verifications/${created.json.verification.id}/decide`, {
+    token: superToken, body: { status: 'verified' },
+  });
+  expect(decided.status).toBe(200);
+  expect(decided.json.verification.status).toBe('verified');
+
+  const again = await call('POST', `/api/invoice-verifications/${created.json.verification.id}/decide`, {
+    token: superToken, body: { status: 'rejected' },
+  });
+  expect(again.status).toBe(409);
+
+  const missing = await call('POST', '/api/invoice-verifications', { token: superToken, body: {} });
+  expect(missing.status).toBe(422);
+});
+
+test('stock van request moves stock on approval and unloading reverses it', async () => {
+  await call('PUT', '/api/location-stocks', {
+    token: superToken,
+    body: { stockType: 'warehouse', branchId: 1, productId: 1, productName: 'Brand A', qty: 20 },
+  });
+
+  const created = await call('POST', '/api/stock-requests', {
+    token: superToken,
+    body: { branchId: 1, items: [{ productId: 1, productName: 'Brand A', qty: 5 }] },
+  });
+  expect(created.status).toBe(201);
+  expect(created.json.request.status).toBe('pending');
+  const id = created.json.request.id;
+
+  const decided = await call('POST', `/api/stock-requests/${id}/decide`, {
+    token: superToken, body: { status: 'approved' },
+  });
+  expect(decided.status).toBe(200);
+  expect(decided.json.request.status).toBe('approved');
+
+  const wh = await call('GET', '/api/location-stocks?type=warehouse&branch_id=1', { token: superToken });
+  expect(wh.json.stocks.find((s: any) => s.productId === 1).qty).toBe(15);
+  const van = await call('GET', '/api/location-stocks?type=van&salesman=super', { token: superToken });
+  expect(van.json.stocks.find((s: any) => s.productId === 1).qty).toBe(5);
+
+  const unload = await call('POST', '/api/unloading', {
+    token: superToken,
+    body: { branchId: 1, items: [{ productId: 1, productName: 'Brand A', qty: 5 }] },
+  });
+  expect(unload.status).toBe(200);
+
+  const wh2 = await call('GET', '/api/location-stocks?type=warehouse&branch_id=1', { token: superToken });
+  expect(wh2.json.stocks.find((s: any) => s.productId === 1).qty).toBe(20);
+  const van2 = await call('GET', '/api/location-stocks?type=van&salesman=super', { token: superToken });
+  expect(van2.json.stocks.find((s: any) => s.productId === 1).qty).toBe(0);
+
+  const bad = await call('POST', '/api/stock-requests', { token: superToken, body: { items: [] } });
+  expect(bad.status).toBe(422);
+});
+
+test('push tokens: register upserts per token, delete removes own token', async () => {
+  const token = 'ExponentPushToken[test-device]';
+  const reg = await call('POST', '/api/devices/push-token', {
+    token: superToken, body: { token, platform: 'android' },
+  });
+  expect(reg.status).toBe(200);
+  const again = await call('POST', '/api/devices/push-token', {
+    token: superToken, body: { token, platform: 'android' },
+  });
+  expect(again.status).toBe(200);
+  const rows = db.select().from(schema.deviceTokens)
+    .where(eq(schema.deviceTokens.token, token)).all();
+  expect(rows.length).toBe(1);
+
+  const bad = await call('POST', '/api/devices/push-token', { token: superToken, body: {} });
+  expect(bad.status).toBe(422);
+
+  const del = await call('DELETE', `/api/devices/push-token?token=${encodeURIComponent(token)}`, { token: superToken });
+  expect(del.status).toBe(200);
+  expect(db.select().from(schema.deviceTokens)
+    .where(eq(schema.deviceTokens.token, token)).all().length).toBe(0);
+});
+
+test('web push subscriptions: upsert by endpoint, vapid key endpoint responds', async () => {
+  const subscription = { endpoint: 'https://push.example/abc', keys: { p256dh: 'p', auth: 'a' } };
+  const reg = await call('POST', '/api/web-subscriptions', { token: superToken, body: { subscription } });
+  expect(reg.status).toBe(200);
+  const again = await call('POST', '/api/web-subscriptions', { token: superToken, body: { subscription } });
+  expect(again.status).toBe(200);
+  expect(db.select().from(schema.webSubscriptions)
+    .where(eq(schema.webSubscriptions.endpoint, subscription.endpoint)).all().length).toBe(1);
+
+  const keyRes = await call('GET', '/api/push/vapid-public-key', { token: superToken });
+  expect(keyRes.status).toBe(200);
+  expect('publicKey' in keyRes.json).toBe(true);
+
+  const del = await call('DELETE', '/api/web-subscriptions', {
+    token: superToken, body: { endpoint: subscription.endpoint },
+  });
+  expect(del.status).toBe(200);
+  expect(db.select().from(schema.webSubscriptions)
+    .where(eq(schema.webSubscriptions.endpoint, subscription.endpoint)).all().length).toBe(0);
+});
+
+test('notifications: call plan creation pings the salesman, return creation pings approvers', async () => {
+  const created = await call('POST', '/api/users', {
+    token: superToken,
+    body: { username: 'salesnotif', password: 'sales1234', role: 'sales' },
+  });
+  expect(created.status).toBe(201);
+  const sales1 = created.json.user;
+  const before = db.select().from(schema.notifications)
+    .where(eq(schema.notifications.userId, sales1.id)).all().length;
+
+  const cp = await call('POST', '/api/call-plans', {
+    token: superToken,
+    body: { salesman: 'salesnotif', planDate: '2026-12-27', outletId: 1 },
+  });
+  expect(cp.status).toBe(201);
+  const afterRows = db.select().from(schema.notifications)
+    .where(eq(schema.notifications.userId, sales1.id)).all();
+  expect(afterRows.length).toBe(before + 1);
+  expect(afterRows.some((n: any) => n.type === 'callplan')).toBe(true);
+
+  const ret = await call('POST', '/api/returns', {
+    token: superToken,
+    body: { reason: 'Produk rusak', amount: 1000, outletId: 1 },
+  });
+  expect(ret.status).toBe(201);
+  const superUser = db.select().from(schema.users)
+    .where(eq(schema.users.username, 'super')).all()[0];
+  const superNotifs = db.select().from(schema.notifications)
+    .where(eq(schema.notifications.userId, superUser.id)).all();
+  expect(superNotifs.some((n: any) => n.type === 'return')).toBe(true);
+});
+
+test('notifications: closed time sessions ping once, synced PJP order reports EC progress', async () => {
+  const superUser = db.select().from(schema.users)
+    .where(eq(schema.users.username, 'super')).all()[0];
+  const notifsOf = (uid: number, type: string) => db.select().from(schema.notifications)
+    .where(and(eq(schema.notifications.userId, uid), eq(schema.notifications.type, type))).all();
+
+  const startedAt = Date.now() - 20 * 60_000;
+  const payload = {
+    id: 'ts-notif-1', type: 'visit', outletId: 1, outletName: 'Toko Notif',
+    startedAt, endedAt: Date.now(), durationMs: 20 * 60_000,
+  };
+  const beforeVisit = notifsOf(superUser.id, 'visit').length;
+  for (let i = 0; i < 2; i++) {
+    const res = await call('POST', '/api/sync/batch', {
+      token: superToken,
+      body: {
+        deviceId: 'test-device',
+        operations: [{ id: `op-ts-notif-${i}`, entity: 'time_session', operation: 'create', payload }],
+      },
+    });
+    expect(res.status).toBe(200);
+  }
+  expect(notifsOf(superUser.id, 'visit').length).toBe(beforeVisit + 1);
+
+  // EC: salesman with a visited PJP plan today syncs an order for that outlet.
+  const created = await call('POST', '/api/users', {
+    token: superToken,
+    body: { username: 'salerec', password: 'sales1234', role: 'sales' },
+  });
+  expect(created.status).toBe(201);
+  const today = new Date().toISOString().slice(0, 10);
+  const cp = await call('POST', '/api/call-plans', {
+    token: superToken,
+    body: { salesman: 'salerec', planDate: today, outletId: 1 },
+  });
+  expect(cp.status).toBe(201);
+  const patched = await call('PATCH', `/api/call-plans/${cp.json.plan.id}`, {
+    token: superToken, body: { status: 'visited' },
+  });
+  expect(patched.status).toBe(200);
+
+  const ecLogin = await call('POST', '/api/auth/login', {
+    body: { username: 'salerec', password: 'sales1234' },
+  });
+  const sync = await call('POST', '/api/sync/batch', {
+    token: ecLogin.json.token,
+    body: {
+      deviceId: 'test-device',
+      operations: [{
+        id: 'op-ec-1', entity: 'document', operation: 'create',
+        payload: { period: '2026-12', formatId: 1, salesman: 'salerec', outletId: 1 },
+      }],
+    },
+  });
+  expect(sync.json.synced).toBe(1);
+  const ecNotifs = notifsOf(created.json.user.id, 'order');
+  expect(ecNotifs.length).toBeGreaterThan(0);
+  expect(ecNotifs[ecNotifs.length - 1].title).toContain('Effective Call 1/1 PJP');
+});
+
+test('notifications: finalizing a document pings billing to the assigned salesman', async () => {
+  const created = await call('POST', '/api/users', {
+    token: superToken,
+    body: { username: 'salesbill', password: 'sales1234', role: 'sales' },
+  });
+  expect(created.status).toBe(201);
+  const doc = await call('POST', '/api/documents', {
+    token: superToken,
+    body: {
+      period: '2026-12', formatId: 1, salesman: 'salesbill', outletId: 1,
+      orderLines: [{ productId: 1, qty: 2, unitPrice: 50_000 }],
+    },
+  });
+  expect(doc.status).toBe(201);
+  await call('POST', `/api/documents/${doc.json.document.id}/finalize`, { token: superToken });
+  const rows = db.select().from(schema.notifications)
+    .where(and(
+      eq(schema.notifications.userId, created.json.user.id),
+      eq(schema.notifications.type, 'billing'),
+    )).all();
+  expect(rows.length).toBe(1);
+  expect(rows[0].title).toBe('Tagihan baru');
+});
+
+test('permanent route generates fresh daily PJP rows that reset each day', async () => {
+  const created = await call('POST', '/api/users', {
+    token: superToken,
+    body: { username: 'salesroute', password: 'sales1234', role: 'sales' },
+  });
+  expect(created.status).toBe(201);
+
+  const day1 = '2026-12-20';
+  const day2 = '2026-12-21';
+  const assigned = await call('POST', '/api/call-plans', {
+    token: superToken,
+    body: { salesman: 'salesroute', planDate: day1, outletId: 1 },
+  });
+  expect(assigned.status).toBe(201);
+
+  // Mark day1 visited.
+  const patched = await call('PATCH', `/api/call-plans/${assigned.json.plan.id}`, {
+    token: superToken, body: { status: 'visited' },
+  });
+  expect(patched.status).toBe(200);
+
+  // Day2 read generates a fresh planned row from the permanent route.
+  const gen = await call('GET', `/api/call-plans?date=${day2}&salesman=salesroute`, { token: superToken });
+  expect(gen.status).toBe(200);
+  expect(gen.json.plans.length).toBe(1);
+  expect(gen.json.plans[0].status).toBe('planned');
+  expect(gen.json.plans[0].outletId).toBe(1);
+
+  // Day1 row is untouched (still visited), generation did not duplicate it.
+  const back = await call('GET', `/api/call-plans?date=${day1}&salesman=salesroute`, { token: superToken });
+  expect(back.json.plans.length).toBe(1);
+  expect(back.json.plans[0].status).toBe('visited');
+
+  // The assignment itself is permanent: exactly one route row.
+  const routes = db.select().from(schema.routeAssignments)
+    .where(eq(schema.routeAssignments.salesman, 'salesroute')).all();
+  expect(routes.length).toBe(1);
 });
 
 // ============ Seed ============

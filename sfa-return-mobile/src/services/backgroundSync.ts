@@ -36,3 +36,13 @@ export async function registerBackgroundSync(): Promise<boolean> {
     return false;
   }
 }
+
+// Sync is manual now: remove the background registration if an older build
+// installed it.
+export async function disableBackgroundSync(): Promise<void> {
+  try {
+    if (await TaskManager.isTaskRegisteredAsync(BACKGROUND_SYNC_TASK)) {
+      await BackgroundFetch.unregisterTaskAsync(BACKGROUND_SYNC_TASK);
+    }
+  } catch { /* nothing registered */ }
+}

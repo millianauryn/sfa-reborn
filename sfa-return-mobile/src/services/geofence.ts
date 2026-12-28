@@ -7,6 +7,7 @@
 // Every transition is persisted to the local time_sessions SQLite table.
 import * as Location from 'expo-location';
 import { AppState } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { getLocalDb } from '../db/local';
 import { api } from '../utils/api';
@@ -14,6 +15,15 @@ import { enqueue, loadQueue } from './offlineQueue';
 import { dayStartMs, haversineM, nextGeofenceState, OUTLET_RADIUS_M, sumTodayTotals } from './geofenceCore';
 
 export type GeofenceMode = 'travel' | 'visit' | 'break';
+
+// True when Full Day was pressed today: field inputs are locked until the
+// next day's Absen Go.
+export function isDayClosed(): boolean {
+  const fd = useGeofenceStore.getState().fullDayAt;
+  return fd != null && new Date(fd).toDateString() === new Date().toDateString();
+}
+
+export const DAY_CLOSED_MESSAGE = 'Hari kerja sudah ditutup. Absen Go lagi besok.';
 
 interface OutletRef {
   id: number;
@@ -41,10 +51,18 @@ export interface GeofenceState {
   watching: boolean;
   istirahat: boolean;           // user pressed the break button
   lastAccuracy: number | null;
+  goStarted: boolean;           // work day started (Go pressed or first outlet)
+  goAt: number | null;
+  startVisitAt: number | null;  // first outlet entry: GPS recording window opens
+  backToOfficeAt: number | null;
+  fullDayAt: number | null;
 
   startWatching: () => Promise<void>;
   stopWatching: () => void;
   toggleIstirahat: () => void;
+  pressGo: () => void;
+  pressBackToOffice: () => void;
+  pressFullDay: () => void;
 }
 
 let watchSub: Location.LocationSubscription | null = null;
@@ -54,6 +72,36 @@ let appStateSub: { remove: () => void } | null = null;
 let firstFixPending = false;
 let outlets: OutletRef[] = [];
 let outletsLoaded = false;
+
+// The work day starts on Go (or at the first outlet) and survives restarts.
+const GO_KEY = 'sfa_go_started';
+const SV_KEY = 'sfa_start_visit';
+const BTO_KEY = 'sfa_back_to_office';
+const FD_KEY = 'sfa_full_day';
+const isToday = (ms: number): boolean => new Date(ms).toDateString() === new Date().toDateString();
+async function saveGo(at: number | null): Promise<void> {
+  try {
+    if (at == null) await AsyncStorage.removeItem(GO_KEY);
+    else await AsyncStorage.setItem(GO_KEY, String(at));
+  } catch { /* non-critical */ }
+}
+async function saveStamp(key: string, at: number | null): Promise<void> {
+  try {
+    if (at == null) await AsyncStorage.removeItem(key);
+    else await AsyncStorage.setItem(key, String(at));
+  } catch { /* non-critical */ }
+}
+
+/**
+ * Start Visit opens the GPS recording window (first outlet entry today).
+ * The background task reads the same stamp, so recording starts here even
+ * though timers for the office-to-first-outlet leg are never billed.
+ */
+function markStartVisit(now: number): void {
+  if (useGeofenceStore.getState().startVisitAt) return;
+  useGeofenceStore.setState({ startVisitAt: now });
+  void saveStamp(SV_KEY, now);
+}
 
 function localDate(ms: number): string {
   const d = new Date(ms);
@@ -145,6 +193,66 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
   watching: false,
   istirahat: false,
   lastAccuracy: null,
+  goStarted: false,
+  goAt: null,
+  startVisitAt: null,
+  backToOfficeAt: null,
+  fullDayAt: null,
+
+  pressGo: () => {
+    const s = get();
+    // Sequential day: Go only once, never after the day is closed.
+    if (s.goStarted || s.fullDayAt) return;
+    const now = Date.now();
+    set({ goStarted: true, goAt: now, sessionStart: now });
+    void saveGo(now);
+  },
+
+  pressBackToOffice: () => {
+    const s = get();
+    const now = Date.now();
+    // Only after Go, once, and before End of Day.
+    if (!s.goStarted || s.backToOfficeAt || s.fullDayAt) return;
+    if (s.watching) {
+      persistSession(s.mode, s.currentOutlet?.id ?? null, s.currentOutlet?.name ?? null, s.sessionStart, now);
+    }
+    const ms = Math.max(0, now - s.sessionStart);
+    set({
+      backToOfficeAt: now,
+      sessionStart: now,
+      todayTotals: { ...s.todayTotals, [s.mode]: s.todayTotals[s.mode] + ms },
+      perOutletToday: s.mode === 'visit' && s.currentOutlet
+        ? {
+            ...s.perOutletToday,
+            [s.currentOutlet.id]: {
+              name: s.currentOutlet.name,
+              ms: (s.perOutletToday[s.currentOutlet.id]?.ms ?? 0) + ms,
+            },
+          }
+        : s.perOutletToday,
+    });
+    void saveStamp(BTO_KEY, now);
+  },
+
+  pressFullDay: () => {
+    const s = get();
+    const now = Date.now();
+    // End of Day requires Back to Office first: the day cannot be skipped.
+    if (!s.backToOfficeAt || s.fullDayAt) return;
+    if (s.watching) {
+      persistSession(s.mode, s.currentOutlet?.id ?? null, s.currentOutlet?.name ?? null, s.sessionStart, now);
+    }
+    const ms = Math.max(0, now - s.sessionStart);
+    set({
+      fullDayAt: now,
+      sessionStart: now,
+      todayTotals: { ...s.todayTotals, [s.mode]: s.todayTotals[s.mode] + ms },
+    });
+    void saveStamp(FD_KEY, now);
+    // Day closed: stop GPS watching entirely — nothing records or syncs
+    // GPS after End of Day until tomorrow's Absen Go.
+    get().stopWatching();
+  },
 
   startWatching: async () => {
     if (get().watching) return;
@@ -161,13 +269,37 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
       dayStartMs(Date.now()),
     );
 
+    let goAt: number | null = null;
+    let svAt: number | null = null;
+    let btoAt: number | null = null;
+    let fullDayAt: number | null = null;
+    try {
+      const raw = await AsyncStorage.getItem(GO_KEY);
+      const n = Number(raw);
+      if (raw && !Number.isNaN(n) && isToday(n)) goAt = n;
+      const sv = Number(await AsyncStorage.getItem(SV_KEY));
+      if (sv && isToday(sv)) svAt = sv;
+      const b = Number(await AsyncStorage.getItem(BTO_KEY));
+      if (b && isToday(b)) btoAt = b;
+      const f = Number(await AsyncStorage.getItem(FD_KEY));
+      if (f && isToday(f)) fullDayAt = f;
+    } catch { /* non-critical */ }
+
     firstFixPending = true;
     set({
-      watching: true,
+      watching: fullDayAt == null,
+      goStarted: goAt != null,
+      goAt,
+      startVisitAt: svAt,
+      backToOfficeAt: btoAt,
+      fullDayAt,
       sessionStart: Date.now(),
       todayTotals: rebuilt.todayTotals,
       perOutletToday: rebuilt.perOutletToday,
     });
+
+    // Day already closed today: GPS window (Go to End of Day) is over.
+    if (fullDayAt) return;
 
     // Persist the running session when the app goes to background (kill-safe),
     // and do not bill the suspended interval after it comes back.
@@ -218,6 +350,7 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
           if (!state.istirahat) {
             const near = nearestOutlet(latitude, longitude);
             const inOutlet = near && near.distanceM <= OUTLET_RADIUS_M ? near.outlet : null;
+            if (inOutlet) markStartVisit(now);
             set({
               mode: inOutlet ? 'visit' : 'travel',
               currentOutlet: inOutlet,
@@ -229,6 +362,58 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
           // Break already has its sessionStart from the toggle: keep it, the
           // segment is real time and must not be dropped.
           set({ lastAccuracy: accuracy ?? null });
+          return;
+        }
+
+        // Work day not started: bill nothing. Go (manual) or reaching the
+        // first outlet starts it, matching the ESKA work order.
+        if (!state.goStarted) {
+          const near = nearestOutlet(latitude, longitude);
+          const inOutlet = near && near.distanceM <= OUTLET_RADIUS_M ? near.outlet : null;
+          if (!inOutlet) {
+            set({ mode: 'travel', currentOutlet: null, sessionStart: now, lastAccuracy: accuracy ?? null });
+            return;
+          }
+          void saveGo(now);
+          markStartVisit(now);
+          set({
+            goStarted: true, goAt: now,
+            mode: 'visit', currentOutlet: inOutlet, sessionStart: now,
+            lastAccuracy: accuracy ?? null,
+          });
+          return;
+        }
+
+        // Day closed: bill nothing more until tomorrow.
+        if (state.fullDayAt) {
+          set({ sessionStart: now });
+          return;
+        }
+
+        // Back at the office: travel timer already stopped at BTO press.
+        // Keep watching (GPS still records until End of Day) but bill nothing.
+        if (state.backToOfficeAt) {
+          set({ sessionStart: now, lastAccuracy: accuracy ?? null });
+          return;
+        }
+
+        // Before the first outlet (Start Visit): GPS may detect the outlet
+        // but nothing is billed or recorded yet — the office-to-first-outlet
+        // leg has no timer. Entering the radius opens the window at visit.
+        if (!state.startVisitAt && state.mode !== 'visit' && Object.keys(state.perOutletToday).length === 0) {
+          const near = nearestOutlet(latitude, longitude);
+          const inOutlet = near && near.distanceM <= OUTLET_RADIUS_M ? near.outlet : null;
+          if (!inOutlet) {
+            set({ sessionStart: now, lastAccuracy: accuracy ?? null });
+            return;
+          }
+          markStartVisit(now);
+          set({
+            mode: 'visit',
+            currentOutlet: inOutlet,
+            sessionStart: now,
+            lastAccuracy: accuracy ?? null,
+          });
           return;
         }
 
@@ -266,7 +451,8 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
   stopWatching: () => {
     const s = useGeofenceStore.getState();
     // Close the running session so no time is lost when the app logs out.
-    if (s.watching) {
+    // Skipped after End of Day: pressFullDay already closed the segment.
+    if (s.watching && !s.fullDayAt) {
       persistSession(s.mode, s.currentOutlet?.id ?? null, s.currentOutlet?.name ?? null, s.sessionStart, Date.now());
     }
     if (watchSub) {
@@ -282,8 +468,12 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
 
   toggleIstirahat: () => {
     const state = get();
+    // Day closed: no timer may run again until tomorrow's Absen Go.
+    if (state.fullDayAt) return;
     const now = Date.now();
-    if (state.istirahat) {
+    // `mode` can be 'break' while the flag is out of sync (app restart), so
+    // either one means the break is active and the next press resumes work.
+    if (state.istirahat || state.mode === 'break') {
       // Resume: close the break session, restart travel until the next fix
       persistSession('break', null, null, state.sessionStart, now);
       set((s) => ({
@@ -316,5 +506,6 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
 /** Live stopwatch display value for the current session (ms so far, uncommitted). */
 export function currentSessionMs(): number {
   const s = useGeofenceStore.getState();
+  if (s.fullDayAt) return 0;
   return Date.now() - s.sessionStart;
 }

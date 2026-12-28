@@ -4,24 +4,24 @@ import Svg, { Path, Circle, Rect, Line, Polygon, Polyline, G, Defs, Stop, Linear
 
 type IconProps = { size?: number; color?: string; filled?: boolean };
 
-const sw = 2;
+const sw = 1.8;
 const cap = 'round' as const;
 const join = 'round' as const;
 
 // Dashboard Icon
 export const DashboardIcon: React.FC<IconProps> = ({ size = 24, color = '#111827', filled = false }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Rect x={3} y={3} width={7} height={9} rx={1} stroke={color} strokeWidth={sw} fill={filled ? color : 'none'} strokeLinecap={cap} strokeLinejoin={join} />
-    <Rect x={14} y={3} width={7} height={5} rx={1} stroke={color} strokeWidth={sw} fill={filled ? color : 'none'} strokeLinecap={cap} strokeLinejoin={join} />
-    <Rect x={14} y={12} width={7} height={9} rx={1} stroke={color} strokeWidth={sw} fill={filled ? color : 'none'} strokeLinecap={cap} strokeLinejoin={join} />
-    <Rect x={3} y={16} width={7} height={5} rx={1} stroke={color} strokeWidth={sw} fill={filled ? color : 'none'} strokeLinecap={cap} strokeLinejoin={join} />
+    <Rect x={3} y={3} width={7} height={9} rx={1} stroke={color} strokeWidth={sw} fill="none" strokeLinecap={cap} strokeLinejoin={join} />
+    <Rect x={14} y={3} width={7} height={5} rx={1} stroke={color} strokeWidth={sw} fill="none" strokeLinecap={cap} strokeLinejoin={join} />
+    <Rect x={14} y={12} width={7} height={9} rx={1} stroke={color} strokeWidth={sw} fill="none" strokeLinecap={cap} strokeLinejoin={join} />
+    <Rect x={3} y={16} width={7} height={5} rx={1} stroke={color} strokeWidth={sw} fill="none" strokeLinecap={cap} strokeLinejoin={join} />
   </Svg>
 );
 
 // Orders Icon
 export const OrdersIcon: React.FC<IconProps> = ({ size = 24, color = '#111827', filled = false }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" stroke={color} strokeWidth={sw} fill={filled ? color : 'none'} strokeLinecap={cap} strokeLinejoin={join} />
+    <Path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" stroke={color} strokeWidth={sw} fill="none" strokeLinecap={cap} strokeLinejoin={join} />
     <Path d="M8 7h8" stroke={color} strokeWidth={sw} strokeLinecap={cap} />
     <Path d="M8 11h8" stroke={color} strokeWidth={sw} strokeLinecap={cap} />
     <Path d="M8 15h5" stroke={color} strokeWidth={sw} strokeLinecap={cap} />
@@ -31,9 +31,9 @@ export const OrdersIcon: React.FC<IconProps> = ({ size = 24, color = '#111827', 
 // Sync Icon
 export const SyncIcon: React.FC<IconProps> = ({ size = 24, color = '#111827', filled = false }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" stroke={color} strokeWidth={sw} fill={filled ? color : 'none'} strokeLinecap={cap} strokeLinejoin={join} />
+    <Path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" stroke={color} strokeWidth={sw} fill="none" strokeLinecap={cap} strokeLinejoin={join} />
     <Path d="M3 3v5h5" stroke={color} strokeWidth={sw} strokeLinecap={cap} strokeLinejoin={join} />
-    <Path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" stroke={color} strokeWidth={sw} fill={filled ? color : 'none'} strokeLinecap={cap} strokeLinejoin={join} />
+    <Path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" stroke={color} strokeWidth={sw} fill="none" strokeLinecap={cap} strokeLinejoin={join} />
     <Path d="M16 16h5v5" stroke={color} strokeWidth={sw} strokeLinecap={cap} strokeLinejoin={join} />
   </Svg>
 );
@@ -41,8 +41,8 @@ export const SyncIcon: React.FC<IconProps> = ({ size = 24, color = '#111827', fi
 // User/Profile Icon
 export const UserIcon: React.FC<IconProps> = ({ size = 24, color = '#111827', filled = false }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" stroke={color} strokeWidth={sw} fill={filled ? color : 'none'} strokeLinecap={cap} strokeLinejoin={join} />
-    <Circle cx={9} cy={7} r={4} stroke={color} strokeWidth={sw} fill={filled ? color : 'none'} />
+    <Path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" stroke={color} strokeWidth={sw} fill="none" strokeLinecap={cap} strokeLinejoin={join} />
+    <Circle cx={9} cy={7} r={4} stroke={color} strokeWidth={sw} fill="none" />
   </Svg>
 );
 

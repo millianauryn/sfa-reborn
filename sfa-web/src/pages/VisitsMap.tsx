@@ -483,7 +483,7 @@ export default function VisitsMap() {
                         <div className="flex items-center justify-between gap-2 min-w-[165px]">
                           <span className="font-body text-body-sm text-light-on-surface leading-tight">
                             {r.doc
-                              ? `${r.doc.product ?? '-'} • ${formatIDR(r.doc.insentifTotal)}`
+                              ? `${r.doc.product ?? '-'} • ${formatIDR(r.doc.grandTotal)}`
                               : '-'}
                           </span>
                           <span className="w-6 h-6 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal inline-flex items-center justify-center shrink-0">

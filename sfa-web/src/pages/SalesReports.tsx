@@ -42,21 +42,21 @@ export default function SalesReports() {
   const docs = data?.documents ?? [];
 
   const perSalesman = Object.values(
-    docs.reduce<Record<string, { salesman: string; insentif: number; docs: number; final: number }>>((acc, d) => {
+    docs.reduce<Record<string, { salesman: string; nilai: number; docs: number; final: number }>>((acc, d) => {
       const key = d.salesman ?? '(tanpa salesman)';
-      acc[key] ??= { salesman: key, insentif: 0, docs: 0, final: 0 };
-      acc[key].insentif += d.insentifTotal ?? 0;
+      acc[key] ??= { salesman: key, nilai: 0, docs: 0, final: 0 };
+      acc[key].nilai += d.grandTotal ?? 0;
       acc[key].docs += 1;
       if (d.status === 'Final') acc[key].final += 1;
       return acc;
     }, {}),
-  ).sort((a, b) => b.insentif - a.insentif);
+  ).sort((a, b) => b.nilai - a.nilai);
 
   return (
     <main className="flex-1 p-4 xl:p-5 flex flex-col gap-4">
       <PageHeader
         title="Sales Performance Reports"
-        description="Total insentif dan finalisasi per salesman"
+        description="Total nilai order dan finalisasi per salesman"
       />
 
       <section className="bg-pure-white border border-light-outline-variant rounded-lg p-4 flex flex-col gap-3">
@@ -72,7 +72,7 @@ export default function SalesReports() {
                 <XAxis dataKey="salesman" tick={{ fontSize: 12, fill: '#3E4852', fontFamily: 'Inter' }} />
                 <YAxis tick={{ fontSize: 12, fill: '#3E4852', fontFamily: 'Inter' }} tickFormatter={(v: number) => formatIDRShort(v)} width={70} />
                 <Tooltip formatter={((value: any) => formatIDR(value)) as never} />
-                <Bar dataKey="insentif" name="Insentif (Rp)" fill="#2563EB" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="nilai" name="Nilai Order (Rp)" fill="#2563EB" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -86,7 +86,7 @@ export default function SalesReports() {
               <th className="py-2.5 pr-4 font-label text-label-sm uppercase tracking-wider">Salesman</th>
               <th className="py-2.5 px-4 font-label text-label-sm uppercase tracking-wider">Dokumen</th>
               <th className="py-2.5 px-4 font-label text-label-sm uppercase tracking-wider">Final</th>
-              <th className="py-2.5 pl-4 font-label text-label-sm uppercase tracking-wider text-right">Total Insentif</th>
+              <th className="py-2.5 pl-4 font-label text-label-sm uppercase tracking-wider text-right">Total Nilai Order</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-light-outline-variant">
@@ -95,7 +95,7 @@ export default function SalesReports() {
                 <td className="py-2 pr-4 font-label text-label-lg text-light-on-surface">{s.salesman}</td>
                 <td className="py-2 px-4 font-mono text-mono-sm tabular-nums text-light-on-surface-variant">{s.docs}</td>
                 <td className="py-2 px-4 font-mono text-mono-sm tabular-nums text-gps-verified">{s.final}</td>
-                <td className="py-2 pl-4 text-right font-mono text-mono-sm tabular-nums text-light-on-surface">{formatIDR(s.insentif)}</td>
+                <td className="py-2 pl-4 text-right font-mono text-mono-sm tabular-nums text-light-on-surface">{formatIDR(s.nilai)}</td>
               </tr>
             ))}
           </tbody>

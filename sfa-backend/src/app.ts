@@ -8,6 +8,7 @@ import { eq, and, desc, asc, sql, inArray, count } from 'drizzle-orm';
 import { db, schema, insertReturningId } from './db';
 import { hashPassword, verifyPassword, createToken, hashToken } from './auth';
 import { extractToken, getSessionUser, audit, hasRole, type Role } from './session';
+import { pushToUser } from './push';
 
 const IS_PROD = process.env.NODE_ENV === 'production';
 
@@ -36,14 +37,14 @@ const ALLOWED_ORIGINS = new Set(
 //   direksi / observer → read-only
 const DOC_MUTATION_ROLES: Role[] = ['superadmin', 'admin', 'supervisor', 'sales', 'officer'];
 // Methods a collection can be recorded with. Mirrors the ESKA payment types.
-const PAYMENT_METHODS = ['Tunai', 'Transfer', 'Cheq', 'Giro'];
+const PAYMENT_METHODS = ['Tunai', 'Transfer', 'Cheq', 'Giro', 'QRIS'];
 const APPROVAL_ROLES: Role[] = ['superadmin', 'admin', 'supervisor', 'direksi'];
 const APPROVAL_TYPES = ['outlet', 'attendance', 'deposit'];
 const ADMIN_ROLES: Role[] = ['superadmin', 'admin'];
 
 async function publicUser(user: typeof schema.users.$inferSelect) {
   const branches = await db.select().from(schema.userBranches)
-    .where(eq(schema.userBranches.userId, user.id)).all();
+    .where(eq(schema.userBranches.userId, user.id));
   return {
     id: user.id,
     username: user.username,
@@ -53,56 +54,6 @@ async function publicUser(user: typeof schema.users.$inferSelect) {
     positionId: user.positionId,
     branchIds: branches.map((b: any) => b.branchId),
   };
-}
-
-async function insertGolonganRows(docId: number, rows: unknown[] | undefined): Promise<void> {
-  if (!Array.isArray(rows)) return;
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i] as Record<string, unknown>;
-    await db.insert(schema.golonganRows).values({
-      documentId: docId,
-      label: (row.label as string) ?? null,
-      principalId: (row.principalId as number) ?? null,
-      brandId: (row.brandId as number) ?? null,
-      target: (row.target as number) ?? null,
-      achievement: (row.achievement as number) ?? null,
-      sortOrder: i,
-      isGroup: row.isGroup ? 1 : 0,
-    });
-  }
-}
-
-async function insertCriteriaRows(docId: number, rows: unknown[] | undefined): Promise<void> {
-  if (!Array.isArray(rows)) return;
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i] as Record<string, unknown>;
-    await db.insert(schema.documentCriteriaRows).values({
-      documentId: docId,
-      criteriaId: (row.criteriaId as number) ?? 0,
-      label: (row.label as string) ?? '',
-      targetUnit: (row.targetUnit as string) ?? null,
-      formula: (row.formula as string) ?? null,
-      targetValue: (row.targetValue as number) ?? null,
-      achievementValue: (row.achievementValue as number) ?? null,
-      percentage: (row.percentage as number) ?? null,
-      percentageValue: (row.percentageValue as number) ?? null,
-      status: (row.status as string) ?? null,
-      incentiveAmount: (row.incentiveAmount as number) ?? null,
-      sortOrder: (row.sortOrder as number) ?? i,
-    });
-  }
-}
-
-async function replaceGolonganRows(docId: number, rows: unknown[] | undefined): Promise<void> {
-  if (!Array.isArray(rows)) return;
-  await db.delete(schema.golonganRows).where(eq(schema.golonganRows.documentId, docId)).run();
-  await insertGolonganRows(docId, rows);
-}
-
-async function replaceCriteriaRows(docId: number, rows: unknown[] | undefined): Promise<void> {
-  if (!Array.isArray(rows)) return;
-  await db.delete(schema.documentCriteriaRows).where(eq(schema.documentCriteriaRows.documentId, docId)).run();
-  await insertCriteriaRows(docId, rows);
 }
 
 // Order lines: one row per product x unit (Karton/Box/PCS).
@@ -128,9 +79,59 @@ async function insertOrderLines(docId: number, rows: unknown[] | undefined): Pro
 
 async function replaceOrderLines(docId: number, rows: unknown[] | undefined): Promise<void> {
   if (!Array.isArray(rows)) return;
-  await db.delete(schema.orderLines).where(eq(schema.orderLines.documentId, docId)).run();
+  await db.delete(schema.orderLines).where(eq(schema.orderLines.documentId, docId));
   await insertOrderLines(docId, rows);
 }
+
+  // ============ Permanent route (Call Plan) + daily PJP generation ============
+  // The route assignment never changes day to day; each date's PJP list is
+  // generated from it lazily on first read and resets to 'planned' daily.
+  async function upsertRouteAssignment(
+    salesman: string, outletId: number, outletName: string | null, isPjp: number, createdById: number,
+  ): Promise<boolean> {
+    const existing = await db.select().from(schema.routeAssignments)
+      .where(and(eq(schema.routeAssignments.salesman, salesman), eq(schema.routeAssignments.outletId, outletId)))
+      .limit(1);
+    if (!existing[0]) {
+      await insertReturningId(schema.routeAssignments, {
+        salesman, outletId, outletName, isPjp, sortOrder: 0, active: 1, createdById,
+      });
+      return true;
+    }
+    if (existing[0].isPjp !== isPjp || !existing[0].active) {
+      await db.update(schema.routeAssignments)
+        .set({ isPjp, outletName: outletName ?? existing[0].outletName, active: 1 })
+        .where(eq(schema.routeAssignments.id, existing[0].id));
+    }
+    return false;
+  }
+
+  async function generateDailyPlans(date: string, salesman?: string): Promise<void> {
+    const conds = [eq(schema.routeAssignments.active, 1)];
+    if (salesman) conds.push(eq(schema.routeAssignments.salesman, salesman));
+    const assignments = await db.select().from(schema.routeAssignments).where(and(...conds));
+    const bySalesman = new Map<string, any[]>();
+    for (const a of assignments as any[]) {
+      const list = bySalesman.get(a.salesman) ?? [];
+      list.push(a);
+      bySalesman.set(a.salesman, list);
+    }
+    for (const [name, rowsForSalesman] of bySalesman) {
+      const existingToday = await db.select().from(schema.callPlans)
+        .where(and(eq(schema.callPlans.salesman, name), eq(schema.callPlans.planDate, date))).limit(1);
+      if (existingToday[0]) continue; // already generated (or manually assigned) today
+      for (const a of rowsForSalesman) {
+        await insertReturningId(schema.callPlans, {
+          salesman: name,
+          planDate: date,
+          outletId: a.outletId,
+          outletName: a.outletName,
+          isPjp: a.isPjp,
+          createdById: a.createdById,
+        });
+      }
+    }
+  }
 
 // Order totals in rupiah (no cents): subtotal from lines, document discount,
 // then PPN at taxRate percent.
@@ -244,11 +245,19 @@ function forbidden(set: { status?: number | string | undefined }) {
   return { error: { code: 'FORBIDDEN', message: 'Insufficient role' } };
 }
 
+function fmtDurationMs(ms: number): string {
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 60) return `${minutes} menit`;
+  return `${Math.floor(minutes / 60)}j ${minutes % 60}m`;
+}
+
 // In-app inbox row. Fire-and-forget on purpose: a notification must never
 // fail the business action that triggered it.
-async function notify(userId: number, type: string, title: string, body?: string): Promise<void> {
+async function notify(userId: number, type: string, title: string, body?: string, screen = 'Inbox'): Promise<void> {
   try {
     await db.insert(schema.notifications).values({ userId, type, title, body: body ?? null });
+    // Push is only the doorbell; the inbox row above is the durable copy.
+    void pushToUser(userId, title, body, { screen, type });
   } catch { /* inbox is best-effort */ }
 }
 
@@ -306,16 +315,17 @@ function sanitizeMasterValues(
   return values;
 }
 
-/** Remaining payable amount on a document, or null when no cap applies (doc missing or no insentifTotal). */
+/** Remaining payable amount on a document, or null when no cap applies (doc missing or no total). */
 async function documentOpenAmount(documentId: number): Promise<number | null> {
   const docs = await db.select().from(schema.incentiveDocuments)
     .where(eq(schema.incentiveDocuments.id, documentId)).limit(1);
   const doc = docs[0];
-  if (!doc || doc.insentifTotal == null) return null;
+  const total = doc?.grandTotal;
+  if (!doc || total == null) return null;
   const pays = await db.select().from(schema.payments)
-    .where(eq(schema.payments.documentId, documentId)).all();
+    .where(eq(schema.payments.documentId, documentId));
   const paid = pays.reduce((sum: number, p: any) => sum + p.amount, 0);
-  return Math.max(0, doc.insentifTotal - paid);
+  return Math.max(0, total - paid);
 }
 
 // Cached branch/region name maps: the live map polls every few seconds and
@@ -349,8 +359,9 @@ export const app = new Elysia()
     if (path.startsWith('/api/uploads/') && request.method === 'GET') return;
     // me/logout validate the token themselves (logout needs it to delete the session row)
     if (path === '/api/auth/me' || path === '/api/auth/logout') return;
-    // Seed: anonymous in dev only; in production the handler requires a superadmin session.
-    if (path === '/api/seed' && !IS_PROD) return;
+    // Seed: the handler enforces its own rules (anonymous only in dev, or on
+    // a fresh production install with an empty users table).
+    if (path === '/api/seed') return;
 
     const user = await getSessionUser(request);
     if (!user) return unauthorized(set);
@@ -418,7 +429,7 @@ export const app = new Elysia()
     }
 
     const { token, tokenHash, expiresAt } = createToken();
-    await db.insert(schema.sessions).values({ tokenHash, userId: user.id, expiresAt }).run();
+    await db.insert(schema.sessions).values({ tokenHash, userId: user.id, expiresAt });
 
     const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
     set.headers['Set-Cookie'] = `session_token=${token}; HttpOnly; Path=/; Max-Age=86400; SameSite=Lax${secure}`;
@@ -464,7 +475,7 @@ export const app = new Elysia()
         .where(eq(schema.sessions.tokenHash, tokenHash)).limit(1);
       const session = sessions[0];
       if (session) {
-        await db.delete(schema.sessions).where(eq(schema.sessions.id, session.id)).run();
+        await db.delete(schema.sessions).where(eq(schema.sessions.id, session.id));
         await audit(session.userId, 'auth.logout', 'user', session.userId);
       }
     }
@@ -495,10 +506,10 @@ export const app = new Elysia()
 
     const docs = await db.select().from(schema.incentiveDocuments)
       .orderBy(desc(schema.incentiveDocuments.updatedAt))
-      .limit(limit).offset(offset).all();
+      .limit(limit).offset(offset);
 
     const total = await db.select({ count: sql<number>`count(*)` })
-      .from(schema.incentiveDocuments).all();
+      .from(schema.incentiveDocuments);
 
     return { documents: docs, total: total[0]?.count || 0 };
   })
@@ -510,24 +521,14 @@ export const app = new Elysia()
       return { error: { code: 'NOT_FOUND', message: 'Document not found' } };
     }
 
-    const golongan = await db.select().from(schema.golonganRows)
-      .where(eq(schema.golonganRows.documentId, doc.id))
-      .orderBy(asc(schema.golonganRows.sortOrder)).all();
-
-    const criteria = await db.select().from(schema.documentCriteriaRows)
-      .where(eq(schema.documentCriteriaRows.documentId, doc.id))
-      .orderBy(asc(schema.documentCriteriaRows.sortOrder)).all();
-
     const orderLines = await db.select().from(schema.orderLines)
       .where(eq(schema.orderLines.documentId, doc.id))
-      .orderBy(asc(schema.orderLines.sortOrder)).all();
+      .orderBy(asc(schema.orderLines.sortOrder));
 
     return {
       document: {
         ...doc,
         kwitansi: doc.kwitansi ? JSON.parse(doc.kwitansi) : null,
-        golonganRows: golongan,
-        criteriaRows: criteria,
         orderLines,
       },
     };
@@ -562,11 +563,11 @@ export const app = new Elysia()
       period: input.period,
       periodEnd: input.periodEnd ?? null,
       docKind: input.docKind || 'sales',
+      nonPjp: input.nonPjp ? 1 : 0,
       positionId: input.positionId ?? null,
       outletId: input.outletId != null ? Number(input.outletId) : null,
       status: 'Draft',
       wilayah: input.wilayah ?? null,
-      insentifTotal: totals ? totals.grandTotal : (input.insentifTotal ?? null),
       subtotal: totals?.subtotal ?? null,
       discountTotal: totals?.discountTotal ?? null,
       taxRate: totals?.taxRate ?? null,
@@ -577,8 +578,6 @@ export const app = new Elysia()
       divisi: input.divisi ?? null,
     });
 
-    await insertGolonganRows(docId, input.golonganRows);
-    await insertCriteriaRows(docId, input.criteriaRows);
     await insertOrderLines(docId, input.orderLines);
 
     await audit(user.id, 'document.create', 'document', docId, null, { period: input.period, status: 'Draft' });
@@ -610,7 +609,7 @@ export const app = new Elysia()
     for (const field of ['salesman', 'product', 'period', 'periodEnd', 'wilayah', 'divisi', 'status']) {
       if (input[field] !== undefined) updates[field] = input[field];
     }
-    if (input.insentifTotal !== undefined) updates.insentifTotal = input.insentifTotal;
+    if (input.nonPjp !== undefined) updates.nonPjp = input.nonPjp ? 1 : 0;
     if (input.photoUrl !== undefined) updates.photoUrl = input.photoUrl;
     if (input.kwitansi !== undefined) updates.kwitansi = JSON.stringify(input.kwitansi);
 
@@ -618,7 +617,7 @@ export const app = new Elysia()
     if (input.orderLines !== undefined || input.discountTotal !== undefined || input.taxRate !== undefined) {
       const lines = input.orderLines !== undefined
         ? (Array.isArray(input.orderLines) ? input.orderLines : [])
-        : await db.select().from(schema.orderLines).where(eq(schema.orderLines.documentId, id)).all();
+        : await db.select().from(schema.orderLines).where(eq(schema.orderLines.documentId, id));
       if (lines.length > 0) {
         const totals = computeOrderTotals(
           lines as any[],
@@ -634,16 +633,13 @@ export const app = new Elysia()
         updates.taxRate = totals.taxRate;
         updates.taxTotal = totals.taxTotal;
         updates.grandTotal = totals.grandTotal;
-        updates.insentifTotal = totals.grandTotal;
       }
     }
 
     await db.update(schema.incentiveDocuments).set(updates)
-      .where(eq(schema.incentiveDocuments.id, id)).run();
+      .where(eq(schema.incentiveDocuments.id, id));
 
     // Replace child rows wholesale when provided
-    await replaceGolonganRows(id, input.golonganRows);
-    await replaceCriteriaRows(id, input.criteriaRows);
     await replaceOrderLines(id, input.orderLines);
 
     await audit(user.id, 'document.update', 'document', id,
@@ -671,9 +667,32 @@ export const app = new Elysia()
 
     await db.update(schema.incentiveDocuments)
       .set({ status: 'Final', updatedAt: new Date().toISOString() })
-      .where(eq(schema.incentiveDocuments.id, id)).run();
+      .where(eq(schema.incentiveDocuments.id, id));
 
     await audit(user.id, 'document.finalize', 'document', id, { status: 'Draft' }, { status: 'Final' });
+
+    // Finalizing makes the document a collectible invoice: ping the salesman
+    // it is billed through, so the AR task lands in his inbox/push.
+    const salesmanUsers = doc.salesman
+      ? await db.select().from(schema.users).where(eq(schema.users.username, doc.salesman)).limit(1)
+      : [];
+    const salesmanUserId = salesmanUsers[0]?.id ?? null;
+    if (salesmanUserId && salesmanUserId !== user.id) {
+      const outlet = doc.outletId
+        ? (await db.select().from(schema.outlets).where(eq(schema.outlets.id, doc.outletId)).limit(1))[0]
+        : null;
+      await notify(
+        salesmanUserId,
+        'billing',
+        'Tagihan baru',
+        `DOC-${id} • Rp ${(doc.grandTotal ?? 0).toLocaleString('id-ID')}${outlet?.name ? ` • ${outlet.name}` : ''}`,
+        'ArCollection',
+      );
+    }
+
+    if (doc.ownerId && doc.ownerId !== user.id && doc.ownerId !== salesmanUserId) {
+      await notify(doc.ownerId, 'order', 'Faktur difinalisasi', `DOC-${id}`, 'Orders');
+    }
 
     return { document: await getDocument(id) };
   })
@@ -694,9 +713,7 @@ export const app = new Elysia()
       return { error: { code: 'DOCUMENT_LOCKED', message: 'Only Draft can be deleted' } };
     }
 
-    await db.delete(schema.golonganRows).where(eq(schema.golonganRows.documentId, id)).run();
-    await db.delete(schema.documentCriteriaRows).where(eq(schema.documentCriteriaRows.documentId, id)).run();
-    await db.delete(schema.incentiveDocuments).where(eq(schema.incentiveDocuments.id, id)).run();
+    await db.delete(schema.incentiveDocuments).where(eq(schema.incentiveDocuments.id, id));
 
     await audit(user.id, 'document.delete', 'document', id, { period: doc.period, status: doc.status });
 
@@ -705,11 +722,11 @@ export const app = new Elysia()
 
   // ============ Master Data ============
   .get('/api/master-data', async () => {
-    const divisions = await db.select().from(schema.divisions).orderBy(asc(schema.divisions.name)).all();
-    const principals = await db.select().from(schema.principals).orderBy(asc(schema.principals.name)).all();
-    const brands = await db.select().from(schema.brands).orderBy(asc(schema.brands.name)).all();
-    const regions = await db.select().from(schema.regions).orderBy(asc(schema.regions.name)).all();
-    const branches = await db.select().from(schema.branches).orderBy(asc(schema.branches.name)).all();
+    const divisions = await db.select().from(schema.divisions).orderBy(asc(schema.divisions.name));
+    const principals = await db.select().from(schema.principals).orderBy(asc(schema.principals.name));
+    const brands = await db.select().from(schema.brands).orderBy(asc(schema.brands.name));
+    const regions = await db.select().from(schema.regions).orderBy(asc(schema.regions.name));
+    const branches = await db.select().from(schema.branches).orderBy(asc(schema.branches.name));
     return { divisions, principals, brands, regions, branches };
   })
 
@@ -766,7 +783,7 @@ export const app = new Elysia()
 
     try {
       await db.update(entity.table).set(values)
-        .where(eq(entity.table.id, id)).run();
+        .where(eq(entity.table.id, id));
       await audit(actor.id, `master.update.${String(params.entity)}`, String(params.entity), id, null, values);
       return { success: true };
     } catch (err: any) {
@@ -799,21 +816,14 @@ export const app = new Elysia()
       }
     }
 
-    await db.delete(entity.table).where(eq(entity.table.id, id)).run();
+    await db.delete(entity.table).where(eq(entity.table.id, id));
     await audit(actor.id, `master.delete.${entityName}`, entityName, id);
     return { success: true };
   })
 
   .get('/api/positions', async () => {
-    const positions = await db.select().from(schema.positions).orderBy(asc(schema.positions.name)).all();
+    const positions = await db.select().from(schema.positions).orderBy(asc(schema.positions.name));
     return { positions };
-  })
-
-  .get('/api/criteria-definitions', async () => {
-    const criteria = await db.select().from(schema.criteriaDefinitions)
-      .where(eq(schema.criteriaDefinitions.active, 1))
-      .orderBy(asc(schema.criteriaDefinitions.sortOrder)).all();
-    return { criteria };
   })
 
   .get('/api/users', async ({ set, request }) => {
@@ -821,7 +831,7 @@ export const app = new Elysia()
     if (!user) return unauthorized(set);
     if (!hasRole(user, ADMIN_ROLES)) return forbidden(set);
 
-    const users = await db.select().from(schema.users).all();
+    const users = await db.select().from(schema.users);
     return { users: users.map((u: any) => ({ ...u, passwordHash: undefined })) };
   })
 
@@ -922,7 +932,7 @@ export const app = new Elysia()
       updates.passwordHash = hashPassword(String(input.password));
     }
 
-    await db.update(schema.users).set(updates).where(eq(schema.users.id, id)).run();
+    await db.update(schema.users).set(updates).where(eq(schema.users.id, id));
     await audit(actor.id, 'user.update', 'user', id,
       { role: target.role, active: target.active },
       { role: updates.role ?? target.role, active: updates.active ?? target.active });
@@ -943,10 +953,10 @@ export const app = new Elysia()
 
     const logs = await db.select().from(schema.auditLogs)
       .orderBy(desc(schema.auditLogs.id))
-      .limit(limit).offset(offset).all();
+      .limit(limit).offset(offset);
 
     const total = await db.select({ count: sql<number>`count(*)` })
-      .from(schema.auditLogs).all();
+      .from(schema.auditLogs);
 
     return { logs, total: total[0]?.count || 0 };
   })
@@ -961,11 +971,11 @@ export const app = new Elysia()
 
     const pending = await db.select({ count: sql<number>`count(*)` })
       .from(schema.syncQueue)
-      .where(eq(schema.syncQueue.status, 'pending')).all();
+      .where(eq(schema.syncQueue.status, 'pending'));
 
     const rows = await db.select().from(schema.syncQueue)
       .orderBy(desc(schema.syncQueue.id))
-      .limit(limit).all();
+      .limit(limit);
 
     return {
       pending: pending[0]?.count || 0,
@@ -1045,14 +1055,15 @@ export const app = new Elysia()
         eq(schema.incentiveDocuments.outletId, Number(outletId)),
         eq(schema.incentiveDocuments.status, 'Final'),
       ))
-      .orderBy(desc(schema.incentiveDocuments.id)).all();
+      .orderBy(desc(schema.incentiveDocuments.id));
 
     // Payments recorded against this outlet
     const pays = await db.select().from(schema.payments)
-      .where(eq(schema.payments.outletId, Number(outletId))).all();
+      .where(eq(schema.payments.outletId, Number(outletId)));
     const paidTotal = pays.reduce((sum: number, p: any) => sum + p.amount, 0);
 
-    const invoicedTotal = docs.reduce((sum: number, d: any) => sum + (d.insentifTotal ?? 0), 0);
+    const orderTotalOf = (d: any) => d.grandTotal ?? 0;
+    const invoicedTotal = docs.reduce((sum: number, d: any) => sum + orderTotalOf(d), 0);
     const outstanding = Math.max(0, invoicedTotal - paidTotal);
     const creditLimit = outlet.creditLimit ?? 0;
 
@@ -1077,9 +1088,9 @@ export const app = new Elysia()
           faktur: `DOC-${String(d.id).padStart(4, '0')}`,
           salesman: d.salesman,
           period: d.period,
-          amount: d.insentifTotal ?? 0,
+          amount: (d.grandTotal ?? 0),
           paid: docPaid,
-          open: Math.max(0, (d.insentifTotal ?? 0) - docPaid),
+          open: Math.max(0, (d.grandTotal ?? 0) - docPaid),
           createdAt: d.createdAt,
         };
       }),
@@ -1103,18 +1114,23 @@ export const app = new Elysia()
     const base = db.select().from(schema.payments);
     const filtered = conditions.length ? base.where(and(...conditions)) : base;
     const rows = await filtered
-      .orderBy(desc(schema.payments.id)).limit(limit).offset(offset).all();
+      .orderBy(desc(schema.payments.id)).limit(limit).offset(offset);
     const countBase = db.select({ n: count() }).from(schema.payments);
-    const totalRow = await (conditions.length ? countBase.where(and(...conditions)) : countBase).get();
+    const totalRows = await (conditions.length ? countBase.where(and(...conditions)) : countBase);
+    const totalRow = totalRows[0];
 
     const outletIds = [...new Set(rows.map((r: any) => r.outletId).filter(Boolean))] as number[];
     const outletRows = outletIds.length
-      ? await db.select().from(schema.outlets).where(inArray(schema.outlets.id, outletIds)).all()
+      ? await db.select().from(schema.outlets).where(inArray(schema.outlets.id, outletIds))
       : [];
     const outletNames = new Map(outletRows.map((o: any) => [o.id, o.name]));
 
     return {
-      payments: rows.map((r: any) => ({ ...r, outletName: outletNames.get(r.outletId) ?? null })),
+      payments: rows.map((r: any) => ({
+        ...r,
+        tenders: r.tenders ? JSON.parse(r.tenders) : null,
+        outletName: outletNames.get(r.outletId) ?? null,
+      })),
       total: Number(totalRow?.n ?? 0),
     };
   })
@@ -1135,6 +1151,38 @@ export const app = new Elysia()
       return { error: { code: 'VALIDATION_ERROR', message: `method harus salah satu: ${PAYMENT_METHODS.join(', ')}` } };
     }
 
+    // Multi-tender payment: every tender uses a known method and the tenders
+    // must add up to the payment amount.
+    let tendersJson: string | null = null;
+    let method: string | null = input.method ?? null;
+    if (input.tenders !== undefined) {
+      if (!Array.isArray(input.tenders) || input.tenders.length === 0) {
+        set.status = 422;
+        return { error: { code: 'VALIDATION_ERROR', message: 'tenders harus array tidak kosong' } };
+      }
+      let tenderSum = 0;
+      for (const tender of input.tenders) {
+        const m = String(tender?.method ?? '');
+        const a = Number(tender?.amount);
+        if (!PAYMENT_METHODS.includes(m) || !Number.isFinite(a) || a <= 0) {
+          set.status = 422;
+          return { error: { code: 'VALIDATION_ERROR', message: `tender tidak valid: ${m}` } };
+        }
+        tenderSum += a;
+      }
+      if (Math.abs(tenderSum - amount) > 0.5) {
+        set.status = 422;
+        return { error: { code: 'VALIDATION_ERROR', message: 'Total tender harus sama dengan amount' } };
+      }
+      const clean = input.tenders.map((t: any) => ({
+        method: String(t.method),
+        amount: Number(t.amount),
+        reference: t.reference ?? null,
+      }));
+      tendersJson = JSON.stringify(clean);
+      method = clean.length > 1 ? 'Multi' : (clean[0]?.method ?? null);
+    }
+
     // shortcut: open-amount check is read-then-insert, not one transaction;
     // concurrent payments can overpay a document. Wrap in a transaction if
     // payments ever run concurrently.
@@ -1150,7 +1198,11 @@ export const app = new Elysia()
       outletId: Number(input.outletId),
       documentId: input.documentId != null ? Number(input.documentId) : null,
       amount,
-      method: input.method ?? null,
+      method,
+      tenders: tendersJson,
+      reference: input.reference ?? null,
+      dueDate: input.dueDate ?? null,
+      materai: input.materai != null ? Number(input.materai) : null,
       note: input.note ?? null,
       createdById: user.id,
     });
@@ -1246,10 +1298,10 @@ export const app = new Elysia()
     });
     await audit(user.id, 'approval.create', 'approval', id, null, { type: input.type });
     // Approvers get an inbox ping.
-    const approvers = await db.select().from(schema.users).all();
+    const approvers = await db.select().from(schema.users);
     for (const approver of approvers) {
       if (hasRole(approver, APPROVAL_ROLES)) {
-        await notify(approver.id, 'approval', `Pengajuan ${input.type} baru`, `Dari ${user.username}`);
+        await notify(approver.id, 'approval', `Pengajuan ${input.type} baru`, `Dari ${user.username}`, 'Approvals');
       }
     }
     const created = await db.select().from(schema.approvalRequests)
@@ -1277,7 +1329,7 @@ export const app = new Elysia()
 
     const base = db.select().from(schema.approvalRequests);
     const rows = await (conditions.length ? base.where(and(...conditions)) : base)
-      .orderBy(desc(schema.approvalRequests.id)).limit(limit).all();
+      .orderBy(desc(schema.approvalRequests.id)).limit(limit);
     return {
       approvals: rows.map((r: any) => ({ ...r, payload: JSON.parse(r.payload) })),
       pending: rows.filter((r: any) => r.status === 'pending').length,
@@ -1339,6 +1391,7 @@ export const app = new Elysia()
       'approval',
       `Pengajuan ${req.type} ${decision === 'approved' ? 'disetujui' : 'ditolak'}`,
       input.note ?? undefined,
+      'Approvals',
     );
     await audit(user.id, `approval.${decision}`, 'approval', req.id, { status: 'pending' }, { status: decision });
 
@@ -1348,6 +1401,115 @@ export const app = new Elysia()
       approval: { ...updated[0], payload: JSON.parse(updated[0].payload) },
       ...(createdOutletId ? { outletId: createdOutletId } : {}),
     };
+  })
+
+  // ============ P1: Invoice verification ============
+  .post('/api/invoice-verifications', async ({ body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, DOC_MUTATION_ROLES)) return forbidden(set);
+
+    const input = body as Record<string, any>;
+    if (input.documentId == null) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'documentId wajib' } };
+    }
+    const doc = await getDocument(Number(input.documentId));
+    if (!doc) {
+      set.status = 404;
+      return { error: { code: 'NOT_FOUND', message: 'Dokumen tidak ditemukan' } };
+    }
+    const existing = await db.select().from(schema.invoiceVerifications)
+      .where(and(
+        eq(schema.invoiceVerifications.documentId, Number(input.documentId)),
+        eq(schema.invoiceVerifications.status, 'pending'),
+      )).limit(1);
+    if (existing[0]) {
+      set.status = 409;
+      return { error: { code: 'CONFLICT', message: 'Dokumen sudah menunggu verifikasi' } };
+    }
+    const id = await insertReturningId(schema.invoiceVerifications, {
+      documentId: Number(input.documentId),
+      requestedById: user.id,
+      requestedBy: user.username,
+      note: input.note ?? null,
+    });
+    const approvers = await db.select().from(schema.users);
+    for (const a of approvers) {
+      if (hasRole(a, APPROVAL_ROLES)) await notify(a.id, 'approval', 'Verifikasi invoice baru', `Dari ${user.username}`);
+    }
+    await audit(user.id, 'invoice_verification.create', 'invoice_verification', id, null, { documentId: input.documentId });
+    const row = await db.select().from(schema.invoiceVerifications)
+      .where(eq(schema.invoiceVerifications.id, id)).limit(1);
+    set.status = 201;
+    return { verification: row[0] };
+  })
+
+  .get('/api/invoice-verifications', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    const url = new URL(request.url);
+    const status = url.searchParams.get('status');
+    const conditions = [];
+    if (status) conditions.push(eq(schema.invoiceVerifications.status, status as any));
+    if (!hasRole(user, APPROVAL_ROLES)) {
+      conditions.push(eq(schema.invoiceVerifications.requestedById, user.id));
+    }
+    const base = db.select().from(schema.invoiceVerifications);
+    const rows = await (conditions.length ? base.where(and(...conditions)) : base)
+      .orderBy(desc(schema.invoiceVerifications.id)).limit(200);
+    const docIds = [...new Set(rows.map((r: any) => r.documentId))];
+    const docs = docIds.length
+      ? await db.select().from(schema.incentiveDocuments).where(inArray(schema.incentiveDocuments.id, docIds))
+      : [];
+    const byId = new Map(docs.map((d: any) => [d.id, d]));
+    return {
+      verifications: rows.map((r: any) => {
+        const d: any = byId.get(r.documentId);
+        return {
+          ...r,
+          document: d ? {
+            id: d.id, salesman: d.salesman, period: d.period,
+            grandTotal: d.grandTotal, status: d.status, wilayah: d.wilayah,
+          } : null,
+        };
+      }),
+    };
+  })
+
+  .post('/api/invoice-verifications/:id/decide', async ({ params, body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, APPROVAL_ROLES)) return forbidden(set);
+
+    const input = (body ?? {}) as Record<string, any>;
+    if (!['verified', 'rejected'].includes(input.status)) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: "status harus 'verified' atau 'rejected'" } };
+    }
+    const rows = await db.select().from(schema.invoiceVerifications)
+      .where(eq(schema.invoiceVerifications.id, Number(params.id))).limit(1);
+    const req = rows[0];
+    if (!req) {
+      set.status = 404;
+      return { error: { code: 'NOT_FOUND', message: 'Verifikasi tidak ditemukan' } };
+    }
+    if (req.status !== 'pending') {
+      set.status = 409;
+      return { error: { code: 'ALREADY_DECIDED', message: `Sudah ${req.status}` } };
+    }
+    await db.update(schema.invoiceVerifications).set({
+      status: input.status,
+      decidedById: user.id,
+      decidedBy: user.username,
+      decidedAt: new Date().toISOString(),
+      note: input.note ?? req.note,
+    }).where(eq(schema.invoiceVerifications.id, req.id));
+    await notify(req.requestedById, 'approval', `Verifikasi invoice ${input.status}`, input.note ?? undefined);
+    await audit(user.id, `invoice_verification.${input.status}`, 'invoice_verification', req.id, { status: 'pending' }, { status: input.status });
+    const updated = await db.select().from(schema.invoiceVerifications)
+      .where(eq(schema.invoiceVerifications.id, req.id)).limit(1);
+    return { verification: updated[0] };
   })
 
   // ============ P1: Returns with reason ============
@@ -1363,7 +1525,7 @@ export const app = new Elysia()
     if (salesman) conditions.push(eq(schema.returnsTable.salesman, salesman));
     const base = db.select().from(schema.returnsTable);
     const rows = await (conditions.length ? base.where(and(...conditions)) : base)
-      .orderBy(desc(schema.returnsTable.id)).limit(limit).all();
+      .orderBy(desc(schema.returnsTable.id)).limit(limit);
     const total = rows.length;
     return { returns: rows, total };
   })
@@ -1401,6 +1563,19 @@ export const app = new Elysia()
       createdById: user.id,
     });
     await audit(user.id, 'return.create', 'return', id, null, { reason: input.reason, amount });
+
+    const approvers = await db.select().from(schema.users);
+    for (const approver of approvers) {
+      if (hasRole(approver, APPROVAL_ROLES)) {
+        await notify(
+          approver.id,
+          'return',
+          'Return baru',
+          `Dari ${user.username}${outletName ? ` • ${outletName}` : ''}`,
+          'Inbox',
+        );
+      }
+    }
     const row = await db.select().from(schema.returnsTable)
       .where(eq(schema.returnsTable.id, id)).limit(1);
     set.status = 201;
@@ -1415,7 +1590,7 @@ export const app = new Elysia()
     const outletId = url.searchParams.get('outlet_id');
     const base = db.select().from(schema.outletStocks);
     const rows = await (outletId ? base.where(eq(schema.outletStocks.outletId, Number(outletId))) : base)
-      .orderBy(asc(schema.outletStocks.id)).all();
+      .orderBy(asc(schema.outletStocks.id));
     return { stocks: rows };
   })
 
@@ -1468,7 +1643,7 @@ export const app = new Elysia()
     if (salesman) conditions.push(eq(schema.locationStocks.salesman, salesman));
     const base = db.select().from(schema.locationStocks);
     const rows = await (conditions.length ? base.where(and(...conditions)) : base)
-      .orderBy(asc(schema.locationStocks.id)).all();
+      .orderBy(asc(schema.locationStocks.id));
     return { stocks: rows };
   })
 
@@ -1521,6 +1696,165 @@ export const app = new Elysia()
     return { stock: row[0] };
   })
 
+  // ============ P1: Stock van requests and unloading ============
+  .post('/api/stock-requests', async ({ body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, DOC_MUTATION_ROLES)) return forbidden(set);
+    const input = body as Record<string, any>;
+    const items = Array.isArray(input.items)
+      ? input.items.filter((i: any) => Number(i.qty) > 0)
+      : [];
+    if (items.length === 0) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'items (qty > 0) wajib' } };
+    }
+    const id = await insertReturningId(schema.stockRequests, {
+      requestedById: user.id,
+      requestedBy: user.username,
+      salesman: input.salesman ?? user.username,
+      branchId: input.branchId != null ? Number(input.branchId) : null,
+      items: JSON.stringify(items.map((i: any) => ({
+        productId: Number(i.productId),
+        productName: i.productName ?? null,
+        qty: Math.round(Number(i.qty)),
+      }))),
+      note: input.note ?? null,
+    });
+    const approvers = await db.select().from(schema.users);
+    for (const a of approvers) {
+      if (hasRole(a, APPROVAL_ROLES)) await notify(a.id, 'approval', 'Request stock van baru', `Dari ${user.username}`);
+    }
+    await audit(user.id, 'stock_request.create', 'stock_request', id, null, {});
+    const row = await db.select().from(schema.stockRequests)
+      .where(eq(schema.stockRequests.id, id)).limit(1);
+    set.status = 201;
+    return { request: { ...row[0], items: JSON.parse(row[0].items) } };
+  })
+
+  .get('/api/stock-requests', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    const url = new URL(request.url);
+    const status = url.searchParams.get('status');
+    const conditions = [];
+    if (status) conditions.push(eq(schema.stockRequests.status, status as any));
+    if (!hasRole(user, APPROVAL_ROLES)) conditions.push(eq(schema.stockRequests.requestedById, user.id));
+    const base = db.select().from(schema.stockRequests);
+    const rows = await (conditions.length ? base.where(and(...conditions)) : base)
+      .orderBy(desc(schema.stockRequests.id)).limit(100);
+    return { requests: rows.map((r: any) => ({ ...r, items: JSON.parse(r.items) })) };
+  })
+
+  .post('/api/stock-requests/:id/decide', async ({ params, body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, APPROVAL_ROLES)) return forbidden(set);
+    const input = (body ?? {}) as Record<string, any>;
+    if (!['approved', 'rejected'].includes(input.status)) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: "status harus 'approved' atau 'rejected'" } };
+    }
+    const rows = await db.select().from(schema.stockRequests)
+      .where(eq(schema.stockRequests.id, Number(params.id))).limit(1);
+    const req = rows[0];
+    if (!req) {
+      set.status = 404;
+      return { error: { code: 'NOT_FOUND', message: 'Request tidak ditemukan' } };
+    }
+    if (req.status !== 'pending') {
+      set.status = 409;
+      return { error: { code: 'ALREADY_DECIDED', message: `Sudah ${req.status}` } };
+    }
+    if (input.status === 'approved') {
+      const items = JSON.parse(req.items) as Array<{ productId: number; productName: string | null; qty: number }>;
+      for (const item of items) {
+        // van stock increases, warehouse stock decreases
+        for (const move of [
+          { stockType: 'van', branchId: null, salesman: req.salesman, delta: item.qty },
+          { stockType: 'warehouse', branchId: req.branchId, salesman: null, delta: -item.qty },
+        ] as const) {
+          const conditions = [
+            eq(schema.locationStocks.stockType, move.stockType as any),
+            eq(schema.locationStocks.productId, item.productId),
+            move.branchId != null ? eq(schema.locationStocks.branchId, move.branchId) : sql`branch_id IS NULL`,
+            move.salesman != null ? eq(schema.locationStocks.salesman, move.salesman) : sql`salesman IS NULL`,
+          ];
+          const existing = await db.select().from(schema.locationStocks)
+            .where(and(...conditions)).limit(1);
+          if (existing[0]) {
+            await db.update(schema.locationStocks)
+              .set({ qty: Math.max(0, existing[0].qty + move.delta), updatedById: user.id, updatedAt: new Date().toISOString() })
+              .where(eq(schema.locationStocks.id, existing[0].id));
+          } else if (move.delta > 0) {
+            await insertReturningId(schema.locationStocks, {
+              stockType: move.stockType, branchId: move.branchId, salesman: move.salesman,
+              productId: item.productId, productName: item.productName,
+              qty: move.delta, updatedById: user.id, updatedAt: new Date().toISOString(),
+            });
+          }
+        }
+      }
+    }
+    await db.update(schema.stockRequests).set({
+      status: input.status,
+      decidedById: user.id,
+      decidedBy: user.username,
+      decidedAt: new Date().toISOString(),
+    }).where(eq(schema.stockRequests.id, req.id));
+    await notify(req.requestedById, 'approval', `Request stock ${input.status}`, input.note ?? undefined, 'StockLocation');
+    await audit(user.id, `stock_request.${input.status}`, 'stock_request', req.id, { status: 'pending' }, { status: input.status });
+    const updated = await db.select().from(schema.stockRequests)
+      .where(eq(schema.stockRequests.id, req.id)).limit(1);
+    return { request: { ...updated[0], items: JSON.parse(updated[0].items) } };
+  })
+
+  .post('/api/unloading', async ({ body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, DOC_MUTATION_ROLES)) return forbidden(set);
+    const input = body as Record<string, any>;
+    const items = Array.isArray(input.items)
+      ? input.items.filter((i: any) => Number(i.qty) > 0)
+      : [];
+    if (items.length === 0) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'items (qty > 0) wajib' } };
+    }
+    const salesman = input.salesman ?? user.username;
+    const branchId = input.branchId != null ? Number(input.branchId) : null;
+    for (const item of items) {
+      const qty = Math.round(Number(item.qty));
+      // unload: van decreases, warehouse increases
+      for (const move of [
+        { stockType: 'van', branchId: null, salesman, delta: -qty },
+        { stockType: 'warehouse', branchId, salesman: null, delta: qty },
+      ] as const) {
+        const conditions = [
+          eq(schema.locationStocks.stockType, move.stockType as any),
+          eq(schema.locationStocks.productId, Number(item.productId)),
+          move.branchId != null ? eq(schema.locationStocks.branchId, move.branchId) : sql`branch_id IS NULL`,
+          move.salesman != null ? eq(schema.locationStocks.salesman, move.salesman) : sql`salesman IS NULL`,
+        ];
+        const existing = await db.select().from(schema.locationStocks)
+          .where(and(...conditions)).limit(1);
+        if (existing[0]) {
+          await db.update(schema.locationStocks)
+            .set({ qty: Math.max(0, existing[0].qty + move.delta), updatedById: user.id, updatedAt: new Date().toISOString() })
+            .where(eq(schema.locationStocks.id, existing[0].id));
+        } else if (move.delta > 0) {
+          await insertReturningId(schema.locationStocks, {
+            stockType: move.stockType, branchId: move.branchId, salesman: move.salesman,
+            productId: Number(item.productId), productName: item.productName ?? null,
+            qty: move.delta, updatedById: user.id, updatedAt: new Date().toISOString(),
+          });
+        }
+      }
+    }
+    await audit(user.id, 'stock.unloading', 'stock', salesman, null, { items });
+    return { success: true, items: items.length };
+  })
+
   // ============ P1: Daily call plan (PJP) ============
   .get('/api/call-plans', async ({ request, set }) => {
     const user = await getSessionUser(request);
@@ -1528,12 +1862,14 @@ export const app = new Elysia()
     const url = new URL(request.url);
     const date = url.searchParams.get('date');
     const salesman = url.searchParams.get('salesman');
+    // First read of a day materializes today's PJP list from permanent routes.
+    if (date) await generateDailyPlans(date, salesman ?? undefined);
     const conditions = [];
     if (date) conditions.push(eq(schema.callPlans.planDate, date));
     if (salesman) conditions.push(eq(schema.callPlans.salesman, salesman));
     const base = db.select().from(schema.callPlans);
     const rows = await (conditions.length ? base.where(and(...conditions)) : base)
-      .orderBy(asc(schema.callPlans.salesman), asc(schema.callPlans.id)).all();
+      .orderBy(asc(schema.callPlans.salesman), asc(schema.callPlans.id));
     const bySalesman: Record<string, { planned: number; visited: number; pjp: number; nonPjp: number }> = {};
     for (const r of rows as any[]) {
       const entry = bySalesman[r.salesman] ?? { planned: 0, visited: 0, pjp: 0, nonPjp: 0 };
@@ -1555,6 +1891,17 @@ export const app = new Elysia()
       set.status = 422;
       return { error: { code: 'VALIDATION_ERROR', message: 'salesman, planDate, outletId wajib' } };
     }
+    let outletName: string | null = input.outletName ?? null;
+    const o = await db.select().from(schema.outlets)
+      .where(eq(schema.outlets.id, Number(input.outletId))).limit(1);
+    outletName = o[0]?.name ?? outletName;
+    const isPjpVal = input.isPjp === false ? 0 : 1;
+
+    // Assigning writes the permanent route; the daily row is its instance.
+    const assignmentCreated = await upsertRouteAssignment(
+      input.salesman, Number(input.outletId), outletName, isPjpVal, user.id,
+    );
+
     // Idempotent: the same outlet on the same day for the same salesman is one plan row.
     const existing = await db.select().from(schema.callPlans)
       .where(and(
@@ -1564,19 +1911,26 @@ export const app = new Elysia()
       )).limit(1);
     if (existing[0]) return { plan: existing[0] };
 
-    let outletName: string | null = input.outletName ?? null;
-    const o = await db.select().from(schema.outlets)
-      .where(eq(schema.outlets.id, Number(input.outletId))).limit(1);
-    outletName = o[0]?.name ?? outletName;
-
     const id = await insertReturningId(schema.callPlans, {
       salesman: input.salesman,
       planDate: input.planDate,
       outletId: Number(input.outletId),
       outletName,
-      isPjp: input.isPjp === false ? 0 : 1,
+      isPjp: isPjpVal,
       createdById: user.id,
     });
+    const salesmanUser = await db.select().from(schema.users)
+      .where(eq(schema.users.username, input.salesman)).limit(1);
+    if (assignmentCreated && salesmanUser[0] && salesmanUser[0].id !== user.id) {
+      await notify(
+        salesmanUser[0].id,
+        'callplan',
+        'Rencana kunjungan baru',
+        `${outletName ?? 'Outlet'} • ${input.planDate}`,
+        'CallPlan',
+      );
+    }
+
     const row = await db.select().from(schema.callPlans)
       .where(eq(schema.callPlans.id, id)).limit(1);
     set.status = 201;
@@ -1589,20 +1943,39 @@ export const app = new Elysia()
     if (!hasRole(user, DOC_MUTATION_ROLES)) return forbidden(set);
 
     const input = (body ?? {}) as Record<string, any>;
-    if (!['planned', 'visited', 'skipped'].includes(input.status)) {
-      set.status = 422;
-      return { error: { code: 'VALIDATION_ERROR', message: 'status harus planned, visited, atau skipped' } };
-    }
     const rows = await db.select().from(schema.callPlans)
       .where(eq(schema.callPlans.id, Number(params.id))).limit(1);
     if (!rows[0]) {
       set.status = 404;
       return { error: { code: 'NOT_FOUND', message: 'Call plan not found' } };
     }
-    await db.update(schema.callPlans).set({
-      status: input.status,
-      visitedAt: input.status === 'visited' ? new Date().toISOString() : null,
-    }).where(eq(schema.callPlans.id, Number(params.id)));
+
+    // Pause / resume a visit without changing the status enum.
+    if (input.resume === true) {
+      await db.update(schema.callPlans).set({ pauseReason: null, pausedAt: null })
+        .where(eq(schema.callPlans.id, Number(params.id)));
+    } else if (input.pauseReason !== undefined) {
+      const reason = String(input.pauseReason ?? '').trim();
+      if (!reason) {
+        set.status = 422;
+        return { error: { code: 'VALIDATION_ERROR', message: 'Alasan pause wajib diisi' } };
+      }
+      await db.update(schema.callPlans).set({ pauseReason: reason, pausedAt: new Date().toISOString() })
+        .where(eq(schema.callPlans.id, Number(params.id)));
+    } else {
+      if (!['planned', 'visited', 'skipped'].includes(input.status)) {
+        set.status = 422;
+        return { error: { code: 'VALIDATION_ERROR', message: 'status harus planned, visited, atau skipped' } };
+      }
+      await db.update(schema.callPlans).set({
+        status: input.status,
+        visitedAt: input.status === 'visited' ? new Date().toISOString() : null,
+        pauseReason: input.status === 'visited'
+          ? null
+          : (input.pauseReason !== undefined ? String(input.pauseReason) : rows[0].pauseReason),
+        pausedAt: input.status === 'visited' ? null : rows[0].pausedAt,
+      }).where(eq(schema.callPlans.id, Number(params.id)));
+    }
     const updated = await db.select().from(schema.callPlans)
       .where(eq(schema.callPlans.id, Number(params.id))).limit(1);
     return { plan: updated[0] };
@@ -1614,7 +1987,7 @@ export const app = new Elysia()
     if (!user) return unauthorized(set);
     const rows = await db.select().from(schema.notifications)
       .where(eq(schema.notifications.userId, user.id))
-      .orderBy(desc(schema.notifications.id)).limit(50).all();
+      .orderBy(desc(schema.notifications.id)).limit(50);
     return { notifications: rows, unread: rows.filter((r: any) => !r.isRead).length };
   })
 
@@ -1632,6 +2005,79 @@ export const app = new Elysia()
     return { ok: true };
   })
 
+  // ============ Push subscriptions (Expo mobile tokens + Web Push/VAPID) ============
+  .post('/api/devices/push-token', async ({ body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    const input = body as Record<string, any>;
+    const token = typeof input.token === 'string' ? input.token.trim() : '';
+    if (!token) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'token wajib diisi' } };
+    }
+    const platform = typeof input.platform === 'string' && input.platform ? input.platform.slice(0, 16) : 'android';
+    const existing = await db.select().from(schema.deviceTokens)
+      .where(eq(schema.deviceTokens.token, token)).limit(1);
+    if (existing[0]) {
+      await db.update(schema.deviceTokens)
+        .set({ userId: user.id, platform, updatedAt: new Date().toISOString() })
+        .where(eq(schema.deviceTokens.token, token));
+    } else {
+      await db.insert(schema.deviceTokens).values({ userId: user.id, token, platform });
+    }
+    return { ok: true };
+  })
+
+  .delete('/api/devices/push-token', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    const token = new URL(request.url).searchParams.get('token') ?? '';
+    if (token) {
+      await db.delete(schema.deviceTokens)
+        .where(and(eq(schema.deviceTokens.token, token), eq(schema.deviceTokens.userId, user.id)));
+    }
+    return { ok: true };
+  })
+
+  .get('/api/push/vapid-public-key', async () => ({
+    publicKey: process.env.WEB_PUSH_PUBLIC_KEY || null,
+  }))
+
+  .post('/api/web-subscriptions', async ({ body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    const sub = (body as Record<string, any>)?.subscription;
+    const endpoint = typeof sub?.endpoint === 'string' ? sub.endpoint : '';
+    const keys = sub?.keys;
+    if (!endpoint || !keys?.p256dh || !keys?.auth) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'subscription endpoint dan keys wajib diisi' } };
+    }
+    const existing = await db.select().from(schema.webSubscriptions)
+      .where(eq(schema.webSubscriptions.endpoint, endpoint)).limit(1);
+    if (existing[0]) {
+      await db.update(schema.webSubscriptions)
+        .set({ userId: user.id, keys: JSON.stringify(keys) })
+        .where(eq(schema.webSubscriptions.endpoint, endpoint));
+    } else {
+      await db.insert(schema.webSubscriptions)
+        .values({ userId: user.id, endpoint, keys: JSON.stringify(keys) });
+    }
+    return { ok: true };
+  })
+
+  .delete('/api/web-subscriptions', async ({ body, request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    const endpoint = typeof (body as Record<string, any>)?.endpoint === 'string'
+      ? (body as Record<string, any>).endpoint : '';
+    if (endpoint) {
+      await db.delete(schema.webSubscriptions)
+        .where(and(eq(schema.webSubscriptions.endpoint, endpoint), eq(schema.webSubscriptions.userId, user.id)));
+    }
+    return { ok: true };
+  })
+
   // ============ P1: Summary report (PJP/EC, sales, collection, target) ============
   .get('/api/reports/p1', async ({ request, set }) => {
     const user = await getSessionUser(request);
@@ -1642,19 +2088,13 @@ export const app = new Elysia()
     const date = url.searchParams.get('date');     // YYYY-MM-DD for call plan, optional
     const inPeriod = (value: string | null | undefined) => !period || String(value ?? '').startsWith(period);
 
-    const docs = (await db.select().from(schema.incentiveDocuments).all())
+    const docs = (await db.select().from(schema.incentiveDocuments))
       .filter((d: any) => inPeriod(d.period));
     const finalDocs = docs.filter((d: any) => d.status === 'Final');
-    const pays = (await db.select().from(schema.payments).all())
+    const pays = (await db.select().from(schema.payments))
       .filter((p: any) => inPeriod(String(p.createdAt ?? '').slice(0, 7)));
-    const plans = (await db.select().from(schema.callPlans).all())
+    const plans = (await db.select().from(schema.callPlans))
       .filter((p: any) => !date || p.planDate === date);
-
-    const golongan = await db.select().from(schema.golonganRows).all();
-    const docIds = new Set(docs.map((d: any) => d.id));
-    const targetRows = golongan.filter((g: any) => docIds.has(g.documentId));
-    const targetTotal = targetRows.reduce((s: number, g: any) => s + (g.target ?? 0), 0);
-    const achievementTotal = targetRows.reduce((s: number, g: any) => s + (g.achievement ?? 0), 0);
 
     const byMethod: Record<string, number> = {};
     for (const p of pays as any[]) {
@@ -1667,7 +2107,7 @@ export const app = new Elysia()
         documents: docs.length,
         final: finalDocs.length,
         draft: docs.length - finalDocs.length,
-        totalValue: docs.reduce((s: number, d: any) => s + (d.insentifTotal ?? 0), 0),
+        totalValue: docs.reduce((s: number, d: any) => s + (d.grandTotal ?? 0), 0),
       },
       collection: {
         payments: pays.length,
@@ -1679,12 +2119,6 @@ export const app = new Elysia()
         visited: plans.filter((p: any) => p.status === 'visited').length,
         pjp: plans.filter((p: any) => p.isPjp).length,
         nonPjp: plans.filter((p: any) => !p.isPjp).length,
-      },
-      target: {
-        golonganRows: targetRows.length,
-        targetTotal,
-        achievementTotal,
-        percentage: targetTotal > 0 ? (achievementTotal / targetTotal) * 100 : 0,
       },
     };
   })
@@ -1893,11 +2327,11 @@ export const app = new Elysia()
             period: p.period,
             periodEnd: p.periodEnd ?? null,
             docKind: p.docKind || 'sales',
+            nonPjp: p.nonPjp ? 1 : 0,
             positionId: p.positionId ?? null,
             outletId: p.outletId != null ? Number(p.outletId) : null,
             status: 'Draft',
             wilayah: p.wilayah ?? null,
-            insentifTotal: totals ? totals.grandTotal : (p.insentifTotal ?? null),
             subtotal: totals?.subtotal ?? null,
             discountTotal: totals?.discountTotal ?? null,
             taxRate: totals?.taxRate ?? null,
@@ -1908,8 +2342,6 @@ export const app = new Elysia()
             divisi: p.divisi ?? null,
           });
 
-          await insertGolonganRows(docId, p.golonganRows);
-          await insertCriteriaRows(docId, p.criteriaRows);
           await insertOrderLines(docId, p.orderLines);
 
           // GPS captured with the document feeds the live map.
@@ -1925,6 +2357,34 @@ export const app = new Elysia()
           }
 
           await recordSyncOp(deviceId, user.id, 'create', 'document', op.payload, 'synced', op.id ? String(op.id) : undefined, docId);
+
+          // Offline-origin order: confirm it landed in the database, and if
+          // the outlet is today's visited PJP plan, report EC progress.
+          {
+            let title = 'Order tersimpan di server';
+            let body = `DOC-${docId} tersimpan`;
+            if (p.outletId != null) {
+              const todayStr = new Date().toISOString().slice(0, 10);
+              const plans = await db.select().from(schema.callPlans)
+                .where(and(
+                  eq(schema.callPlans.salesman, user.username),
+                  eq(schema.callPlans.planDate, todayStr),
+                  eq(schema.callPlans.isPjp, 1),
+                ));
+              const visitedPjp = plans.filter((pl: any) => pl.status === 'visited');
+              if (visitedPjp.some((pl: any) => pl.outletId === Number(p.outletId))) {
+                const myDocs = await db.select().from(schema.incentiveDocuments)
+                  .where(eq(schema.incentiveDocuments.salesman, user.username));
+                const ecOutlets = new Set(
+                  visitedPjp
+                    .filter((pl: any) => myDocs.some((d: any) => d.outletId === pl.outletId && String(d.createdAt ?? '').startsWith(todayStr)))
+                    .map((pl: any) => pl.outletId),
+                );
+                title = `Effective Call ${ecOutlets.size}/${plans.length} PJP`;
+              }
+            }
+            await notify(user.id, 'order', title, body, 'Orders');
+          }
           results.push({ ...base, status: 'synced', serverId: docId });
         } else if (op.entity === 'document' && op.operation === 'update') {
           const p = op.payload ?? {};
@@ -1941,12 +2401,12 @@ export const app = new Elysia()
           for (const field of ['salesman', 'product', 'period', 'periodEnd', 'wilayah', 'divisi', 'status']) {
             if (p[field] !== undefined) updates[field] = p[field];
           }
-          if (p.insentifTotal !== undefined) updates.insentifTotal = p.insentifTotal;
+          if (p.nonPjp !== undefined) updates.nonPjp = p.nonPjp ? 1 : 0;
           if (p.photoUrl !== undefined) updates.photoUrl = p.photoUrl;
           if (p.kwitansi !== undefined) updates.kwitansi = JSON.stringify(p.kwitansi);
           if (p.orderLines !== undefined || p.discountTotal !== undefined || p.taxRate !== undefined) {
             const lines = Array.isArray(p.orderLines) ? p.orderLines
-              : await db.select().from(schema.orderLines).where(eq(schema.orderLines.documentId, docId)).all();
+              : await db.select().from(schema.orderLines).where(eq(schema.orderLines.documentId, docId));
             if (lines.length > 0) {
               const totals = computeOrderTotals(lines as any[], p.discountTotal ?? doc.discountTotal, p.taxRate ?? doc.taxRate);
               if (totals.exceedsSubtotal) throw new Error('Diskon melebihi subtotal order');
@@ -1955,13 +2415,10 @@ export const app = new Elysia()
               updates.taxRate = totals.taxRate;
               updates.taxTotal = totals.taxTotal;
               updates.grandTotal = totals.grandTotal;
-              updates.insentifTotal = totals.grandTotal;
             }
           }
           await db.update(schema.incentiveDocuments).set(updates)
-            .where(eq(schema.incentiveDocuments.id, docId)).run();
-          await replaceGolonganRows(docId, p.golonganRows);
-          await replaceCriteriaRows(docId, p.criteriaRows);
+            .where(eq(schema.incentiveDocuments.id, docId));
           await replaceOrderLines(docId, p.orderLines);
 
           await recordSyncOp(deviceId, user.id, 'update', 'document', op.payload, 'synced', op.id ? String(op.id) : undefined, docId);
@@ -2004,11 +2461,22 @@ export const app = new Elysia()
               continue;
             }
           }
+          const tendersJson = Array.isArray(p.tenders) && p.tenders.length
+            ? JSON.stringify(p.tenders.map((t: any) => ({
+                method: String(t?.method ?? ''),
+                amount: Number(t?.amount ?? 0),
+                reference: t?.reference ?? null,
+              })))
+            : null;
           const paymentId = await insertReturningId(schema.payments, {
             outletId: Number(p.outletId),
             documentId: p.documentId != null ? Number(p.documentId) : null,
             amount,
-            method: p.method ?? null,
+            method: tendersJson && p.tenders.length > 1 ? 'Multi' : (p.method ?? null),
+            tenders: tendersJson,
+            reference: p.reference ?? null,
+            dueDate: p.dueDate ?? null,
+            materai: p.materai != null ? Number(p.materai) : null,
             note: p.note ?? null,
             createdById: user.id,
           });
@@ -2057,9 +2525,21 @@ export const app = new Elysia()
           if (existing.length > 0) {
             await db.update(schema.timeSessions)
               .set({ endedAt: row.endedAt, durationMs: row.durationMs })
-              .where(eq(schema.timeSessions.id, String(p.id))).run();
+              .where(eq(schema.timeSessions.id, String(p.id)));
           } else {
             await db.insert(schema.timeSessions).values({ id: String(p.id), ...row });
+          }
+          // Notify when a segment closes (new closed row, or an open row
+          // being ended by this replay) — never twice for the same segment.
+          const justClosed = row.endedAt != null && (!existing[0] || existing[0].endedAt == null);
+          if (justClosed) {
+            if (row.type === 'visit') {
+              await notify(user.id, 'visit', 'Kunjungan selesai', `${row.outletName ?? 'Outlet'} • ${fmtDurationMs(row.durationMs)}`, 'ActivityProgress');
+            } else if (row.type === 'travel' && row.durationMs >= 600_000) {
+              await notify(user.id, 'travel', 'Perjalanan selesai', fmtDurationMs(row.durationMs), 'ActivityProgress');
+            } else if (row.type === 'break') {
+              await notify(user.id, 'break', 'Istirahat selesai', fmtDurationMs(row.durationMs), 'ActivityProgress');
+            }
           }
           await recordSyncOp(deviceId, user.id, 'create', 'time_session', op.payload, 'synced', op.id ? String(op.id) : undefined);
           results.push({ ...base, status: 'synced' });
@@ -2138,6 +2618,7 @@ export const app = new Elysia()
             isPjp: p.isPjp === false ? 0 : 1,
             createdById: user.id,
           });
+          await upsertRouteAssignment(salesman, Number(p.outletId), p.outletName ?? null, p.isPjp === false ? 0 : 1, user.id);
           await recordSyncOp(deviceId, user.id, 'create', 'call_plan', op.payload, 'synced', op.id ? String(op.id) : undefined, planId);
           results.push({ ...base, status: 'synced', serverId: planId });
         } else {
@@ -2160,14 +2641,20 @@ export const app = new Elysia()
 
   // ============ Seed ============
   .post('/api/seed', async ({ set, request }) => {
-    // In production, seed requires a superadmin session (and is anonymous in dev only).
+    // In production, seed requires a superadmin session — except on a fresh
+    // install (empty users table), where the first superadmin is bootstrapped
+    // from SUPERADMIN_PASSWORD. Once any user exists, the exception closes.
     if (IS_PROD) {
       const user = await getSessionUser(request);
-      if (!user) return unauthorized(set);
-      if (!hasRole(user, ADMIN_ROLES)) return forbidden(set);
+      if (!user) {
+        const existingUsers = await db.select().from(schema.users).limit(1);
+        if (existingUsers.length > 0) return unauthorized(set);
+      } else if (!hasRole(user, ADMIN_ROLES)) {
+        return forbidden(set);
+      }
     }
 
-    const existing = await db.select().from(schema.users).limit(1).all();
+    const existing = await db.select().from(schema.users).limit(1);
     if (existing.length > 0) {
       set.status = 409;
       return { error: { code: 'CONFLICT', message: 'Database already seeded' } };
@@ -2189,21 +2676,6 @@ export const app = new Elysia()
     await db.insert(schema.documentFormats).values({ name: 'Default', version: '1', active: 1 });
     await db.insert(schema.documentFormats).values({ name: 'Sales', version: '1', active: 1 });
     await db.insert(schema.documentFormats).values({ name: 'SPV', version: '1', active: 1 });
-
-    const criteriaLabels: Array<[string, string, number]> = [
-      ['EFFECTIVE CALLS', 'calls', 1],
-      ['ITEM / FAKTOR', 'items', 2],
-      ['LANGGANAN TRANSAKSI', 'transactions', 3],
-      ['TOTAL OMZET', 'Rp', 4],
-      ['GOLONGAN PRODUK', 'products', 5],
-      ['GOL YG GUGUR KURANG DARI 50%', 'count', 6],
-      ['CALL COMPLIANCE', '%', 7],
-    ];
-    for (const [label, unit, order] of criteriaLabels) {
-      await db.insert(schema.criteriaDefinitions).values({
-        label, targetUnit: unit, sortOrder: order, active: 1,
-      });
-    }
 
     await db.insert(schema.divisions).values({ name: 'General Trade', code: 'GT', isActive: 1 });
     await db.insert(schema.divisions).values({ name: 'Modern Trade', code: 'MT', isActive: 1 });

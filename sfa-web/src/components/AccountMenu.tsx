@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { LockKeyhole, LogOut } from 'lucide-react';
+import { Bell, BellRing, LockKeyhole, LogOut } from 'lucide-react';
 import { useAuthStore } from '../stores/auth';
+import { getWebPushSubscription, subscribeWebPush, unsubscribeWebPush, webPushSupported } from '../utils/webPush';
 
 const roleLabel: Record<string, string> = {
   superadmin: 'Super Admin',
@@ -27,6 +28,10 @@ export default function AccountMenu({
 }) {
   const user = useAuthStore((s) => s.user);
   const [open, setOpen] = useState(false);
+  const [pushSupported] = useState(() => webPushSupported());
+  const [pushSubscribed, setPushSubscribed] = useState<boolean | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushError, setPushError] = useState<string | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -35,6 +40,11 @@ export default function AccountMenu({
   useEffect(() => {
     if (!open) return;
     firstItemRef.current?.focus();
+    if (pushSupported) {
+      getWebPushSubscription()
+        .then((s) => setPushSubscribed(!!s))
+        .catch(() => setPushSubscribed(null));
+    }
     const onDown = (e: PointerEvent) => {
       if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
     };
@@ -53,6 +63,24 @@ export default function AccountMenu({
   }, [open]);
 
   // ARIA menu keyboard pattern: arrows cycle, Home/End jump, Tab leaves.
+  const togglePush = async () => {
+    if (pushBusy) return;
+    setPushBusy(true);
+    setPushError(null);
+    try {
+      if (pushSubscribed) {
+        await unsubscribeWebPush();
+        setPushSubscribed(false);
+      } else {
+        await subscribeWebPush();
+        setPushSubscribed(true);
+      }
+    } catch (e: any) {
+      setPushError(e?.message ?? 'Gagal mengubah notifikasi.');
+    } finally {
+      setPushBusy(false);
+    }
+  };
   const onMenuKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const items = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role=menuitem]') ?? []);
     const index = items.indexOf(document.activeElement as HTMLButtonElement);
@@ -120,6 +148,23 @@ export default function AccountMenu({
               <LockKeyhole size={15} aria-hidden="true" />
               Ganti password
             </button>
+            {pushSupported && (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={pushBusy}
+                  onClick={() => { void togglePush(); }}
+                  className="w-[calc(100%-8px)] mx-1 h-9 px-2.5 rounded-DEFAULT flex items-center gap-2.5 font-label text-label-lg text-light-on-surface hover:bg-map-ground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal text-left disabled:opacity-60"
+                >
+                  {pushSubscribed ? <BellRing size={15} aria-hidden="true" /> : <Bell size={15} aria-hidden="true" />}
+                  {pushBusy ? 'Memproses…' : pushSubscribed ? 'Notifikasi aktif' : 'Aktifkan notifikasi'}
+                </button>
+                {pushError && (
+                  <div className="px-3 pb-1.5 font-label text-label-sm text-crimson-red">{pushError}</div>
+                )}
+              </>
+            )}
             <div className="border-t border-light-outline-variant my-1" />
             <button
               type="button"

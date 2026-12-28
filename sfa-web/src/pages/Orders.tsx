@@ -89,9 +89,9 @@ export default function Orders() {
   };
 
   const exportCsv = () => {
-    const header = 'Faktur,Salesman,Wilayah,Produk,Periode,Status,Insentif';
+    const header = 'Faktur,Salesman,Wilayah,Produk,Periode,Status,Total';
     const rows = filtered.map((d) =>
-      [`DOC-${d.id}`, d.salesman ?? '', d.wilayah ?? '', d.product ?? '', d.period ?? '', d.status, d.insentifTotal ?? 0]
+      [`DOC-${d.id}`, d.salesman ?? '', d.wilayah ?? '', d.product ?? '', d.period ?? '', d.status, d.grandTotal ?? 0]
         .map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','));
     const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -106,7 +106,7 @@ export default function Orders() {
     <main className="flex-1 p-4 xl:p-5 flex flex-col gap-4">
       <PageHeader
         title="Field Orders"
-        description="Real-time & offline-synced dokumen incentive"
+        description="Real-time & offline-synced dokumen order"
         actions={
           <button
             type="button"
@@ -194,7 +194,7 @@ export default function Orders() {
                   <th className="py-2.5 px-1.5 font-label text-label-sm uppercase tracking-wider whitespace-nowrap">Wilayah</th>
                   <th className="py-2.5 px-1.5 font-label text-label-sm uppercase tracking-wider whitespace-nowrap">Status</th>
                   <th className="py-2.5 px-1.5 font-label text-label-sm uppercase tracking-wider whitespace-nowrap">Produk</th>
-                  <th className="py-2.5 px-1.5 font-label text-label-sm uppercase tracking-wider text-right whitespace-nowrap">Insentif</th>
+                  <th className="py-2.5 px-1.5 font-label text-label-sm uppercase tracking-wider text-right whitespace-nowrap">Total</th>
                   <th className="py-2.5 pl-1.5 font-label text-label-sm uppercase tracking-wider text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
@@ -224,12 +224,17 @@ export default function Orders() {
                         <span className={`w-1.5 h-1.5 rounded-full ${d.status === 'Final' ? 'bg-gps-verified' : 'bg-crimson-red'} shrink-0`} />
                         <span className="font-label text-label-sm text-light-on-surface whitespace-nowrap">{d.status}</span>
                       </span>
+                      {!!d.nonPjp && (
+                        <span className="ml-1 inline-flex items-center px-2 py-0.5 rounded-full border border-amber-600 bg-amber-50 whitespace-nowrap">
+                          <span className="font-label text-label-sm text-amber-700 whitespace-nowrap">Non PJP</span>
+                        </span>
+                      )}
                     </td>
                     <td className="py-2 px-1.5">
                       <span className="font-body text-body-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">{d.product ?? '-'}</span>
                     </td>
                     <td className="py-3 px-1.5 text-right">
-                      <span className="font-mono text-mono-sm tabular-nums text-light-on-surface whitespace-nowrap">{formatIDR(d.insentifTotal)}</span>
+                      <span className="font-mono text-mono-sm tabular-nums text-light-on-surface whitespace-nowrap">{formatIDR(d.grandTotal)}</span>
                     </td>
                     <td className="py-2 pl-1.5">
                       <div className="flex items-center justify-end gap-1.5">
@@ -287,8 +292,8 @@ export default function Orders() {
             </header>
 
             <div className="rounded-lg bg-map-ground p-3 border border-light-outline-variant flex flex-col gap-1">
-              <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Insentif Total</span>
-              <p className="font-label text-label-lg tabular-nums text-light-on-surface">{formatIDR(doc.insentifTotal)}</p>
+              <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Grand Total</span>
+              <p className="font-label text-label-lg tabular-nums text-light-on-surface">{formatIDR(doc.grandTotal)}</p>
             </div>
 
             {doc.subtotal != null && (
@@ -297,32 +302,6 @@ export default function Orders() {
                 <div className="flex justify-between"><span className="text-light-on-surface-variant">Diskon</span><span className="text-crimson-red">-{formatIDR(doc.discountTotal ?? 0)}</span></div>
                 <div className="flex justify-between"><span className="text-light-on-surface-variant">PPN {doc.taxRate ?? 0}%</span><span className="text-light-on-surface">{formatIDR(doc.taxTotal ?? 0)}</span></div>
                 <div className="flex justify-between border-t border-light-outline-variant pt-1 font-label text-label-lg"><span className="text-light-on-surface">Grand Total</span><span className="text-light-on-surface">{formatIDR(doc.grandTotal ?? 0)}</span></div>
-              </div>
-            )}
-
-            {doc.golonganRows.length > 0 && (
-              <div className="flex flex-col gap-1.5">
-                <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Golongan</span>
-                {doc.golonganRows.map((g) => (
-                  <div key={g.id} className="flex justify-between text-body-sm bg-map-ground rounded-DEFAULT px-3 py-2">
-                    <span className="text-light-on-surface">{g.label ?? '-'}</span>
-                    <span className="text-light-on-surface-variant tabular-nums">{g.achievement ?? 0} / {g.target ?? 0}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {doc.criteriaRows.length > 0 && (
-              <div className="flex flex-col gap-1.5">
-                <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Kriteria</span>
-                {doc.criteriaRows.map((c) => (
-                  <div key={c.id} className="flex justify-between text-body-sm bg-map-ground rounded-DEFAULT px-3 py-2">
-                    <span className="text-light-on-surface">{c.label}</span>
-                    <span className="text-light-on-surface-variant tabular-nums">
-                      {c.achievementValue ?? 0} / {c.targetValue ?? 0}
-                    </span>
-                  </div>
-                ))}
               </div>
             )}
 
