@@ -9,7 +9,7 @@ import PageHeader from '../components/PageHeader';
 import Select from '../components/Select';
 import { api } from '../api';
 import { LIGHT_POI_STYLE } from '../lib/basemap';
-import { formatDate, localDateISO, type DocumentRow, type MasterData } from '../types';
+import { formatIDR, formatDate, localDateISO, type DocumentRow, type MasterData } from '../types';
 
 // Visits & Photo Audit: matches the Stitch design, adapted to real data:
 // time_sessions (visit/travel/break) from the geofence engine + outlets +
@@ -56,6 +56,13 @@ interface QtyRow { salesman: string | null; outletId: number | null; date: strin
 interface QtyResponse { rows: QtyRow[] }
 interface CallPlanLite { salesman: string; outletId: number | null; isPjp: number; status: string }
 interface CallPlansResponse { plans: CallPlanLite[] }
+interface EcLine { productName: string; uom: string; qty: number; unitPrice: number; amount: number }
+interface EcPayment { amount: number; method: string | null; tenders: Array<{ method?: string; amount?: number; reference?: string }> | null; reference: string | null; proofUrl: string | null }
+interface EcDocument {
+  id: number; status: string; period: string | null; grandTotal: number; photoUrl: string | null;
+  kwitansi: { noOrderReason?: string } | null; lines: EcLine[]; payments: EcPayment[];
+}
+interface EcDetailResponse { documents: EcDocument[] }
 
 const OUTLET_RADIUS_M = 50;
 
@@ -144,6 +151,7 @@ interface VisitRow {
   hasOrder: boolean;
   travelLegMs: number;
   pauseLegMs: number;
+  onRoute: boolean;
 }
 
 export default function VisitsMap() {
@@ -156,6 +164,7 @@ export default function VisitsMap() {
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<number | string | null>(null);
   const [gpsRow, setGpsRow] = useState<VisitRow | null>(null);
+  const [ecPop, setEcPop] = useState<VisitRow | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   const { data: sessionsData } = useQuery<TimeSessionsResponse>({
@@ -221,6 +230,19 @@ export default function VisitsMap() {
     staleTime: 60_000,
   });
 
+  // EC popover detail: order lines, payments, no-order reason/photo for the clicked visit
+  const { data: ecDetail, isLoading: ecLoading } = useQuery<EcDetailResponse>({
+    queryKey: ['visit-order-detail', ecPop?.session.salesman, ecPop?.session.outletId, ecPop?.session.date],
+    queryFn: () => api.get(`/api/reports/visit-order-detail?salesman=${encodeURIComponent(ecPop?.session.salesman ?? '')}&outlet_id=${ecPop?.session.outletId}&date=${ecPop?.session.date}`),
+    enabled: !!ecPop && ecPop.session.outletId != null,
+  });
+  useEffect(() => {
+    if (!ecPop) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setEcPop(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [ecPop]);
+
   // Cascading filter options: Region -> Cabang (in region) -> Sales (in cabang)
   const regionOptions = master?.regions ?? [];
   const branchOptions = (master?.branches ?? []).filter(
@@ -262,6 +284,18 @@ export default function VisitsMap() {
         .reduce((sum, x) => sum + (x.durationMs ?? 0), 0);
     const breakMsOf = (list: TimeSession[]) =>
       list.filter((x) => x.type === 'break').reduce((sum, x) => sum + (x.durationMs ?? 0), 0);
+
+    // Which outlets are on this salesman's route (call plan) per day
+    const planOutlets = new Map<string, Set<number>>();
+    rangeDates.forEach((d, i) => {
+      for (const p of plansQueries[i]?.data?.plans ?? []) {
+        if (p.outletId == null) continue;
+        const key = `${p.salesman}|${d}`;
+        const set = planOutlets.get(key) ?? new Set<number>();
+        set.add(p.outletId);
+        planOutlets.set(key, set);
+      }
+    });
 
     // Order qty/items keyed by salesman|outletId|date
     const qtyByKey = new Map<string, { qty: number; items: number }>();
@@ -338,10 +372,11 @@ export default function VisitsMap() {
           hasOrder: (agg?.qty ?? 0) > 0 || (agg?.items ?? 0) > 0,
           travelLegMs,
           pauseLegMs,
+          onRoute: s.outletId != null && (planOutlets.get(`${s.salesman ?? ''}|${s.date}`)?.has(s.outletId) ?? false),
         };
       })
       .sort((a, b) => new Date(b.session.startedAt).getTime() - new Date(a.session.startedAt).getTime());
-  }, [sessionsData, outletsData, master, docsData, qtyData, startDate, endDate]);
+  }, [sessionsData, outletsData, master, docsData, qtyData, plansQueries, rangeDates, startDate, endDate]);
 
   const filtered = rows.filter((r) => {
     // Cascading: region (via outlet branch) -> cabang -> salesman (session query already filters salesman)
@@ -697,9 +732,21 @@ export default function VisitsMap() {
                             <td className={`${th} text-right`}>{r.qty}</td>
                             <td className={`${th} text-right`}>0</td>
                             <td className={`${th} text-center`}>
-                              {r.hasOrder
-                                ? <span title="Effective call: ada order" className="inline-flex w-5 h-5 rounded-full bg-gps-verified text-on-gps-verified items-center justify-center text-[11px] font-bold">✓</span>
-                                : <span title="Tidak ada order" className="inline-flex w-5 h-5 rounded-full bg-crimson-red text-on-crimson-red items-center justify-center text-[11px] font-bold">✗</span>}
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); setEcPop(r); }}
+                                aria-label={r.onRoute
+                                  ? (r.hasOrder ? 'Lihat rincian order effective call' : 'Lihat alasan tidak order')
+                                  : 'Lihat keterangan bukan rute Anda'}
+                                title={r.onRoute
+                                  ? (r.hasOrder ? 'Effective call: ada order, klik untuk rincian' : 'Tidak ada order, klik untuk alasan')
+                                  : 'Bukan rute Anda, klik untuk keterangan'}
+                                className={`inline-flex w-5 h-5 rounded-full items-center justify-center text-[11px] font-bold cursor-pointer ${!r.onRoute
+                                  ? 'bg-enterprise-blue text-pure-white'
+                                  : r.hasOrder ? 'bg-gps-verified text-on-gps-verified' : 'bg-crimson-red text-on-crimson-red'}`}
+                              >
+                                {!r.onRoute ? '!' : r.hasOrder ? '✓' : '✗'}
+                              </button>
                             </td>
                             <td className={`${th} text-right pr-3`}>{r.items}</td>
                           </tr>
@@ -897,6 +944,134 @@ export default function VisitsMap() {
           );
         })()}
       </div>
+
+      {/* EC popover: order summary (green/blue) or no-order reason (red) */}
+      {ecPop && (
+        <div className="fixed inset-0 z-50 bg-obsidian-charcoal/60 flex items-center justify-center p-4" onClick={() => setEcPop(null)}>
+          <div
+            className="bg-pure-white rounded-xl w-full max-w-xl max-h-[85vh] overflow-y-auto hud-shadow"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Rincian kunjungan"
+          >
+            <div className="flex items-start justify-between gap-3 p-4 pb-2 sticky top-0 bg-pure-white border-b border-light-outline-variant">
+              <div className="flex flex-col gap-0.5 min-w-0">
+                <h2 className="font-headline text-headline-md text-light-on-surface truncate">
+                  {ecPop.session.outletName ?? ecPop.outlet?.name ?? '-'}
+                </h2>
+                <p className="font-body text-body-sm text-light-on-surface-variant">
+                  {ecPop.session.salesman ?? '-'} • {ecPop.session.date} • {fmtClock(ecPop.session.startedAt)}–{fmtClock(ecPop.session.endedAt)}
+                </p>
+                <span className={`inline-flex w-fit mt-1 items-center px-2 py-0.5 rounded-full font-label text-label-sm ${
+                  !ecPop.onRoute
+                    ? 'bg-enterprise-blue/10 text-enterprise-blue'
+                    : ecPop.hasOrder ? 'bg-gps-verified-soft text-on-gps-verified' : 'bg-crimson-red-soft text-on-crimson-red'
+                }`}>
+                  {!ecPop.onRoute ? 'Bukan Rute Anda' : ecPop.hasOrder ? 'Effective Call (Ada Order)' : 'Tidak Ada Order'}
+                </span>
+              </div>
+              <button
+                type="button"
+                aria-label="Tutup rincian"
+                onClick={() => setEcPop(null)}
+                className="w-8 h-8 rounded-full bg-map-ground border border-light-outline-variant flex items-center justify-center text-light-on-surface-variant hover:text-light-on-surface shrink-0 cursor-pointer"
+              >
+                <Icon name="close" size={18} />
+              </button>
+            </div>
+
+            <div className="p-4 flex flex-col gap-4">
+              {!ecPop.onRoute && (
+                <p className="font-body text-body-sm text-enterprise-blue bg-enterprise-blue/10 rounded-DEFAULT px-3 py-2">
+                  Outlet ini bukan rute salesman pada tanggal tersebut (di luar call plan hari itu).
+                </p>
+              )}
+              {ecLoading && (
+                <p className="font-body text-body-sm text-light-on-surface-variant">Memuat rincian…</p>
+              )}
+              {!ecLoading && (ecDetail?.documents ?? []).length === 0 && (
+                <p className="font-body text-body-sm text-light-on-surface-variant">
+                  Tidak ada dokumen order pada kunjungan ini.{ecPop.hasOrder ? '' : ' Alasan tidak order: - (tidak tercatat).'}
+                </p>
+              )}
+              {(ecDetail?.documents ?? []).map((doc) => (
+                <section key={doc.id} aria-label={`Dokumen ${doc.id}`} className="flex flex-col gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-mono-sm tabular-nums text-enterprise-blue">DOC-{String(doc.id).padStart(4, '0')}</span>
+                    <span className="font-body text-body-sm text-light-on-surface-variant">{doc.status}{doc.period ? ` • ${doc.period}` : ''}</span>
+                    <span className="font-label text-label-lg tabular-nums text-light-on-surface">{formatIDR(doc.grandTotal)}</span>
+                  </div>
+
+                  {doc.lines.length > 0 && (
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-map-ground border-b border-light-outline-variant text-light-on-surface-variant">
+                          <th className="py-1.5 px-1.5 font-label text-label-sm uppercase tracking-wider">Produk</th>
+                          <th className="py-1.5 px-1.5 font-label text-label-sm uppercase tracking-wider text-right">Qty</th>
+                          <th className="py-1.5 px-1.5 font-label text-label-sm uppercase tracking-wider text-right">Harga</th>
+                          <th className="py-1.5 px-1.5 font-label text-label-sm uppercase tracking-wider text-right">Jumlah</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-light-outline-variant">
+                        {doc.lines.map((l, i) => (
+                          <tr key={i}>
+                            <td className="py-1.5 px-1.5 font-body text-body-sm text-light-on-surface">{l.productName}{l.uom ? ` (${l.uom})` : ''}</td>
+                            <td className="py-1.5 px-1.5 font-mono text-mono-sm tabular-nums text-right text-light-on-surface">{l.qty}</td>
+                            <td className="py-1.5 px-1.5 font-mono text-mono-sm tabular-nums text-right text-light-on-surface-variant">{formatIDR(l.unitPrice)}</td>
+                            <td className="py-1.5 px-1.5 font-mono text-mono-sm tabular-nums text-right text-light-on-surface">{formatIDR(l.amount)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+
+                  {doc.lines.length > 0 && (
+                    <div className="flex flex-col gap-1">
+                      <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Jenis Pembayaran</span>
+                      {doc.payments.length === 0 ? (
+                        <span className="font-body text-body-sm text-light-on-surface-variant">Belum ada pembayaran tercatat untuk order ini.</span>
+                      ) : doc.payments.map((p, pi) => (
+                        <div key={pi} className="flex flex-col gap-0.5">
+                          {(p.tenders ?? []).length > 0
+                            ? (p.tenders ?? []).map((t, ti) => (
+                              <p key={ti} className="font-body text-body-sm text-light-on-surface">
+                                {t.method ?? p.method ?? 'Tunai'} • <span className="tabular-nums">{formatIDR(t.amount ?? 0)}</span>
+                                {t.reference ? <span className="text-light-on-surface-variant"> • {t.reference}</span> : null}
+                              </p>
+                            ))
+                            : (
+                              <p className="font-body text-body-sm text-light-on-surface">
+                                {p.method ?? 'Tunai'} • <span className="tabular-nums">{formatIDR(p.amount)}</span>
+                                {p.reference ? <span className="text-light-on-surface-variant"> • {p.reference}</span> : null}
+                              </p>
+                            )}
+                          {p.proofUrl && (
+                            <a href={p.proofUrl} target="_blank" rel="noreferrer" className="font-label text-label-sm text-enterprise-blue underline w-fit">
+                              Lihat bukti bayar
+                            </a>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {doc.lines.length === 0 && (
+                    <div className="flex flex-col gap-2">
+                      <p className="font-body text-body-sm text-light-on-surface">
+                        Alasan tidak order: <span className="font-label text-label-md">{doc.kwitansi?.noOrderReason ?? '-'}</span>
+                      </p>
+                      {doc.photoUrl && (
+                        <img src={doc.photoUrl} alt="Foto kunjungan tidak order" width={640} height={360} className="w-full max-h-56 object-cover rounded-DEFAULT border border-light-outline-variant" />
+                      )}
+                    </div>
+                  )}
+                </section>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

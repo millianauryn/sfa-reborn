@@ -2419,6 +2419,56 @@ export const app = new Elysia()
     return { from, to, rows };
   })
 
+  // Full order detail for one salesman/outlet/day visit (Visits EC popover):
+  // lines with prices, linked payments/tenders, no-order reason and photo.
+  .get('/api/reports/visit-order-detail', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    const url = new URL(request.url);
+    const salesman = url.searchParams.get('salesman');
+    const outletId = url.searchParams.get('outlet_id');
+    const date = url.searchParams.get('date');
+    if (!salesman || !outletId) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'salesman dan outlet_id wajib diisi' } };
+    }
+    const docs = (await db.select().from(schema.incentiveDocuments))
+      .filter((d: any) => d.docKind === 'sales' && d.salesman === salesman && d.outletId === Number(outletId))
+      .filter((d: any) => !date || String(d.createdAt ?? '').slice(0, 10) === date)
+      .sort((a: any, b: any) => a.id - b.id);
+    const docIds = new Set(docs.map((d: any) => d.id));
+    const lines = (await db.select().from(schema.orderLines))
+      .filter((l: any) => docIds.has(l.documentId))
+      .sort((a: any, b: any) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    const pays = (await db.select().from(schema.payments))
+      .filter((p: any) => p.documentId != null && docIds.has(p.documentId));
+    const parseJson = (v: any) => { try { return v ? JSON.parse(v) : null; } catch { return null; } };
+    return {
+      documents: docs.map((d: any) => ({
+        id: d.id,
+        status: d.status,
+        period: d.period,
+        grandTotal: d.grandTotal ?? 0,
+        photoUrl: d.photoUrl ?? null,
+        kwitansi: parseJson(d.kwitansi),
+        lines: lines.filter((l: any) => l.documentId === d.id).map((l: any) => ({
+          productName: l.productName ?? `Produk #${l.productId ?? '-'}`,
+          uom: l.uom ?? '',
+          qty: l.qty ?? 0,
+          unitPrice: l.unitPrice ?? 0,
+          amount: l.amount ?? 0,
+        })),
+        payments: pays.filter((p: any) => p.documentId === d.id).map((p: any) => ({
+          amount: p.amount ?? 0,
+          method: p.method ?? null,
+          tenders: parseJson(p.tenders),
+          reference: p.reference ?? null,
+          proofUrl: p.proofUrl ?? null,
+        })),
+      })),
+    };
+  })
+
   // ============ Manager reports: exceptions, scorecard, AR aging, coverage, forecast, targets ============
   .get('/api/reports/exceptions', async ({ request, set }) => {
     const user = await getSessionUser(request);

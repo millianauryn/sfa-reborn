@@ -1573,6 +1573,14 @@ test('visit order qty endpoint returns per-outlet aggregates', async () => {
   expect(res.json.rows.every((r: any) => typeof r.qty === 'number' && typeof r.items === 'number')).toBe(true);
 });
 
+test('visit order detail endpoint validates params and returns documents', async () => {
+  const bad = await call('GET', '/api/reports/visit-order-detail', { token: superToken });
+  expect(bad.status).toBe(422);
+  const res = await call('GET', '/api/reports/visit-order-detail?salesman=sales1&outlet_id=1', { token: superToken });
+  expect(res.status).toBe(200);
+  expect(Array.isArray(res.json.documents)).toBe(true);
+});
+
 // ============ Seed ============
 
 test('re-seeding is rejected', async () => {
