@@ -2,10 +2,10 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Activity, BadgePercent, BarChart3, Box, CalendarCheck, ChartLine, CheckCircle2,
-  ClipboardList, Database, Download, Factory, History, LayoutDashboard, Map, MapPin,
-  Package, Pin, PinOff, ReceiptText, ScrollText, FileCheck2, Megaphone, PackageOpen,
-  Search, ShieldCheck, Star, Store, Tag, Target, Undo2, UserRound, Users, Wallet, Warehouse, X, Bell,
+  BadgePercent, BarChart3, Box, CalendarCheck, ChartLine, CheckCircle2,
+  ClipboardList, Database, Download, Factory, LayoutDashboard, Map, MapPin,
+  Package, Pin, PinOff, ReceiptText, ScrollText, FileCheck2,
+  Search, ShieldCheck, Star, Store, Tag, Target, Undo2, UserRound, Users, Wallet, Warehouse, X,
   type LucideIcon,
 } from 'lucide-react';
 import CommandPalette from './CommandPalette';
@@ -33,8 +33,6 @@ const GROUPS: NavGroup[] = [
       { to: '/live-map', label: 'Live Tracking Map', icon: MapPin, badge: 'live' },
       { to: '/orders', label: 'Orders', icon: ReceiptText, badge: 'draft' },
       { to: '/visits', label: 'Visits', icon: ClipboardList },
-      { to: '/visit-history', label: 'History of Visit', icon: History },
-      { to: '/activity-progress', label: 'Activity Progress', icon: Activity },
       { to: '/call-plan', label: 'Call Plan', icon: CalendarCheck },
       { to: '/payments', label: 'Payments & AR', icon: Wallet },
       { to: '/approvals', label: 'Approval Center', icon: CheckCircle2, badge: 'approval' },
@@ -42,9 +40,6 @@ const GROUPS: NavGroup[] = [
       { to: '/returns', label: 'Returns', icon: Undo2 },
       { to: '/outlet-stocks', label: 'Stock Outlet', icon: Package },
       { to: '/location-stocks', label: 'Stock Gudang & Van', icon: Warehouse },
-      { to: '/visit-merch', label: 'Merchandising', icon: Megaphone },
-      { to: '/assets', label: 'Aset & POSM', icon: PackageOpen },
-      { to: '/exceptions', label: 'Exception Center', icon: Bell },
       { to: '/coverage-map', label: 'Peta Coverage', icon: Map },
     ],
   },

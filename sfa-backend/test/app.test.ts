@@ -1553,6 +1553,18 @@ test('outlets areas endpoint + manual branch creation with coordinates', async (
   expect(found.named).toBe(true);
 });
 
+test('sales day status counts partition all sales users', async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const res = await call('GET', `/api/reports/sales-day-status?date=${today}`, { token: superToken });
+  expect(res.status).toBe(200);
+  expect(res.json.totalSales).toBeGreaterThan(0);
+  expect(res.json.ordered + res.json.notOrdered).toBe(res.json.totalSales);
+  expect(res.json.attended + res.json.notAttended).toBe(res.json.totalSales);
+  expect(res.json.endedDay + res.json.notEndedDay).toBe(res.json.totalSales);
+  expect(res.json.rows.length).toBe(res.json.totalSales);
+  expect(res.json.rows.every((r: any) => typeof r.salesman === 'string')).toBe(true);
+});
+
 // ============ Seed ============
 
 test('re-seeding is rejected', async () => {

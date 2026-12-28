@@ -2336,6 +2336,52 @@ export const app = new Elysia()
     return buildSupervisorDigest(date);
   })
 
+  // Daily sales status for the Orders header cards: ordered / not ordered /
+  // not yet attended (no synced activity today) / not yet ended the day
+  // (no synced day_close today). Attendance proxy = today's synced
+  // time_sessions or location points, the only activity the server receives.
+  .get('/api/reports/sales-day-status', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    const date = new URL(request.url).searchParams.get('date') || new Date().toISOString().slice(0, 10);
+
+    const salesUsers = (await db.select().from(schema.users))
+      .filter((u: any) => u.role === 'sales' && u.active);
+    const docs = (await db.select().from(schema.incentiveDocuments))
+      .filter((d: any) => String(d.createdAt ?? '').startsWith(date));
+    const sessions = (await db.select().from(schema.timeSessions))
+      .filter((s: any) => s.sessionDate === date);
+    const points = (await db.select().from(schema.locationPoints))
+      .filter((p: any) => String(p.createdAt ?? '').startsWith(date));
+    const dayCloses = (await db.select().from(schema.syncQueue))
+      .filter((q: any) => q.entity === 'day_close' && q.status === 'synced' && String(q.payload ?? '').includes(date));
+
+    const rows = salesUsers.map((u: any) => {
+      const myDocs = docs.filter((d: any) => d.salesman === u.username);
+      const attended = sessions.some((s: any) => s.salesman === u.username)
+        || points.some((p: any) => p.salesman === u.username);
+      return {
+        salesman: u.username,
+        ordered: myDocs.length > 0,
+        orderCount: myDocs.length,
+        attended,
+        endedDay: dayCloses.some((q: any) => q.userId === u.id),
+      };
+    });
+    const count = (fn: (r: (typeof rows)[number]) => boolean) => rows.filter(fn).length;
+    return {
+      date,
+      totalSales: rows.length,
+      ordered: count((r) => r.ordered),
+      notOrdered: count((r) => !r.ordered),
+      attended: count((r) => r.attended),
+      notAttended: count((r) => !r.attended),
+      endedDay: count((r) => r.endedDay),
+      notEndedDay: count((r) => !r.endedDay),
+      rows,
+    };
+  })
+
   // ============ Manager reports: exceptions, scorecard, AR aging, coverage, forecast, targets ============
   .get('/api/reports/exceptions', async ({ request, set }) => {
     const user = await getSessionUser(request);

@@ -58,6 +58,20 @@ export default function Orders() {
   const activeVisits = (sessionsData?.sessions ?? [])
     .filter((s) => s.type === 'visit' && s.endedAt == null).length;
 
+  // Per-sales today status: ordered / not ordered / not attended / day not ended.
+  const { data: dayStatus } = useQuery<{
+    totalSales: number; ordered: number; notOrdered: number;
+    notAttended: number; notEndedDay: number;
+    rows: Array<{ salesman: string; ordered: boolean; attended: boolean; endedDay: boolean }>;
+  }>({
+    queryKey: ['sales-day-status', todayStr],
+    queryFn: () => api.get(`/api/reports/sales-day-status?date=${todayStr}`),
+    refetchInterval: 60_000,
+    retry: false,
+  });
+  const names = (fn: (r: NonNullable<typeof dayStatus>['rows'][number]) => boolean) =>
+    (dayStatus?.rows ?? []).filter(fn).map((r) => r.salesman).join(', ') || '-';
+
   const docs = data?.documents ?? [];
   const salesmen = useMemo(
     () => Array.from(new Set(docs.map((d) => d.salesman).filter(Boolean))) as string[],
@@ -133,15 +147,55 @@ export default function Orders() {
 
       {isError && <ErrorBanner message="Gagal memuat dokumen." onRetry={() => refetch()} />}
 
-      {/* Active visits summary (moved here from Visits) */}
-      <section aria-label="Ringkasan Status Kunjungan">
-        <article className="bg-pure-white rounded-lg border border-light-outline-variant px-3.5 py-2.5 flex items-center justify-between gap-2 max-w-xs">
-          <div className="flex flex-col gap-0.5">
-            <span className="font-label text-label-sm text-light-on-surface-variant">Sedang Kunjungan (Active Visit)</span>
-            <p className="font-headline text-headline-md text-light-on-surface tabular-nums">{activeVisits} Sales di Outlet</p>
-          </div>
-          <span className="w-2.5 h-2.5 rounded-full bg-gps-verified animate-pulse shrink-0" />
-        </article>
+      {/* Sales today status + active visits (moved here from Visits) */}
+      <section aria-label="Ringkasan Sales Hari Ini" className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2.5">
+        {[
+          {
+            label: 'Sudah Order',
+            value: dayStatus?.ordered,
+            hint: `dari ${dayStatus?.totalSales ?? '-'} sales`,
+            names: names((r) => r.ordered),
+          },
+          {
+            label: 'Belum Order',
+            value: dayStatus?.notOrdered,
+            hint: `dari ${dayStatus?.totalSales ?? '-'} sales`,
+            names: names((r) => !r.ordered),
+          },
+          {
+            label: 'Belum Absen',
+            value: dayStatus?.notAttended,
+            hint: 'belum ada aktivitas tercatat',
+            names: names((r) => !r.attended),
+          },
+          {
+            label: 'Belum End of Day',
+            value: dayStatus?.notEndedDay,
+            hint: 'hari belum ditutup',
+            names: names((r) => !r.endedDay),
+          },
+          {
+            label: 'Sedang Kunjungan',
+            value: activeVisits,
+            hint: 'sales di outlet sekarang',
+            names: '',
+          },
+        ].map((c) => (
+          <article
+            key={c.label}
+            title={c.names || undefined}
+            className="bg-pure-white rounded-lg border border-light-outline-variant px-3.5 py-2.5 flex items-start justify-between gap-2"
+          >
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <span className="font-label text-label-sm text-light-on-surface-variant">{c.label}</span>
+              <p className="font-headline text-headline-md text-light-on-surface tabular-nums">
+                {c.value ?? '-'} <span className="font-body text-body-sm text-light-on-surface-variant">sales</span>
+              </p>
+              <span className="font-body text-body-sm text-light-on-surface-variant truncate">{c.hint}</span>
+            </div>
+            <span className="w-2 h-2 rounded-full bg-gps-verified animate-pulse shrink-0 mt-1" />
+          </article>
+        ))}
       </section>
 
       {/* Filter bar */}

@@ -28,12 +28,7 @@ import LocationStocksPage from './pages/LocationStocksPage'
 import CallPlanPage from './pages/CallPlanPage'
 import ReportsP1Page from './pages/ReportsP1Page'
 import InvoiceVerificationsPage from './pages/InvoiceVerificationsPage'
-import VisitHistoryPage from './pages/VisitHistoryPage'
-import ActivityProgressPage from './pages/ActivityProgressPage'
 import TradePromoPage from './pages/TradePromoPage'
-import AssetsPage from './pages/AssetsPage'
-import MerchPage from './pages/MerchPage'
-import ExceptionsPage from './pages/ExceptionsPage'
 import ScorecardPage from './pages/ScorecardPage'
 import ArAgingPage from './pages/ArAgingPage'
 import TargetsPage from './pages/TargetsPage'
@@ -108,13 +103,8 @@ export default function App() {
         <Route path="/location-stocks" element={<LocationStocksPage />} />
         <Route path="/reports-p1" element={<ReportsP1Page />} />
         <Route path="/invoice-verifications" element={<InvoiceVerificationsPage />} />
-        <Route path="/visit-history" element={<VisitHistoryPage />} />
-        <Route path="/activity-progress" element={<ActivityProgressPage />} />
         <Route path="/trade-promo" element={<TradePromoPage />} />
         <Route path="/outlets" element={<OutletsPage />} />
-        <Route path="/assets" element={<AssetsPage />} />
-        <Route path="/visit-merch" element={<MerchPage />} />
-        <Route path="/exceptions" element={<ExceptionsPage />} />
         <Route path="/scorecard" element={<ScorecardPage />} />
         <Route path="/ar-aging" element={<ArAgingPage />} />
         <Route path="/targets" element={<TargetsPage />} />
