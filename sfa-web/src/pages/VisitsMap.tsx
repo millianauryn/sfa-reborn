@@ -629,7 +629,7 @@ export default function VisitsMap() {
                             PJP: <span className="tabular-nums text-light-on-surface">{g.pjp}</span>{'  '}
                             PJP Visit: <span className="tabular-nums text-light-on-surface">{g.pjpVisited}</span>{'  '}
                             Non PJP: <span className="tabular-nums text-light-on-surface">{g.nonPjpVisited}</span>{'  '}
-                            KM 1: <span className="tabular-nums text-light-on-surface">{g.km1}</span>{'  KM 2: 0'}
+                            KM 1: <span className="tabular-nums text-light-on-surface">{g.km1}</span>
                           </td>
                           <td className={th}>{fmtClock(g.firstStart)}</td>
                           <td className={th}>{fmtClock(g.lastEnd)}</td>
@@ -666,7 +666,7 @@ export default function VisitsMap() {
                                 >
                                   <Icon name="location_on" size={12} />
                                 </button>
-                                <span title={meta.label} className={`w-2 h-2 rounded-full shrink-0 ${r.primaryTanda === 'live' ? 'bg-gps-verified animate-pulse' : r.primaryTanda === 'paused' ? 'bg-warm-amber' : r.primaryTanda === 'break' ? 'bg-enterprise-blue' : 'bg-gps-verified'}`} />
+                                <span title={r.primaryTanda === 'paused' ? undefined : meta.label} className={`w-2 h-2 rounded-full shrink-0 ${r.primaryTanda === 'live' ? 'bg-gps-verified animate-pulse' : r.primaryTanda === 'paused' ? 'bg-warm-amber' : r.primaryTanda === 'break' ? 'bg-enterprise-blue' : 'bg-gps-verified'}`} />
                                 <span className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">{s.outletId ?? '-'}</span>
                               </div>
                             </td>
@@ -675,7 +675,9 @@ export default function VisitsMap() {
                                 <span title={s.outletName ?? r.outlet?.name ?? '-'} className={`font-label text-[11px] leading-tight whitespace-nowrap truncate max-w-[220px] ${r.hasOrder ? 'text-light-on-surface' : 'text-crimson-red'}`}>
                                   {s.outletName ?? r.outlet?.name ?? '-'}
                                 </span>
-                                <span className="font-body text-[10px] leading-tight text-light-on-surface-variant whitespace-nowrap">{r.territory} • {meta.label}</span>
+                                {r.primaryTanda !== 'paused' && (
+                                  <span className="font-body text-[10px] leading-tight text-light-on-surface-variant whitespace-nowrap">{meta.label}</span>
+                                )}
                               </div>
                             </td>
                             <td className={th}>{fmtClock(s.startedAt)}</td>
