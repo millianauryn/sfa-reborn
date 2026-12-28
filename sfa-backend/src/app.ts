@@ -311,7 +311,7 @@ const MASTER_ENTITIES: Record<string, {
     childCheck: { table: schema.branches, column: 'regionId', message: 'Region masih memiliki cabang' },
   },
   branches: {
-    table: schema.branches, fields: ['name', 'code', 'address', 'city', 'regionId', 'isActive'],
+    table: schema.branches, fields: ['name', 'code', 'address', 'city', 'regionId', 'latitude', 'longitude', 'isActive'],
     childCheck: { table: schema.positions, column: 'branchId', message: 'Cabang masih memiliki posisi sales' },
   },
   positions: {
@@ -1069,6 +1069,22 @@ export const app = new Elysia()
       ? await base.orderBy(asc(schema.outlets.name)).limit(limit).offset(offset)
       : await base.orderBy(asc(schema.outlets.name));
     return { outlets: rows, total: totalRows[0]?.count || 0 };
+  })
+
+  // Distinct outlet areas (city values) with counts, for classification filters.
+  .get('/api/outlets/areas', async ({ request }) => {
+    await getSessionUser(request); // auth-only
+    const rows = await db.select().from(schema.outlets);
+    const counts = new Map<string, number>();
+    for (const o of rows as any[]) {
+      if (o.isActive !== 1) continue;
+      const area = (o.city ?? '').trim() || '(tanpa area)';
+      counts.set(area, (counts.get(area) ?? 0) + 1);
+    }
+    const areas = Array.from(counts.entries())
+      .map(([area, count]) => ({ area, outlets: count }))
+      .sort((a, b) => b.outlets - a.outlets);
+    return { areas, total: areas.length };
   })
 
   .post('/api/outlets', async ({ body, set, request }) => {

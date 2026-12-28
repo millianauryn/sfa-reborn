@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Icon } from '../components/Icon';
 import PageHeader from '../components/PageHeader';
@@ -38,6 +38,9 @@ export default function PaymentsPage() {
   const [note, setNote] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSizeChoice, setPageSizeChoice] = useState('10');
+  const [customSize, setCustomSize] = useState('10');
 
   const { data: outletsData, isError: outletsError, refetch: refetchOutlets } = useQuery<OutletsResponse>({
     queryKey: ['outlets'],
@@ -57,6 +60,16 @@ export default function PaymentsPage() {
     queryFn: () => api.get(`/api/payments?outlet_id=${activeOutletId}&limit=50`),
     enabled: activeOutletId !== '',
   });
+
+  useEffect(() => { setPage(1); }, [activeOutletId]);
+
+  const allPayments = history?.payments ?? [];
+  const payPageSize = pageSizeChoice === 'custom'
+    ? Math.min(500, Math.max(1, Number(customSize.replace(/[^0-9]/g, '')) || 10))
+    : Number(pageSizeChoice);
+  const payPageCount = Math.max(1, Math.ceil(allPayments.length / payPageSize));
+  const safePayPage = Math.min(page, payPageCount);
+  const pagedPayments = allPayments.slice((safePayPage - 1) * payPageSize, safePayPage * payPageSize);
 
   const openInvoices = useMemo(
     () => (ar?.invoices ?? []).filter((i) => i.open > 0),
@@ -264,7 +277,7 @@ export default function PaymentsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-light-outline-variant">
-              {(history?.payments ?? []).map((p) => (
+              {pagedPayments.map((p) => (
                 <tr key={p.id}>
                   <td className="py-2 pr-3 font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">{formatDate(p.createdAt)}</td>
                   <td className="py-2 px-3 font-body text-body-sm text-light-on-surface">{p.outletName ?? '-'}</td>
@@ -299,6 +312,24 @@ export default function PaymentsPage() {
               )}
             </tbody>
           </table>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3" aria-label="Pagination riwayat pembayaran">
+          <span className="font-body text-body-sm tabular-nums text-light-on-surface-variant">
+            Menampilkan {allPayments.length === 0 ? 0 : (safePayPage - 1) * payPageSize + 1}–{Math.min(allPayments.length, safePayPage * payPageSize)} dari {allPayments.length} • Halaman {safePayPage} dari {payPageCount}
+          </span>
+          <div className="flex items-center gap-2">
+            <Select ariaLabel="Jumlah per halaman" value={pageSizeChoice} onChange={(v) => { setPageSizeChoice(v); setPage(1); }} options={[
+              { value: '10', label: '10 / halaman' },
+              { value: '25', label: '25 / halaman' },
+              { value: '50', label: '50 / halaman' },
+              { value: 'custom', label: 'Custom...' },
+            ]} />
+            {pageSizeChoice === 'custom' && (
+              <input type="number" aria-label="Jumlah custom per halaman" min={1} max={500} value={customSize} onChange={(e) => { setCustomSize(e.target.value); setPage(1); }} className="h-8 w-24 rounded-DEFAULT border border-light-outline-variant px-2.5 font-body text-body-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal" />
+            )}
+            <button type="button" disabled={safePayPage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} className="min-h-10 px-3 rounded-full border border-light-outline-variant bg-pure-white font-label text-label-sm hover:bg-map-ground disabled:opacity-50">Sebelumnya</button>
+            <button type="button" disabled={safePayPage >= payPageCount} onClick={() => setPage((p) => Math.min(payPageCount, p + 1))} className="min-h-10 px-3 rounded-full border border-light-outline-variant bg-pure-white font-label text-label-sm hover:bg-map-ground disabled:opacity-50">Berikutnya</button>
+          </div>
         </div>
       </section>
     </main>

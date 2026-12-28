@@ -1523,6 +1523,27 @@ test('manager reports: exceptions, scorecard, AR aging, coverage, forecast, targ
   expect(del.status).toBe(200);
 });
 
+test('outlets areas endpoint + manual branch creation with coordinates', async () => {
+  const branch = await call('POST', '/api/master-data/branches', {
+    token: superToken,
+    body: { name: 'Cabang Uji Manual', code: 'UJI', city: 'Banjarmasin', latitude: -3.31, longitude: 114.59, isActive: 1 },
+  });
+  expect(branch.status).toBe(201);
+
+  const outlet = await call('POST', '/api/outlets', {
+    token: superToken,
+    body: { name: 'Toko Area Uji', latitude: -3.31, longitude: 114.59, city: 'AreaUji' },
+  });
+  expect(outlet.status).toBe(201);
+
+  const areas = await call('GET', '/api/outlets/areas', { token: superToken });
+  expect(areas.status).toBe(200);
+  expect(areas.json.areas.some((a: any) => a.area === 'AreaUji' && a.outlets >= 1)).toBe(true);
+
+  const filtered = await call('GET', '/api/outlets?city=AreaUji', { token: superToken });
+  expect(filtered.json.outlets.every((o: any) => o.city === 'AreaUji')).toBe(true);
+});
+
 // ============ Seed ============
 
 test('re-seeding is rejected', async () => {

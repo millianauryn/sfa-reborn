@@ -9,6 +9,8 @@ import { useOffline } from '../../hooks/useOffline';
 import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
 import { StatusBadge } from '../../components/Badge';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { SearchableSelect } from '../../components/SearchableSelect';
 import { HeadlineMd, Title, BodySm, Label, LabelSm, Mono, FONT } from '../../components/Typography';
 import { CalendarIcon, GpsIcon, AlertIcon, ActivityIcon, ChevronRightIcon, BackIcon } from '../../components/Icons';
 import { getCurrentLocation, saveCheckIn } from '../../services/location';
@@ -102,6 +104,9 @@ export function CallPlanScreen() {
   const [selectedOutletId, setSelectedOutletId] = useState<number | null>(null);
   const [planFilter, setPlanFilter] = useState<'all' | 'planned' | 'visited' | 'skipped'>('all');
   const [nearestOrder, setNearestOrder] = useState<number[] | null>(null);
+  const [confirmState, setConfirmState] = useState<{ kind: 'checkin' } | { kind: 'markVisited'; plan: CallPlanRow } | null>(null);
+  const [reasonState, setReasonState] = useState<{ kind: 'pause' | 'notvisit'; planId: number } | null>(null);
+  const [infoState, setInfoState] = useState<{ title: string; message: string } | null>(null);
 
   const { data: docsData, refetch } = useQuery({
     queryKey: ['documents'],
@@ -146,7 +151,7 @@ export function CallPlanScreen() {
 
   const sortNearest = async () => {
     const fix = await getCurrentLocation();
-    if (!fix) return Alert.alert('GPS', 'Lokasi tidak tersedia untuk mengurutkan rute.');
+    if (!fix) return setInfoState({ title: 'GPS', message: 'Lokasi tidak tersedia untuk mengurutkan rute.' });
     const byOutlet = new Map(outlets.map((o) => [o.id, o]));
     const dist = (lat1: number, lon1: number, lat2: number, lon2: number) => {
       const R = 6371000;
@@ -165,66 +170,34 @@ export function CallPlanScreen() {
       return da - db;
     });
     setNearestOrder(sorted.map((p) => p.id));
-    Alert.alert('Rute Diurutkan', 'Outlet belum dikunjungi diurutkan dari yang terdekat.');
+    setInfoState({ title: 'Rute Diurutkan', message: 'Outlet belum dikunjungi diurutkan dari yang terdekat.' });
   };
   const progressPct = plans.length > 0 ? Math.round((visitedCount / plans.length) * 100) : 0;
   const pjpCount = plans.filter((p) => !!p.isPjp).length;
   const firstPlannedId = plans.find((p) => p.status === 'planned')?.id;
 
-  const markVisited = async (planId: number) => {
+  const doMarkVisited = async (planId: number) => {
     try {
       await api.patch(`/call-plans/${planId}`, { status: 'visited' });
       queryClient.invalidateQueries({ queryKey: ['call-plans-today'] });
     } catch (e: any) {
-      Alert.alert('Gagal', e?.message ?? 'Status tidak dapat diubah');
+      setInfoState({ title: 'Gagal', message: e?.message ?? 'Status tidak dapat diubah' });
     }
   };
 
-  const pausePlan = (planId: number) => {
-    const reasons = ['Toko tutup', 'Pemilik tidak ada', 'Istirahat'];
-    Alert.alert('Pause kunjungan', 'Pilih alasan', [
-      ...reasons.map((reason) => ({
-        text: reason,
-        onPress: async () => {
-          try {
-            await api.patch(`/call-plans/${planId}`, { pauseReason: reason });
-            queryClient.invalidateQueries({ queryKey: ['call-plans-today'] });
-          } catch (e: any) {
-            Alert.alert('Gagal', e?.message ?? 'Tidak dapat pause');
-          }
-        },
-      })),
-      { text: 'Batal', style: 'cancel' as const },
-    ]);
-  };
+  const pausePlan = (planId: number) => setReasonState({ kind: 'pause', planId });
 
   const resumePlan = async (planId: number) => {
     try {
       await api.patch(`/call-plans/${planId}`, { resume: true });
       queryClient.invalidateQueries({ queryKey: ['call-plans-today'] });
     } catch (e: any) {
-      Alert.alert('Gagal', e?.message ?? 'Tidak dapat melanjutkan');
+      setInfoState({ title: 'Gagal', message: e?.message ?? 'Tidak dapat melanjutkan' });
     }
   };
 
   // A skipped visit keeps its reason so the supervisor can audit it.
-  const notVisitPlan = (planId: number) => {
-    const reasons = ['Toko tutup', 'Pemilik tidak ada', 'Alamat tidak ditemukan'];
-    Alert.alert('Tidak Visit', 'Pilih alasan', [
-      ...reasons.map((reason) => ({
-        text: reason,
-        onPress: async () => {
-          try {
-            await api.patch(`/call-plans/${planId}`, { status: 'skipped', pauseReason: reason });
-            queryClient.invalidateQueries({ queryKey: ['call-plans-today'] });
-          } catch (e: any) {
-            Alert.alert('Gagal', e?.message ?? 'Tidak dapat menyimpan alasan');
-          }
-        },
-      })),
-      { text: 'Batal', style: 'cancel' as const },
-    ]);
-  };
+  const notVisitPlan = (planId: number) => setReasonState({ kind: 'notvisit', planId });
 
   const documents = docsData?.documents ?? [];
   const salesmen = useMemo(
@@ -266,13 +239,18 @@ export function CallPlanScreen() {
     setRefreshing(false);
   };
 
-  const checkIn = async () => {
-    if (isDayClosed()) return Alert.alert('Hari Selesai', DAY_CLOSED_MESSAGE);
+  const checkIn = () => {
+    if (isDayClosed()) return setInfoState({ title: 'Hari Selesai', message: DAY_CLOSED_MESSAGE });
+    setConfirmState({ kind: 'checkin' });
+  };
+
+  const doCheckIn = async () => {
+    if (isDayClosed()) return setInfoState({ title: 'Hari Selesai', message: DAY_CLOSED_MESSAGE });
     setCheckingIn(true);
     try {
       const fix = await getCurrentLocation();
       if (!fix) {
-        Alert.alert('GPS', 'Izin lokasi ditolak atau tidak tersedia.');
+        setInfoState({ title: 'GPS', message: 'Izin lokasi ditolak atau tidak tersedia.' });
         return;
       }
       const selectedOutlet = outlets.find((o) => o.id === selectedOutletId);
@@ -296,12 +274,12 @@ export function CallPlanScreen() {
         label: `Check-in • ${user?.username ?? 'GPS'}${selectedOutlet ? ` • ${selectedOutlet.name}` : ''}`,
       });
       incrementPendingSync();
-      Alert.alert(
-        'Check-in',
-        selectedOutlet
+      setInfoState({
+        title: 'Check-in',
+        message: selectedOutlet
           ? `Check-in di ${selectedOutlet.name} berhasil. Radius akan diverifikasi di kunjungan.`
           : 'Check-in GPS berhasil dicatat di perangkat.',
-      );
+      });
     } finally {
       setCheckingIn(false);
     }
@@ -583,7 +561,7 @@ export function CallPlanScreen() {
 
               {p.status === 'planned' && (
                 <View style={styles.planActionRow}>
-                  <TouchableOpacity style={styles.outlinePill} onPress={() => markVisited(p.id)}>
+                  <TouchableOpacity style={styles.outlinePill} onPress={() => setConfirmState({ kind: 'markVisited', plan: p })}>
                     <LabelSm>Check-In</LabelSm>
                   </TouchableOpacity>
                   <TouchableOpacity style={styles.outlinePill} onPress={() => notVisitPlan(p.id)}>
@@ -678,6 +656,61 @@ export function CallPlanScreen() {
           </Button>
         </Card>
       </ScrollView>
+
+      <ConfirmDialog
+        visible={confirmState != null}
+        title={confirmState?.kind === 'markVisited' ? 'Tandai Dikunjungi' : 'Check-In Kunjungan'}
+        message={confirmState?.kind === 'markVisited'
+          ? `${confirmState.plan.outletName ?? 'Outlet ini'} ditandai sudah dikunjungi?`
+          : (() => {
+              const sel = outlets.find((o) => o.id === selectedOutletId);
+              return sel ? `Check-in di ${sel.name}? Posisi GPS akan dicatat.` : 'Check-in GPS di lokasi saat ini?';
+            })()}
+        confirmLabel={confirmState?.kind === 'markVisited' ? 'Ya, Tandai' : 'Ya, Check-In'}
+        onConfirm={() => {
+          const c = confirmState;
+          setConfirmState(null);
+          if (!c) return;
+          if (c.kind === 'checkin') void doCheckIn();
+          else void doMarkVisited(c.plan.id);
+        }}
+        onCancel={() => setConfirmState(null)}
+      />
+
+      <SearchableSelect
+        visible={reasonState != null}
+        title={reasonState?.kind === 'pause' ? 'Pause Kunjungan: Pilih Alasan' : 'Tidak Visit: Pilih Alasan'}
+        searchable={false}
+        options={(reasonState?.kind === 'pause'
+          ? ['Toko tutup', 'Pemilik tidak ada', 'Istirahat']
+          : ['Toko tutup', 'Pemilik tidak ada', 'Alamat tidak ditemukan']
+        ).map((r) => ({ id: r, label: r }))}
+        emptyText="Tidak ada alasan."
+        onSelect={async (id) => {
+          const st = reasonState;
+          if (!st) return;
+          setReasonState(null);
+          try {
+            if (st.kind === 'pause') {
+              await api.patch(`/call-plans/${st.planId}`, { pauseReason: String(id) });
+            } else {
+              await api.patch(`/call-plans/${st.planId}`, { status: 'skipped', pauseReason: String(id) });
+            }
+            queryClient.invalidateQueries({ queryKey: ['call-plans-today'] });
+          } catch (e: any) {
+            setInfoState({ title: 'Gagal', message: e?.message ?? 'Perubahan tidak dapat disimpan' });
+          }
+        }}
+        onClose={() => setReasonState(null)}
+      />
+
+      <ConfirmDialog
+        visible={infoState != null}
+        title={infoState?.title ?? ''}
+        message={infoState?.message}
+        confirmLabel="OK"
+        onConfirm={() => setInfoState(null)}
+      />
     </View>
   );
 }

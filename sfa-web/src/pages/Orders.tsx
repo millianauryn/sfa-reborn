@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Icon } from '../components/Icon';
 import PageHeader from '../components/PageHeader';
@@ -27,6 +27,11 @@ export default function Orders() {
   const [salesFilter, setSalesFilter] = useState('all');
   const [territoryFilter, setTerritoryFilter] = useState('all');
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSizeChoice, setPageSizeChoice] = useState('10');
+  const [customSize, setCustomSize] = useState('10');
+
+  useEffect(() => { setPage(1); }, [search, statusFilter, salesFilter, territoryFilter]);
 
   const { data, isError, refetch } = useQuery<DocumentsResponse>({
     queryKey: ['documents'],
@@ -79,6 +84,13 @@ export default function Orders() {
         .some((v) => v?.toLowerCase?.().includes(q));
     });
   }, [docs, search, statusFilter, salesFilter, territoryFilter, master]);
+
+  const pageSize = pageSizeChoice === 'custom'
+    ? Math.min(500, Math.max(1, Number(customSize.replace(/[^0-9]/g, '')) || 10))
+    : Number(pageSizeChoice);
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, pageCount);
+  const pagedDocs = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const doc = detailData?.document;
 
@@ -199,7 +211,7 @@ export default function Orders() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-light-outline-variant">
-                {filtered.map((d) => (
+                {pagedDocs.map((d) => (
                   <tr key={d.id}>
                     <td className="py-2 pr-1.5">
                       <span className="font-mono text-mono-sm tabular-nums text-enterprise-blue whitespace-nowrap">DOC-{String(d.id).padStart(4, '0')}</span>
@@ -268,6 +280,25 @@ export default function Orders() {
                 )}
               </tbody>
             </table>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3" aria-label="Pagination orders">
+            <span className="font-body text-body-sm tabular-nums text-light-on-surface-variant">
+              Menampilkan {filtered.length === 0 ? 0 : (safePage - 1) * pageSize + 1}–{Math.min(filtered.length, safePage * pageSize)} dari {filtered.length} • Halaman {safePage} dari {pageCount}
+            </span>
+            <div className="flex items-center gap-2">
+              <Select ariaLabel="Jumlah per halaman" value={pageSizeChoice} onChange={(v) => { setPageSizeChoice(v); setPage(1); }} options={[
+                { value: '10', label: '10 / halaman' },
+                { value: '25', label: '25 / halaman' },
+                { value: '50', label: '50 / halaman' },
+                { value: '100', label: '100 / halaman' },
+                { value: 'custom', label: 'Custom...' },
+              ]} />
+              {pageSizeChoice === 'custom' && (
+                <input type="number" aria-label="Jumlah custom per halaman" min={1} max={500} value={customSize} onChange={(e) => { setCustomSize(e.target.value); setPage(1); }} className="h-8 w-24 rounded-DEFAULT border border-light-outline-variant px-2.5 font-body text-body-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal" />
+              )}
+              <button type="button" disabled={safePage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} className="min-h-10 px-3 rounded-full border border-light-outline-variant bg-pure-white font-label text-label-sm hover:bg-map-ground disabled:opacity-50">Sebelumnya</button>
+              <button type="button" disabled={safePage >= pageCount} onClick={() => setPage((p) => Math.min(pageCount, p + 1))} className="min-h-10 px-3 rounded-full border border-light-outline-variant bg-pure-white font-label text-label-sm hover:bg-map-ground disabled:opacity-50">Berikutnya</button>
+            </div>
           </div>
         </section>
 

@@ -17,6 +17,8 @@ interface Props {
   options: SearchableOption[];
   /** Multi-select keeps the sheet open and toggles options (e.g. products). */
   multi?: boolean;
+  /** Hide the search box (short fixed lists like reasons). */
+  searchable?: boolean;
   emptyText?: string;
   onSelect: (id: string | number) => void;
   onClose: () => void;
@@ -24,7 +26,7 @@ interface Props {
 
 /** Bottom-sheet picker with search, same visual language as the rest of the app. */
 export function SearchableSelect({
-  visible, title, placeholder = 'Cari…', options, multi = false,
+  visible, title, placeholder = 'Cari…', options, multi = false, searchable = true,
   emptyText = 'Tidak ada hasil.', onSelect, onClose,
 }: Props) {
   const [query, setQuery] = useState('');
@@ -54,17 +56,19 @@ export function SearchableSelect({
             </TouchableOpacity>
           </View>
 
-          <View style={styles.searchBox}>
-            <SearchIcon size={16} color="#94A3B8" />
-            <TextInput
-              style={styles.searchInput}
-              value={query}
-              onChangeText={setQuery}
-              placeholder={placeholder}
-              placeholderTextColor="#94A3B8"
-              autoCorrect={false}
-            />
-          </View>
+          {searchable && (
+            <View style={styles.searchBox}>
+              <SearchIcon size={16} color="#94A3B8" />
+              <TextInput
+                style={styles.searchInput}
+                value={query}
+                onChangeText={setQuery}
+                placeholder={placeholder}
+                placeholderTextColor="#94A3B8"
+                autoCorrect={false}
+              />
+            </View>
+          )}
           {multi && <BodySm style={styles.hint}>Ketuk untuk menambah/menghapus pilihan.</BodySm>}
 
           <FlatList
