@@ -16,7 +16,7 @@ import {
   HeadlineMd, Title, BodySm, Label, LabelSm, Mono, FONT,
 } from '../../components/Typography';
 import {
-  BellIcon, CalendarIcon, ActivityIcon, DollarIcon,
+  BellIcon, CalendarIcon, DollarIcon,
   PackageIcon, SuccessIcon, ReturnIcon, BuildingIcon, MapPinIcon,
   FileIcon, SettingsIcon, UserIcon, ChevronSingleRightIcon,
   ChevronDownIcon, ChevronUpIcon, WarningIcon, CheckIcon,
@@ -178,7 +178,6 @@ export function DashboardScreen() {
   const menuItems: { label: string; screen: string; icon: React.ReactNode }[] = [
     { label: 'Order Entry', screen: 'OrderEntry', icon: <PackageIcon size={20} color="#111827" /> },
     { label: 'Call Plan', screen: 'CallPlan', icon: <CalendarIcon size={20} color="#111827" /> },
-    { label: 'Activity Progress', screen: 'ActivityProgress', icon: <ActivityIcon size={20} color="#111827" /> },
     { label: 'AR Collection', screen: 'ArCollection', icon: <DollarIcon size={20} color="#111827" /> },
     { label: 'Product Catalog', screen: 'ProductCatalog', icon: <PackageIcon size={20} color="#111827" /> },
     { label: 'Approvals', screen: 'Approvals', icon: <SuccessIcon size={20} color="#111827" /> },
@@ -187,7 +186,6 @@ export function DashboardScreen() {
     { label: 'Stock Gudang/Van', screen: 'StockLocation', icon: <BuildingIcon size={20} color="#111827" /> },
     { label: 'Inbox', screen: 'Inbox', icon: <BellIcon size={20} color="#111827" /> },
     { label: 'Register Outlet', screen: 'RegisterOutlet', icon: <MapPinIcon size={20} color="#111827" /> },
-    { label: 'Aset / POSM', screen: 'Assets', icon: <PackageIcon size={20} color="#111827" /> },
   ];
   const moreItems: { label: string; screen: string; icon: React.ReactNode }[] = [
     { label: 'Spv Document', screen: 'SpvDocument', icon: <FileIcon size={16} color="#111827" /> },

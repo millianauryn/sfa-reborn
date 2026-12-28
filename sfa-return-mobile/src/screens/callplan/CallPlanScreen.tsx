@@ -18,6 +18,7 @@ import { enqueue } from '../../services/offlineQueue';
 import { isDayClosed, DAY_CLOSED_MESSAGE, useGeofenceStore } from '../../services/geofence';
 import { useOfflineStore, useAuthStore } from '../../stores';
 import { formatDate } from '../../utils/formatters';
+import { VisitHistorySection } from '../../components/VisitHistorySection';
 
 function fmtElapsed(ms: number): string {
   const total = Math.floor(ms / 1000);
@@ -29,8 +30,8 @@ function fmtElapsed(ms: number): string {
   return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
-/** Compact running-timer strip: mode, current outlet, elapsed. Full controls live on Activity. */
-function LiveStrip({ onPress }: { onPress: () => void }) {
+/** Compact running-timer strip: mode, current outlet, elapsed. Full controls are in History of Visit below. */
+function LiveStrip() {
   const mode = useGeofenceStore((s) => s.mode);
   const currentOutlet = useGeofenceStore((s) => s.currentOutlet);
   const sessionStart = useGeofenceStore((s) => s.sessionStart);
@@ -57,17 +58,11 @@ function LiveStrip({ onPress }: { onPress: () => void }) {
           : { label: 'Time Travel', color: '#1E40AF' };
 
   return (
-    <TouchableOpacity
-      style={styles.liveStrip}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel="Buka Activity Progress"
-      activeOpacity={0.85}
-    >
+    <View style={styles.liveStrip}>
       <View style={[styles.liveDot, { backgroundColor: meta.color }]} />
       <LabelSm numberOfLines={1} style={styles.liveLabel}>{meta.label}</LabelSm>
       <Mono style={styles.liveElapsed}>{fmtElapsed(liveMs)}</Mono>
-    </TouchableOpacity>
+    </View>
   );
 }
 
@@ -78,7 +73,6 @@ interface SalesDocument {
   updatedAt: string;
 }
 interface DocumentsResponse { documents: SalesDocument[]; total: number }
-interface PositionsResponse { positions: Array<{ id: number; name: string; positionType: 'BM' | 'SPV' | 'SALES'; salesCode?: string }> }
 interface OutletsResponse { outlets: Array<{ id: number; name: string; city: string | null; latitude?: number | null; longitude?: number | null }> }
 interface CallPlanRow {
   id: number; salesman: string; planDate: string; outletId: number | null;
@@ -99,6 +93,7 @@ export function CallPlanScreen() {
   const { queueCount } = useOffline();
   const incrementPendingSync = useOfflineStore((s) => s.incrementPendingSync);
   const user = useAuthStore((s) => s.user);
+  const goStarted = useGeofenceStore((s) => s.goStarted);
   const [refreshing, setRefreshing] = useState(false);
   const [checkingIn, setCheckingIn] = useState(false);
   const [selectedOutletId, setSelectedOutletId] = useState<number | null>(null);
@@ -112,11 +107,6 @@ export function CallPlanScreen() {
     queryKey: ['documents'],
     queryFn: () => api.get<DocumentsResponse>('/documents?limit=500'),
     staleTime: 60_000,
-  });
-  const { data: positionsData, refetch: refetchPositions } = useQuery({
-    queryKey: ['positions'],
-    queryFn: () => api.get<PositionsResponse>('/positions'),
-    staleTime: 600_000,
   });
   const { data: outletsData } = useQuery({
     queryKey: ['outlets'],
@@ -176,7 +166,18 @@ export function CallPlanScreen() {
   const pjpCount = plans.filter((p) => !!p.isPjp).length;
   const firstPlannedId = plans.find((p) => p.status === 'planned')?.id;
 
+  // Sequential day: nothing in the plan moves before Absen Go.
+  const requireGo = (): boolean => {
+    if (goStarted) return true;
+    setInfoState({
+      title: 'Belum Absen Go',
+      message: 'Tekan Absen Go dulu di kartu stopwatch History of Visit sebelum check-in, tidak visit, atau pause.',
+    });
+    return false;
+  };
+
   const doMarkVisited = async (planId: number) => {
+    if (!requireGo()) return;
     try {
       await api.patch(`/call-plans/${planId}`, { status: 'visited' });
       queryClient.invalidateQueries({ queryKey: ['call-plans-today'] });
@@ -185,7 +186,7 @@ export function CallPlanScreen() {
     }
   };
 
-  const pausePlan = (planId: number) => setReasonState({ kind: 'pause', planId });
+  const pausePlan = (planId: number) => { if (requireGo()) setReasonState({ kind: 'pause', planId }); };
 
   const resumePlan = async (planId: number) => {
     try {
@@ -197,33 +198,9 @@ export function CallPlanScreen() {
   };
 
   // A skipped visit keeps its reason so the supervisor can audit it.
-  const notVisitPlan = (planId: number) => setReasonState({ kind: 'notvisit', planId });
+  const notVisitPlan = (planId: number) => { if (requireGo()) setReasonState({ kind: 'notvisit', planId }); };
 
   const documents = docsData?.documents ?? [];
-  const salesmen = useMemo(
-    () => (positionsData?.positions ?? []).filter((p) => p.positionType === 'SALES'),
-    [positionsData],
-  );
-
-  // Per-salesman activity computed from documents
-  const rows = useMemo(() => {
-    const bySalesman = new Map<string, { name: string; docs: number; draft: number; final: number }>();
-    for (const d of documents) {
-      const key = d.salesman ?? '(tanpa salesman)';
-      const row = bySalesman.get(key) ?? { name: key, docs: 0, draft: 0, final: 0 };
-      row.docs += 1;
-      if (d.status === 'Final') row.final += 1;
-      else row.draft += 1;
-      bySalesman.set(key, row);
-    }
-    // Include registered salesmen with no documents yet
-    for (const p of salesmen) {
-      if (!bySalesman.has(p.name)) {
-        bySalesman.set(p.name, { name: p.name, docs: 0, draft: 0, final: 0 });
-      }
-    }
-    return Array.from(bySalesman.values()).sort((a, b) => b.docs - a.docs);
-  }, [documents, salesmen]);
 
   const todayDocs = useMemo(
     () => documents.filter((d) => {
@@ -235,17 +212,19 @@ export function CallPlanScreen() {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await Promise.allSettled([refetch(), refetchPositions()]);
+    await Promise.allSettled([refetch(), refetchPlans()]);
     setRefreshing(false);
   };
 
   const checkIn = () => {
     if (isDayClosed()) return setInfoState({ title: 'Hari Selesai', message: DAY_CLOSED_MESSAGE });
+    if (!requireGo()) return;
     setConfirmState({ kind: 'checkin' });
   };
 
   const doCheckIn = async () => {
     if (isDayClosed()) return setInfoState({ title: 'Hari Selesai', message: DAY_CLOSED_MESSAGE });
+    if (!requireGo()) return;
     setCheckingIn(true);
     try {
       const fix = await getCurrentLocation();
@@ -381,8 +360,8 @@ export function CallPlanScreen() {
               <Title>{todayDocs}</Title>
             </View>
             <View style={styles.statCell}>
-              <LabelSm style={styles.muted}>Salesman</LabelSm>
-              <Title>{rows.length}</Title>
+              <LabelSm style={styles.muted}>Outlet PJP</LabelSm>
+              <Title>{pjpCount}</Title>
             </View>
             <View style={styles.statCell}>
               <LabelSm style={styles.muted}>Pending Sync</LabelSm>
@@ -476,8 +455,8 @@ export function CallPlanScreen() {
           </TouchableOpacity>
         </Card>
 
-        {/* Compact live timer strip; full stopwatch controls live on Activity */}
-        <LiveStrip onPress={() => navigation.navigate('ActivityProgress')} />
+        {/* Compact live timer strip; full stopwatch controls are in History of Visit below */}
+        <LiveStrip />
 
         {/* Today's PJP plan */}
         <View style={[styles.section, styles.gutter]}>
@@ -594,9 +573,6 @@ export function CallPlanScreen() {
                   <TouchableOpacity style={styles.outlinePill} onPress={() => navigation.navigate('ArCollection', { outletId: p.outletId ?? undefined })}>
                     <LabelSm>AR</LabelSm>
                   </TouchableOpacity>
-                  <TouchableOpacity style={styles.outlinePill} onPress={() => navigation.navigate('Merchandising', { outletId: p.outletId ?? undefined, outletName: p.outletName ?? undefined, callPlanId: p.id })}>
-                    <LabelSm>Merch</LabelSm>
-                  </TouchableOpacity>
                   <TouchableOpacity style={styles.outlinePill} onPress={() => navigation.navigate('OutletProfile', { outletId: p.outletId ?? undefined, outletName: p.outletName ?? undefined })}>
                     <LabelSm>Profil</LabelSm>
                   </TouchableOpacity>
@@ -606,38 +582,10 @@ export function CallPlanScreen() {
           ))}
         </View>
 
-        {/* Per-salesman activity */}
+        {/* History of Visit (merged from the former Activity screen) */}
         <View style={[styles.section, styles.gutter]}>
-          <Title style={styles.sectionTitle}>Aktivitas per Salesman</Title>
-          {rows.length === 0 ? (
-            <Card variant="outlined" padding="lg" style={styles.stateCard}>
-              <BodySm>Belum ada data. Tarik ke bawah untuk memuat ulang.</BodySm>
-            </Card>
-          ) : (
-            <Card variant="outlined" padding="none" style={styles.salesCard}>
-              {rows.map((row, index) => (
-                <TouchableOpacity
-                  key={row.name}
-                  style={[styles.salesRow, index < rows.length - 1 && styles.salesRowDivider]}
-                  onPress={() => navigation.navigate('Orders')}
-                  activeOpacity={0.7}
-                >
-                  <View style={styles.salesInfo}>
-                    <View style={styles.salesTitleRow}>
-                      <CalendarIcon size={16} color="#111827" />
-                      <Title numberOfLines={1} style={styles.salesName}>{row.name}</Title>
-                    </View>
-                    <View style={styles.badgeRow}>
-                      <StatusBadge status="info" label={`${row.docs} dokumen`} style={styles.compactBadge} />
-                      <StatusBadge status={row.final > 0 ? 'success' : 'warning'} label={`${row.final} Final`} style={styles.compactBadge} />
-                      <StatusBadge status={row.draft > 0 ? 'warning' : 'success'} label={`${row.draft} Draft`} style={styles.compactBadge} />
-                    </View>
-                  </View>
-                  <ChevronRightIcon size={18} color="#94A3B8" />
-                </TouchableOpacity>
-              ))}
-            </Card>
-          )}
+          <Title style={styles.sectionTitle}>History of Visit</Title>
+          <VisitHistorySection />
         </View>
 
         {/* Quick actions */}
@@ -690,6 +638,7 @@ export function CallPlanScreen() {
           const st = reasonState;
           if (!st) return;
           setReasonState(null);
+          if (!requireGo()) return;
           try {
             if (st.kind === 'pause') {
               await api.patch(`/call-plans/${st.planId}`, { pauseReason: String(id) });

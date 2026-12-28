@@ -19,7 +19,6 @@ import { OrderEntryScreen } from '../screens/orders/OrderEntryScreen';
 import { SyncScreen } from '../screens/sync/SyncScreen';
 import { ProfileScreen } from '../screens/profile/ProfileScreen';
 import { CallPlanScreen } from '../screens/callplan/CallPlanScreen';
-import { ActivityProgressScreen } from '../screens/activity/ActivityProgressScreen';
 import { RegisterOutletScreen } from '../screens/outlets/RegisterOutletScreen';
 import { ArCollectionScreen } from '../screens/ar/ArCollectionScreen';
 import { ProductCatalogScreen } from '../screens/catalog/ProductCatalogScreen';
@@ -28,12 +27,10 @@ import { ReturnsScreen } from '../screens/returns/ReturnsScreen';
 import { OutletStockScreen } from '../screens/stock/OutletStockScreen';
 import { StockLocationScreen } from '../screens/stock/StockLocationScreen';
 import { InboxScreen } from '../screens/inbox/InboxScreen';
-import { MerchandisingScreen } from '../screens/merch/MerchandisingScreen';
 import { OutletProfileScreen } from '../screens/outlets/OutletProfileScreen';
-import { AssetsScreen } from '../screens/assets/AssetsScreen';
 
 // Icons
-import { DashboardIcon, OrdersIcon, SyncIcon, ActivityIcon, MapPinIcon } from '../components/Icons';
+import { DashboardIcon, OrdersIcon, SyncIcon, MapPinIcon } from '../components/Icons';
 
 const Tab = createBottomTabNavigator();
 const AuthStack = createStackNavigator();
@@ -54,7 +51,6 @@ function DashboardStack() {
       <MainStack.Screen name="DocumentDetail" component={DocumentDetailScreen} />
       <MainStack.Screen name="SpvDocument" component={SpvDocumentScreen} />
       <MainStack.Screen name="CallPlan" component={CallPlanScreen} />
-      <MainStack.Screen name="ActivityProgress" component={ActivityProgressScreen} />
       <MainStack.Screen name="OrderEntry" component={OrderEntryScreen} />
       <MainStack.Screen name="RegisterOutlet" component={RegisterOutletScreen} />
       <MainStack.Screen name="ArCollection" component={ArCollectionScreen} />
@@ -65,9 +61,7 @@ function DashboardStack() {
       <MainStack.Screen name="StockLocation" component={StockLocationScreen} />
       <MainStack.Screen name="Inbox" component={InboxScreen} />
       <MainStack.Screen name="Profile" component={ProfileScreen} />
-      <MainStack.Screen name="Merchandising" component={MerchandisingScreen} />
       <MainStack.Screen name="OutletProfile" component={OutletProfileScreen} />
-      <MainStack.Screen name="Assets" component={AssetsScreen} />
     </MainStack.Navigator>
   );
 }
@@ -125,16 +119,6 @@ function MainTabNavigator() {
           tabBarLabel: 'Visit',
           tabBarIcon: ({ color }) => (
             <MapPinIcon size={22} color={color} />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="Activity"
-        component={ActivityProgressScreen}
-        options={{
-          tabBarLabel: 'Activity',
-          tabBarIcon: ({ color }) => (
-            <ActivityIcon size={22} color={color} />
           ),
         }}
       />
