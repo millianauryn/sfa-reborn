@@ -303,11 +303,15 @@ export default function VisitsMap() {
           && (!outlet?.city || !d.wilayah || d.wilayah.toLowerCase().includes(outlet.city.toLowerCase())));
 
         const agg = qtyByKey.get(`${s.salesman ?? ''}|${s.outletId}|${s.date}`);
-        // Leg travel: the travel segment immediately before this visit.
+        // Leg travel: every travel segment since the previous visit ended
+        // (or since the day started), so detail legs sum to the summary total.
         const startMs = new Date(s.startedAt).getTime();
-        const travels = list.filter((x) => x.type === 'travel' && new Date(x.startedAt).getTime() < startMs)
-          .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
-        const travelLegMs = travels[0]?.durationMs ?? 0;
+        const prevVisit = list.filter((x) => x.type === 'visit' && new Date(x.startedAt).getTime() < startMs)
+          .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())[0];
+        const prevEndMs = prevVisit?.endedAt != null ? new Date(prevVisit.endedAt).getTime() : -Infinity;
+        const travelLegMs = list
+          .filter((x) => x.type === 'travel' && new Date(x.startedAt).getTime() >= prevEndMs && new Date(x.startedAt).getTime() < startMs)
+          .reduce((sum, x) => sum + (x.durationMs ?? 0), 0);
         // Leg pause: a break between this visit's end and the next visit's start.
         const endMs = s.endedAt != null ? new Date(s.endedAt).getTime() : Infinity;
         const nextVisit = list.filter((x) => x.type === 'visit' && new Date(x.startedAt).getTime() > startMs)
@@ -419,7 +423,6 @@ export default function VisitsMap() {
       const [date, salesmanName] = [key.slice(0, 10), key.slice(11)];
       const asc = visits.slice().sort((a, b) => new Date(a.session.startedAt).getTime() - new Date(b.session.startedAt).getTime());
       const sess = sessByKey.get(`${salesmanName}|${date}`) ?? [];
-      const sumType = (t: string) => sess.filter((s) => s.type === t).reduce((sum, s) => sum + (s.durationMs ?? 0), 0);
       const starts = sess.map((s) => new Date(s.startedAt).getTime()).filter((n) => !Number.isNaN(n));
       const ends = sess.filter((s) => s.endedAt != null).map((s) => new Date(s.endedAt as any).getTime()).filter((n) => !Number.isNaN(n));
       const plan = planAgg.get(`${salesmanName}|${date}`);
@@ -437,9 +440,10 @@ export default function VisitsMap() {
         firstStart: starts.length ? Math.min(...starts) : null,
         lastEnd: ends.length ? Math.max(...ends) : null,
         backAt: asc.length ? asc[asc.length - 1].backAt : null,
-        visitMs: sumType('visit'),
-        travelMs: sumType('travel'),
-        breakMs: sumType('break'),
+        // Summary time columns are the sum of the detail rows below them.
+        visitMs: asc.reduce((sum, v) => sum + v.minuteOutletMs, 0),
+        travelMs: asc.reduce((sum, v) => sum + v.travelLegMs, 0),
+        breakMs: asc.reduce((sum, v) => sum + v.pauseLegMs, 0),
         qty,
         items,
         ecCount: ecVisits.length,
