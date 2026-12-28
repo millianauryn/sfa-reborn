@@ -555,28 +555,36 @@ export default function VisitsMap() {
           <div className="w-full overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
+                {/* Two-row header: group band over wrapped labels, so columns
+                    stay narrow and the table fits without wide scrolling. */}
+                <tr className="bg-cool-alabaster border-b border-light-outline-variant text-light-on-surface-variant">
+                  <th colSpan={3} className="py-1 px-1 font-label text-[10px] leading-tight uppercase tracking-wider text-left">Salesman</th>
+                  <th colSpan={2} className="py-1 px-1 font-label text-[10px] leading-tight uppercase tracking-wider text-left">Outlet</th>
+                  <th colSpan={6} className="py-1 px-1 font-label text-[10px] leading-tight uppercase tracking-wider text-left">Waktu</th>
+                  <th colSpan={4} className="py-1 px-1 pr-2 font-label text-[10px] leading-tight uppercase tracking-wider text-right">Order</th>
+                </tr>
                 <tr className="bg-map-ground border-b border-light-outline-variant text-light-on-surface-variant">
-                  <th className="py-2 pl-3 pr-1 font-label text-label-sm uppercase tracking-wide whitespace-nowrap w-10"></th>
-                  <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Salesman ID</th>
-                  <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Salesman Name</th>
-                  <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Outlet ID</th>
-                  <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Outlet Name</th>
-                  <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Start</th>
-                  <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">End</th>
-                  <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Back</th>
-                  <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Minute per Outlet</th>
-                  <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Time Travel</th>
-                  <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Time Pause</th>
-                  <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap text-right">Order Qty</th>
-                  <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap text-right">Canvas Qty</th>
-                  <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap text-center">Effective Call</th>
-                  <th className="py-2 pl-1.5 pr-3 font-label text-label-sm uppercase tracking-wide whitespace-nowrap text-right">Item/EC</th>
+                  <th className="py-1 pl-2 pr-0.5 font-label text-[11px] leading-[1.15] w-7"></th>
+                  <th className="py-1 px-1 font-label text-[11px] leading-[1.15]">Salesman ID</th>
+                  <th className="py-1 px-1 font-label text-[11px] leading-[1.15]">Salesman Name</th>
+                  <th className="py-1 px-1 font-label text-[11px] leading-[1.15]">Outlet ID</th>
+                  <th className="py-1 px-1 font-label text-[11px] leading-[1.15] min-w-36">Outlet Name</th>
+                  <th className="py-1 px-1 font-label text-[11px] leading-[1.15]">Start</th>
+                  <th className="py-1 px-1 font-label text-[11px] leading-[1.15]">End</th>
+                  <th className="py-1 px-1 font-label text-[11px] leading-[1.15]">Back</th>
+                  <th className="py-1 px-1 font-label text-[11px] leading-[1.15]">Minute per Outlet</th>
+                  <th className="py-1 px-1 font-label text-[11px] leading-[1.15]">Time Travel</th>
+                  <th className="py-1 px-1 font-label text-[11px] leading-[1.15]">Time Pause</th>
+                  <th className="py-1 px-1 font-label text-[11px] leading-[1.15] text-right">Order Qty</th>
+                  <th className="py-1 px-1 font-label text-[11px] leading-[1.15] text-right">Canvas Qty</th>
+                  <th className="py-1 px-1 font-label text-[11px] leading-[1.15] text-center">Effective Call</th>
+                  <th className="py-1 pl-1 pr-2 font-label text-[11px] leading-[1.15] text-right">Item/EC</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-light-outline-variant">
                 {dayGroups.length === 0 && (
                   <tr>
-                    <td colSpan={15} className="py-10 text-center font-body text-body-sm text-light-on-surface-variant">
+                    <td colSpan={15} className="py-6 text-center font-body text-body-sm text-light-on-surface-variant">
                       Belum ada kunjungan tercatat pada filter ini.
                     </td>
                   </tr>
@@ -584,15 +592,15 @@ export default function VisitsMap() {
                 {dayGroups.map((g) => {
                   const showDetail = salesman !== 'all' || expanded.has(g.key);
                   const isOpen = salesman !== 'all' || expanded.has(g.key);
-                  const th = 'py-2 px-1.5 align-top font-mono text-mono-sm tabular-nums text-light-on-surface whitespace-nowrap';
+                  const th = 'py-1 px-1 align-top font-mono text-[11px] leading-tight tabular-nums text-light-on-surface whitespace-nowrap';
                   return (
                     <Fragment key={g.key}>
                       <tr className="bg-enterprise-blue/10">
-                        <td colSpan={15} className="py-1.5 px-3 font-label text-label-md text-light-on-surface">{g.label}</td>
+                        <td colSpan={15} className="py-1 px-2 font-label text-[11px] leading-tight text-light-on-surface">{g.label}</td>
                       </tr>
                       {salesman === 'all' && (
                         <tr className="bg-pure-white hover:bg-cool-alabaster">
-                          <td className="py-2 pl-3 pr-1 align-top">
+                          <td className="py-1 pl-2 pr-0.5 align-top">
                             <button
                               type="button"
                               onClick={() => toggleGroup(g.key)}
@@ -603,9 +611,9 @@ export default function VisitsMap() {
                               {isOpen ? '−' : '+'}
                             </button>
                           </td>
-                          <td className="py-2 px-1.5 align-top font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">{g.salesId}</td>
-                          <td className="py-2 px-1.5 align-top font-label text-label-md text-light-on-surface whitespace-nowrap">{g.salesman}</td>
-                          <td className="py-2 px-1.5 align-top">
+                          <td className="py-1 px-1 align-top font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">{g.salesId}</td>
+                          <td className="py-1 px-1 align-top font-label text-[11px] leading-tight text-light-on-surface whitespace-nowrap">{g.salesman}</td>
+                          <td className="py-1 px-1 align-top">
                             {g.visits[0] ? (
                               <button
                                 type="button"
@@ -617,7 +625,7 @@ export default function VisitsMap() {
                               </button>
                             ) : <span className="font-mono text-mono-sm text-light-on-surface-variant">-</span>}
                           </td>
-                          <td className="py-2 px-1.5 align-top font-body text-body-sm text-light-on-surface-variant whitespace-nowrap">
+                          <td className="py-1 px-1 align-top font-body text-[11px] leading-tight text-light-on-surface-variant">
                             PJP: <span className="tabular-nums text-light-on-surface">{g.pjp}</span>{'  '}
                             PJP Visit: <span className="tabular-nums text-light-on-surface">{g.pjpVisited}</span>{'  '}
                             Non PJP: <span className="tabular-nums text-light-on-surface">{g.nonPjpVisited}</span>{'  '}
@@ -645,10 +653,10 @@ export default function VisitsMap() {
                             onClick={() => setSelectedId(s.id)}
                             className={`cursor-pointer transition-colors duration-state-change ease-state-change ${isSelected ? 'bg-cool-alabaster' : 'bg-pure-white'} hover:bg-cool-alabaster`}
                           >
-                            <td className="py-2 pl-3 pr-1 align-top font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">{i + 1}.</td>
-                            <td className="py-2 px-1.5 align-top font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">-</td>
-                            <td className="py-2 px-1.5 align-top font-body text-body-sm text-light-on-surface-variant whitespace-nowrap">-</td>
-                            <td className="py-2 px-1.5 align-top">
+                            <td className="py-1 pl-2 pr-0.5 align-top font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">{i + 1}.</td>
+                            <td className="py-1 px-1 align-top font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">-</td>
+                            <td className="py-1 px-1 align-top font-body text-body-sm text-light-on-surface-variant whitespace-nowrap">-</td>
+                            <td className="py-1 px-1 align-top">
                               <div className="flex items-center gap-1.5">
                                 <button
                                   type="button"
@@ -662,12 +670,12 @@ export default function VisitsMap() {
                                 <span className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">{s.outletId ?? '-'}</span>
                               </div>
                             </td>
-                            <td className="py-2 px-1.5 align-top">
+                            <td className="py-1 px-1 align-top">
                               <div className="flex flex-col items-start gap-0.5">
-                                <span className={`font-label text-label-md whitespace-nowrap ${r.hasOrder ? 'text-light-on-surface' : 'text-crimson-red'}`}>
+                                <span title={s.outletName ?? r.outlet?.name ?? '-'} className={`font-label text-[11px] leading-tight whitespace-nowrap truncate max-w-[220px] ${r.hasOrder ? 'text-light-on-surface' : 'text-crimson-red'}`}>
                                   {s.outletName ?? r.outlet?.name ?? '-'}
                                 </span>
-                                <span className="font-body text-body-sm text-light-on-surface-variant whitespace-nowrap">{r.territory} • {meta.label}</span>
+                                <span className="font-body text-[10px] leading-tight text-light-on-surface-variant whitespace-nowrap">{r.territory} • {meta.label}</span>
                               </div>
                             </td>
                             <td className={th}>{fmtClock(s.startedAt)}</td>
