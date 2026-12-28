@@ -282,16 +282,6 @@ export default function VisitsMap() {
 
   const selected = filtered.find((r) => r.session.id === selectedId) ?? filtered[0];
 
-  // Merged History of Visit: every session type in the selected range.
-  const historyRows = useMemo(
-    () => (sessionsData?.sessions ?? [])
-      .filter((s) => s.date >= startDate && s.date <= endDate)
-      .slice()
-      .sort((a, b) => new Date(b.startedAt as any).getTime() - new Date(a.startedAt as any).getTime()),
-    [sessionsData, startDate, endDate],
-  );
-  const HISTORY_TYPE_LABEL: Record<string, string> = { visit: 'Kunjungan', travel: 'Perjalanan', break: 'Istirahat' };
-
   return (
     <main className="flex-1 p-4 xl:p-5 flex flex-col gap-4 min-w-0">
       <PageHeader
@@ -700,51 +690,6 @@ export default function VisitsMap() {
           );
         })()}
       </div>
-
-      {/* History of Visit (merged): all session types in the selected range */}
-      <section aria-label="History of Visit" className="bg-pure-white border border-light-outline-variant rounded-lg p-3 flex flex-col gap-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-headline text-headline-md text-light-on-surface">History of Visit</h2>
-          <span className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant">
-            {historyRows.length} sesi • total {fmtDur(historyRows.reduce((s, r) => s + (r.durationMs ?? 0), 0))}
-          </span>
-        </div>
-        <div className="w-full overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-map-ground border-b border-light-outline-variant text-light-on-surface-variant">
-                <th className="py-2 pl-3 pr-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Salesman</th>
-                <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Tipe</th>
-                <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Outlet</th>
-                <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Tanggal</th>
-                <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Mulai</th>
-                <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Selesai</th>
-                <th className="py-2 pl-1.5 pr-3 font-label text-label-sm uppercase tracking-wide whitespace-nowrap text-right">Durasi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-light-outline-variant">
-              {historyRows.map((r, i) => (
-                <tr key={String(r.id) + i}>
-                  <td className="py-2 pl-3 pr-1.5 font-label text-label-md text-light-on-surface whitespace-nowrap">{r.salesman ?? '-'}</td>
-                  <td className="py-2 px-1.5 font-label text-label-md text-light-on-surface whitespace-nowrap">{HISTORY_TYPE_LABEL[r.type] ?? r.type}</td>
-                  <td className="py-2 px-1.5 font-body text-body-sm text-light-on-surface whitespace-nowrap">{r.outletName ?? '-'}</td>
-                  <td className="py-2 px-1.5 font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">{r.date}</td>
-                  <td className="py-2 px-1.5 font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">{fmtClock(r.startedAt)}</td>
-                  <td className="py-2 px-1.5 font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">{fmtClock(r.endedAt)}</td>
-                  <td className="py-2 pl-1.5 pr-3 text-right font-mono text-mono-sm tabular-nums text-light-on-surface whitespace-nowrap">{fmtDur(r.durationMs ?? 0)}</td>
-                </tr>
-              ))}
-              {historyRows.length === 0 && (
-                <tr>
-                  <td colSpan={7} className="py-8 text-center font-body text-body-sm text-light-on-surface-variant">
-                    Belum ada riwayat pada rentang tanggal ini.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
     </main>
   );
 }
