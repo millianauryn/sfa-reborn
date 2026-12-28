@@ -1565,6 +1565,14 @@ test('sales day status counts partition all sales users', async () => {
   expect(res.json.rows.every((r: any) => typeof r.salesman === 'string')).toBe(true);
 });
 
+test('visit order qty endpoint returns per-outlet aggregates', async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const res = await call('GET', `/api/reports/visit-order-qty?from=${today}&to=${today}`, { token: superToken });
+  expect(res.status).toBe(200);
+  expect(Array.isArray(res.json.rows)).toBe(true);
+  expect(res.json.rows.every((r: any) => typeof r.qty === 'number' && typeof r.items === 'number')).toBe(true);
+});
+
 // ============ Seed ============
 
 test('re-seeding is rejected', async () => {

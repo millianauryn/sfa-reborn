@@ -2382,6 +2382,43 @@ export const app = new Elysia()
     };
   })
 
+  // Order quantities per salesman/outlet/day for the Visits report:
+  // qty = sum of line quantities, items = number of order lines.
+  .get('/api/reports/visit-order-qty', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    const url = new URL(request.url);
+    const from = url.searchParams.get('from') || url.searchParams.get('date') || new Date().toISOString().slice(0, 10);
+    const to = url.searchParams.get('to') || from;
+    const docs = (await db.select().from(schema.incentiveDocuments))
+      .filter((d: any) => d.docKind === 'sales')
+      .filter((d: any) => {
+        const day = String(d.createdAt ?? '').slice(0, 10);
+        return day >= from && day <= to;
+      });
+    const docIds = new Set(docs.map((d: any) => d.id));
+    const lines = docs.length ? await db.select().from(schema.orderLines) : [];
+    const byDoc = new Map<number, { qty: number; items: number }>();
+    for (const l of lines as any[]) {
+      if (!docIds.has(l.documentId)) continue;
+      const acc = byDoc.get(l.documentId) ?? { qty: 0, items: 0 };
+      acc.qty += Number(l.qty ?? 0);
+      acc.items += 1;
+      byDoc.set(l.documentId, acc);
+    }
+    const rows = docs.map((d: any) => {
+      const agg = byDoc.get(d.id) ?? { qty: 0, items: 0 };
+      return {
+        salesman: d.salesman ?? null,
+        outletId: d.outletId ?? null,
+        date: String(d.createdAt ?? '').slice(0, 10),
+        qty: agg.qty,
+        items: agg.items,
+      };
+    });
+    return { from, to, rows };
+  })
+
   // ============ Manager reports: exceptions, scorecard, AR aging, coverage, forecast, targets ============
   .get('/api/reports/exceptions', async ({ request, set }) => {
     const user = await getSessionUser(request);

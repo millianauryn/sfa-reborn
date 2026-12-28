@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import {
   Map as MapView, MapControls, MapMarker, MarkerContent, MarkerPopup, MapGeoJSON, useMap,
 } from '@/components/ui/map';
@@ -9,7 +9,7 @@ import PageHeader from '../components/PageHeader';
 import Select from '../components/Select';
 import { api } from '../api';
 import { LIGHT_POI_STYLE } from '../lib/basemap';
-import { formatIDR, formatDate, localDateISO, type DocumentRow, type MasterData } from '../types';
+import { formatDate, localDateISO, type DocumentRow, type MasterData } from '../types';
 
 // Visits & Photo Audit: matches the Stitch design, adapted to real data:
 // time_sessions (visit/travel/break) from the geofence engine + outlets +
@@ -52,6 +52,10 @@ interface TrackPointLite {
   outlet: { id: number; name: string; latitude: number; longitude: number; distanceM: number; inRadius: boolean } | null;
 }
 interface TrackingResponse { points: TrackPointLite[]; total: number }
+interface QtyRow { salesman: string | null; outletId: number | null; date: string; qty: number; items: number }
+interface QtyResponse { rows: QtyRow[] }
+interface CallPlanLite { salesman: string; outletId: number | null; isPjp: number; status: string }
+interface CallPlansResponse { plans: CallPlanLite[] }
 
 const OUTLET_RADIUS_M = 50;
 
@@ -135,6 +139,11 @@ interface VisitRow {
   breakMs: number;
   backAt: string | number | null;
   doc?: DocumentRow;
+  qty: number;
+  items: number;
+  hasOrder: boolean;
+  travelLegMs: number;
+  pauseLegMs: number;
 }
 
 export default function VisitsMap() {
@@ -147,6 +156,7 @@ export default function VisitsMap() {
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<number | string | null>(null);
   const [gpsRow, setGpsRow] = useState<VisitRow | null>(null);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   const { data: sessionsData } = useQuery<TimeSessionsResponse>({
     queryKey: ['time-sessions', salesman],
@@ -178,6 +188,37 @@ export default function VisitsMap() {
     queryKey: ['tracking-gps', gpsRow?.session.salesman],
     queryFn: () => api.get(`/api/tracking?salesman=${encodeURIComponent(gpsRow?.session.salesman ?? '')}`),
     enabled: !!gpsRow?.session.salesman,
+  });
+
+  // Order qty/items per salesman-outlet-day (ESKA Order Qty / Item columns)
+  const { data: qtyData } = useQuery<QtyResponse>({
+    queryKey: ['visit-order-qty', startDate, endDate],
+    queryFn: () => api.get(`/api/reports/visit-order-qty?from=${startDate}&to=${endDate}`),
+    staleTime: 60_000,
+  });
+  // Daily PJP plans for every date in the selected range (max 31 days)
+  const rangeDates = useMemo(() => {
+    const out: string[] = [];
+    const cur = new Date(`${startDate}T00:00:00`);
+    const end = new Date(`${endDate}T00:00:00`);
+    while (cur <= end && out.length < 31) {
+      out.push(localDateISO(cur));
+      cur.setDate(cur.getDate() + 1);
+    }
+    return out;
+  }, [startDate, endDate]);
+  const plansQueries = useQueries({
+    queries: rangeDates.map((d) => ({
+      queryKey: ['call-plans-range', d, salesman],
+      queryFn: () => api.get<CallPlansResponse>(`/api/call-plans?date=${d}${salesman !== 'all' ? `&salesman=${encodeURIComponent(salesman)}` : ''}`),
+      staleTime: 60_000,
+    })),
+  });
+  // All recent GPS points, for the KM 1 distance per salesman-day
+  const { data: allPointsData } = useQuery<TrackingResponse>({
+    queryKey: ['tracking-all-points'],
+    queryFn: () => api.get('/api/tracking?limit=1000'),
+    staleTime: 60_000,
   });
 
   // Cascading filter options: Region -> Cabang (in region) -> Sales (in cabang)
@@ -222,6 +263,16 @@ export default function VisitsMap() {
     const breakMsOf = (list: TimeSession[]) =>
       list.filter((x) => x.type === 'break').reduce((sum, x) => sum + (x.durationMs ?? 0), 0);
 
+    // Order qty/items keyed by salesman|outletId|date
+    const qtyByKey = new Map<string, { qty: number; items: number }>();
+    for (const q of qtyData?.rows ?? []) {
+      const key = `${q.salesman ?? ''}|${q.outletId}|${q.date}`;
+      const acc = qtyByKey.get(key) ?? { qty: 0, items: 0 };
+      acc.qty += q.qty ?? 0;
+      acc.items += q.items ?? 0;
+      qtyByKey.set(key, acc);
+    }
+
     return inRange
       .filter((s) => s.type === 'visit')
       .map((s) => {
@@ -251,6 +302,21 @@ export default function VisitsMap() {
           d.salesman === s.salesman && d.period === period
           && (!outlet?.city || !d.wilayah || d.wilayah.toLowerCase().includes(outlet.city.toLowerCase())));
 
+        const agg = qtyByKey.get(`${s.salesman ?? ''}|${s.outletId}|${s.date}`);
+        // Leg travel: the travel segment immediately before this visit.
+        const startMs = new Date(s.startedAt).getTime();
+        const travels = list.filter((x) => x.type === 'travel' && new Date(x.startedAt).getTime() < startMs)
+          .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
+        const travelLegMs = travels[0]?.durationMs ?? 0;
+        // Leg pause: a break between this visit's end and the next visit's start.
+        const endMs = s.endedAt != null ? new Date(s.endedAt).getTime() : Infinity;
+        const nextVisit = list.filter((x) => x.type === 'visit' && new Date(x.startedAt).getTime() > startMs)
+          .sort((a, b) => new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime())[0];
+        const nextStartMs = nextVisit ? new Date(nextVisit.startedAt).getTime() : Infinity;
+        const pauseLegMs = list
+          .filter((x) => x.type === 'break' && new Date(x.startedAt).getTime() >= endMs && new Date(x.startedAt).getTime() < nextStartMs)
+          .reduce((sum, x) => sum + (x.durationMs ?? 0), 0);
+
         return {
           session: s,
           outlet,
@@ -263,10 +329,15 @@ export default function VisitsMap() {
           breakMs: breakMsOf(list),
           backAt,
           doc,
+          qty: agg?.qty ?? 0,
+          items: agg?.items ?? 0,
+          hasOrder: (agg?.qty ?? 0) > 0 || (agg?.items ?? 0) > 0,
+          travelLegMs,
+          pauseLegMs,
         };
       })
       .sort((a, b) => new Date(b.session.startedAt).getTime() - new Date(a.session.startedAt).getTime());
-  }, [sessionsData, outletsData, master, docsData, startDate, endDate]);
+  }, [sessionsData, outletsData, master, docsData, qtyData, startDate, endDate]);
 
   const filtered = rows.filter((r) => {
     // Cascading: region (via outlet branch) -> cabang -> salesman (session query already filters salesman)
@@ -281,6 +352,111 @@ export default function VisitsMap() {
   });
 
   const selected = filtered.find((r) => r.session.id === selectedId) ?? filtered[0];
+
+  // ESKA format: one summary row per salesman per day, expandable to the
+  // numbered per-outlet detail rows underneath it.
+  const dayGroups = useMemo(() => {
+    // PJP plan aggregates per salesman-day
+    const planAgg = new Map<string, { pjp: number; pjpVisited: number; nonPjpVisited: number; pjpOutlets: Set<number> }>();
+    rangeDates.forEach((d, i) => {
+      for (const p of plansQueries[i]?.data?.plans ?? []) {
+        const key = `${p.salesman}|${d}`;
+        const acc = planAgg.get(key) ?? { pjp: 0, pjpVisited: 0, nonPjpVisited: 0, pjpOutlets: new Set<number>() };
+        if (p.isPjp) {
+          acc.pjp += 1;
+          if (p.outletId != null) acc.pjpOutlets.add(p.outletId);
+          if (p.status === 'visited') acc.pjpVisited += 1;
+        } else if (p.status === 'visited') acc.nonPjpVisited += 1;
+        planAgg.set(key, acc);
+      }
+    });
+    // KM 1 per salesman-day from recorded GPS points
+    const kmMap = new Map<string, number>();
+    const pointsByKey = new Map<string, TrackPointLite[]>();
+    for (const pt of allPointsData?.points ?? []) {
+      const day = String(pt.createdAt ?? '').slice(0, 10);
+      if (day < startDate || day > endDate) continue;
+      const key = `${pt.salesman ?? ''}|${day}`;
+      const list = pointsByKey.get(key) ?? [];
+      list.push(pt);
+      pointsByKey.set(key, list);
+    }
+    for (const [key, pts] of pointsByKey) {
+      const sorted = pts.slice().sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+      let meters = 0;
+      for (let i = 1; i < sorted.length; i++) {
+        meters += haversineM(sorted[i - 1].latitude, sorted[i - 1].longitude, sorted[i].latitude, sorted[i].longitude);
+      }
+      kmMap.set(key, Math.round((meters / 1000) * 1000) / 1000);
+    }
+    // Session totals per salesman-day (travel/break are not outlet-bound)
+    const sessByKey = new Map<string, TimeSession[]>();
+    for (const s of sessionsData?.sessions ?? []) {
+      if (s.date < startDate || s.date > endDate) continue;
+      const key = `${s.salesman ?? ''}|${s.date}`;
+      const list = sessByKey.get(key) ?? [];
+      list.push(s);
+      sessByKey.set(key, list);
+    }
+    const posByName = new Map((positions?.positions ?? []).map((p) => [p.name, p.id]));
+
+    const groups = new Map<string, VisitRow[]>();
+    for (const r of filtered) {
+      const key = `${r.session.date}|${r.session.salesman ?? ''}`;
+      const list = groups.get(key) ?? [];
+      list.push(r);
+      groups.set(key, list);
+    }
+
+    const dayLabel = (iso: string) => {
+      const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+      const d = new Date(`${iso}T00:00:00`);
+      const p = (n: number) => String(n).padStart(2, '0');
+      return `${names[d.getDay()]}, ${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}`;
+    };
+
+    return Array.from(groups.entries()).map(([key, visits]) => {
+      const [date, salesmanName] = [key.slice(0, 10), key.slice(11)];
+      const asc = visits.slice().sort((a, b) => new Date(a.session.startedAt).getTime() - new Date(b.session.startedAt).getTime());
+      const sess = sessByKey.get(`${salesmanName}|${date}`) ?? [];
+      const sumType = (t: string) => sess.filter((s) => s.type === t).reduce((sum, s) => sum + (s.durationMs ?? 0), 0);
+      const starts = sess.map((s) => new Date(s.startedAt).getTime()).filter((n) => !Number.isNaN(n));
+      const ends = sess.filter((s) => s.endedAt != null).map((s) => new Date(s.endedAt as any).getTime()).filter((n) => !Number.isNaN(n));
+      const plan = planAgg.get(`${salesmanName}|${date}`);
+      // ESKA Effective Call: every visited outlet with an order (PJP + non-PJP).
+      const ecVisits = asc.filter((v) => v.hasOrder);
+      const qty = asc.reduce((sum, v) => sum + v.qty, 0);
+      const items = asc.reduce((sum, v) => sum + v.items, 0);
+      return {
+        key,
+        date,
+        label: dayLabel(date),
+        salesman: salesmanName || '-',
+        salesId: posByName.get(salesmanName) ?? '-',
+        visits: asc,
+        firstStart: starts.length ? Math.min(...starts) : null,
+        lastEnd: ends.length ? Math.max(...ends) : null,
+        backAt: asc.length ? asc[asc.length - 1].backAt : null,
+        visitMs: sumType('visit'),
+        travelMs: sumType('travel'),
+        breakMs: sumType('break'),
+        qty,
+        items,
+        ecCount: ecVisits.length,
+        itemPerEc: ecVisits.length > 0 ? (items / ecVisits.length).toFixed(2) : '0',
+        pjp: plan?.pjp ?? 0,
+        pjpVisited: plan?.pjpVisited ?? 0,
+        nonPjpVisited: plan?.nonPjpVisited ?? 0,
+        km1: kmMap.get(`${salesmanName}|${date}`) ?? 0,
+      };
+    }).sort((a, b) => (a.date === b.date ? a.salesman.localeCompare(b.salesman) : b.date.localeCompare(a.date)));
+  }, [filtered, sessionsData, plansQueries, rangeDates, allPointsData, positions, startDate, endDate]);
+
+  const toggleGroup = (key: string) => setExpanded((prev) => {
+    const next = new Set(prev);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
 
   return (
     <main className="flex-1 p-4 xl:p-5 flex flex-col gap-4 min-w-0">
@@ -373,134 +549,151 @@ export default function VisitsMap() {
 
       </section>
 
-      {/* Table + inspector */}
-      <div className="flex flex-col xl:flex-row items-start gap-4 min-w-0">
-        <section aria-label="Tabel Audit Kunjungan 12 Kolom" className="flex-1 w-full min-w-0 bg-pure-white border border-light-outline-variant rounded-lg overflow-hidden">
+      {/* ESKA format: summary per salesman-day, expandable to per-outlet detail */}
+      <div className="flex flex-col min-w-0">
+        <section aria-label="Tabel Kunjungan" className="w-full min-w-0 bg-pure-white border border-light-outline-variant rounded-lg overflow-hidden">
           <div className="w-full overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-map-ground border-b border-light-outline-variant text-light-on-surface-variant">
-                  <th className="py-2 pl-3 pr-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Lokasi</th>
+                  <th className="py-2 pl-3 pr-1 font-label text-label-sm uppercase tracking-wide whitespace-nowrap w-10"></th>
+                  <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Salesman ID</th>
+                  <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Salesman Name</th>
                   <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Outlet ID</th>
-                  <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Name Outlet &amp; Tanda Kunjungan</th>
+                  <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Outlet Name</th>
                   <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Start</th>
                   <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">End</th>
                   <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Back</th>
                   <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Minute per Outlet</th>
                   <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Time Travel</th>
                   <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Time Pause</th>
-                  <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Order Qty</th>
-                  <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Canvas Qty</th>
-                  <th className="py-2 pl-1.5 pr-3 font-label text-label-sm uppercase tracking-wide whitespace-nowrap">Foto / Isi Orderan</th>
+                  <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap text-right">Order Qty</th>
+                  <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap text-right">Canvas Qty</th>
+                  <th className="py-2 px-1.5 font-label text-label-sm uppercase tracking-wide whitespace-nowrap text-center">Effective Call</th>
+                  <th className="py-2 pl-1.5 pr-3 font-label text-label-sm uppercase tracking-wide whitespace-nowrap text-right">Item/EC</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-light-outline-variant">
-                {filtered.map((r) => {
-                  const s = r.session;
-                  const meta = TANDA_META[r.primaryTanda];
-                  const isSelected = selected?.session.id === s.id;
-                  return (
-                    <tr
-                      key={s.id}
-                      onClick={() => setSelectedId(s.id)}
-                      className={`hover:bg-cool-alabaster cursor-pointer transition-colors duration-state-change ease-state-change ${isSelected ? 'bg-cool-alabaster' : 'bg-pure-white'}`}
-                    >
-                      <td className="py-2 pl-3 pr-1.5 align-top">
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            title="Buka Peta GPS"
-                            onClick={(e) => { e.stopPropagation(); setGpsRow(r); }}
-                            className="w-5 h-5 rounded-full bg-obsidian-charcoal text-electric-lime inline-flex items-center justify-center shrink-0"
-                          >
-                            <Icon name="location_on" size={12} />
-                          </button>
-                          <span className="font-body text-body-sm text-light-on-surface whitespace-nowrap">{r.territory}</span>
-                        </div>
-                      </td>
-                      <td className="py-2 px-1.5 align-top">
-                        <span className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">
-                          {s.outletId ?? '-'}
-                        </span>
-                      </td>
-                      <td className="py-2 px-1.5 align-top">
-                        <div className="flex flex-col items-start gap-1">
-                          <span className="font-label text-label-md text-light-on-surface whitespace-nowrap">
-                            {s.outletName ?? r.outlet?.name ?? '-'}
-                          </span>
-                          <div className="flex flex-wrap items-center gap-1">
-                            <span className={`font-label text-label-sm inline-flex items-center px-2 py-0.5 rounded-full whitespace-nowrap ${meta.cls}`}>
-                              {meta.label}
-                            </span>
-                            {r.tanda.includes('break') && (
-                              <span className="font-label text-label-sm tabular-nums inline-flex items-center px-2 py-0.5 rounded-full bg-enterprise-blue/10 text-enterprise-blue whitespace-nowrap">
-                                ☕ Istirahat {fmtDur(r.breakMs)}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="py-2 px-1.5 align-top">
-                        <span className="font-mono text-mono-sm tabular-nums text-light-on-surface whitespace-nowrap">{fmtClock(s.startedAt)}</span>
-                      </td>
-                      <td className="py-2 px-1.5 align-top">
-                        {s.endedAt == null
-                          ? <span className="font-label text-label-sm text-on-gps-verified whitespace-nowrap">Live...</span>
-                          : <span className="font-mono text-mono-sm tabular-nums text-light-on-surface whitespace-nowrap">{fmtClock(s.endedAt)}</span>}
-                      </td>
-                      <td className="py-2 px-1.5 align-top">
-                        {r.backAt != null
-                          ? <span className="inline-flex items-center px-1.5 py-0.5 rounded-sm bg-warm-amber-soft text-on-warm-amber">
-                              <span className="font-mono text-mono-sm tabular-nums whitespace-nowrap">{fmtClock(r.backAt)}</span>
-                            </span>
-                          : <span className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">-</span>}
-                      </td>
-                      <td className="py-2 px-1.5 align-top">
-                        <span className="font-mono text-mono-sm tabular-nums text-light-on-surface whitespace-nowrap">{fmtDur(r.minuteOutletMs)}</span>
-                      </td>
-                      <td className="py-2 px-1.5 align-top">
-                        <span className="font-mono text-mono-sm tabular-nums text-light-on-surface whitespace-nowrap">{fmtDur(r.travelMs)}</span>
-                      </td>
-                      <td className="py-2 px-1.5 align-top">
-                        <div className="flex flex-col">
-                          <span className={`font-mono text-mono-sm tabular-nums whitespace-nowrap ${r.pauseMs > 0 ? 'text-on-warm-amber' : 'text-light-on-surface-variant'}`}>
-                            {fmtDur(r.pauseMs)}
-                          </span>
-                          {r.breakMs > 0 && (
-                            <span className="font-label text-label-sm text-enterprise-blue whitespace-nowrap">Istirahat: {fmtDur(r.breakMs)}</span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="py-2 px-1.5 align-top">
-                        <span className="font-mono text-mono-sm tabular-nums text-light-on-surface whitespace-nowrap">
-                          {r.doc ? (r.doc.product ?? '-') : '0'}
-                        </span>
-                      </td>
-                      <td className="py-2 px-1.5 align-top">
-                        <span className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">-</span>
-                      </td>
-                      <td className="py-2 pl-1.5 pr-3 align-top">
-                        <div className="flex items-center justify-between gap-2 min-w-[165px]">
-                          <span className="font-body text-body-sm text-light-on-surface leading-tight">
-                            {r.doc
-                              ? `${r.doc.product ?? '-'} • ${formatIDR(r.doc.grandTotal)}`
-                              : '-'}
-                          </span>
-                          <span className="w-6 h-6 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal inline-flex items-center justify-center shrink-0">
-                            <Icon name="chevron_right" size={14} />
-                          </span>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-                {filtered.length === 0 && (
+                {dayGroups.length === 0 && (
                   <tr>
-                    <td colSpan={12} className="py-10 text-center font-body text-body-sm text-light-on-surface-variant">
+                    <td colSpan={15} className="py-10 text-center font-body text-body-sm text-light-on-surface-variant">
                       Belum ada kunjungan tercatat pada filter ini.
                     </td>
                   </tr>
                 )}
+                {dayGroups.map((g) => {
+                  const showDetail = salesman !== 'all' || expanded.has(g.key);
+                  const isOpen = salesman !== 'all' || expanded.has(g.key);
+                  const th = 'py-2 px-1.5 align-top font-mono text-mono-sm tabular-nums text-light-on-surface whitespace-nowrap';
+                  return (
+                    <Fragment key={g.key}>
+                      <tr className="bg-enterprise-blue/10">
+                        <td colSpan={15} className="py-1.5 px-3 font-label text-label-md text-light-on-surface">{g.label}</td>
+                      </tr>
+                      {salesman === 'all' && (
+                        <tr className="bg-pure-white hover:bg-cool-alabaster">
+                          <td className="py-2 pl-3 pr-1 align-top">
+                            <button
+                              type="button"
+                              onClick={() => toggleGroup(g.key)}
+                              aria-label={isOpen ? `Tutup rincian ${g.salesman}` : `Buka rincian ${g.salesman}`}
+                              aria-expanded={isOpen}
+                              className="w-5 h-5 rounded-full bg-enterprise-blue text-pure-white inline-flex items-center justify-center font-label text-label-md shrink-0"
+                            >
+                              {isOpen ? '−' : '+'}
+                            </button>
+                          </td>
+                          <td className="py-2 px-1.5 align-top font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">{g.salesId}</td>
+                          <td className="py-2 px-1.5 align-top font-label text-label-md text-light-on-surface whitespace-nowrap">{g.salesman}</td>
+                          <td className="py-2 px-1.5 align-top">
+                            {g.visits[0] ? (
+                              <button
+                                type="button"
+                                title="Buka Peta GPS kunjungan pertama"
+                                onClick={() => setGpsRow(g.visits[0])}
+                                className="w-5 h-5 rounded-full bg-obsidian-charcoal text-electric-lime inline-flex items-center justify-center shrink-0"
+                              >
+                                <Icon name="location_on" size={12} />
+                              </button>
+                            ) : <span className="font-mono text-mono-sm text-light-on-surface-variant">-</span>}
+                          </td>
+                          <td className="py-2 px-1.5 align-top font-body text-body-sm text-light-on-surface-variant whitespace-nowrap">
+                            PJP: <span className="tabular-nums text-light-on-surface">{g.pjp}</span>{'  '}
+                            PJP Visit: <span className="tabular-nums text-light-on-surface">{g.pjpVisited}</span>{'  '}
+                            Non PJP: <span className="tabular-nums text-light-on-surface">{g.nonPjpVisited}</span>{'  '}
+                            KM 1: <span className="tabular-nums text-light-on-surface">{g.km1}</span>{'  KM 2: 0'}
+                          </td>
+                          <td className={th}>{fmtClock(g.firstStart)}</td>
+                          <td className={th}>{fmtClock(g.lastEnd)}</td>
+                          <td className={th}>{fmtClock(g.backAt)}</td>
+                          <td className={th}>{fmtDur(g.visitMs)}</td>
+                          <td className={th}>{fmtDur(g.travelMs)}</td>
+                          <td className={th}>{fmtDur(g.breakMs)}</td>
+                          <td className={`${th} text-right`}>{g.qty}</td>
+                          <td className={`${th} text-right`}>0</td>
+                          <td className={`${th} text-center`}>{g.ecCount}</td>
+                          <td className={`${th} text-right pr-3`}>{g.itemPerEc}</td>
+                        </tr>
+                      )}
+                      {showDetail && g.visits.map((r, i) => {
+                        const s = r.session;
+                        const meta = TANDA_META[r.primaryTanda];
+                        const isSelected = selected?.session.id === s.id;
+                        return (
+                          <tr
+                            key={s.id}
+                            onClick={() => setSelectedId(s.id)}
+                            className={`cursor-pointer transition-colors duration-state-change ease-state-change ${isSelected ? 'bg-cool-alabaster' : 'bg-pure-white'} hover:bg-cool-alabaster`}
+                          >
+                            <td className="py-2 pl-3 pr-1 align-top font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">{i + 1}.</td>
+                            <td className="py-2 px-1.5 align-top font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">-</td>
+                            <td className="py-2 px-1.5 align-top font-body text-body-sm text-light-on-surface-variant whitespace-nowrap">-</td>
+                            <td className="py-2 px-1.5 align-top">
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  title="Buka Peta GPS"
+                                  onClick={(e) => { e.stopPropagation(); setGpsRow(r); }}
+                                  className="w-5 h-5 rounded-full bg-obsidian-charcoal text-electric-lime inline-flex items-center justify-center shrink-0"
+                                >
+                                  <Icon name="location_on" size={12} />
+                                </button>
+                                <span title={meta.label} className={`w-2 h-2 rounded-full shrink-0 ${r.primaryTanda === 'live' ? 'bg-gps-verified animate-pulse' : r.primaryTanda === 'paused' ? 'bg-warm-amber' : r.primaryTanda === 'break' ? 'bg-enterprise-blue' : 'bg-gps-verified'}`} />
+                                <span className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">{s.outletId ?? '-'}</span>
+                              </div>
+                            </td>
+                            <td className="py-2 px-1.5 align-top">
+                              <div className="flex flex-col items-start gap-0.5">
+                                <span className={`font-label text-label-md whitespace-nowrap ${r.hasOrder ? 'text-light-on-surface' : 'text-crimson-red'}`}>
+                                  {s.outletName ?? r.outlet?.name ?? '-'}
+                                </span>
+                                <span className="font-body text-body-sm text-light-on-surface-variant whitespace-nowrap">{r.territory} • {meta.label}</span>
+                              </div>
+                            </td>
+                            <td className={th}>{fmtClock(s.startedAt)}</td>
+                            <td className={th}>
+                              {s.endedAt == null
+                                ? <span className="font-label text-label-sm text-on-gps-verified whitespace-nowrap">Live...</span>
+                                : fmtClock(s.endedAt)}
+                            </td>
+                            <td className={th}>{fmtClock(r.backAt)}</td>
+                            <td className={th}>{fmtDur(r.minuteOutletMs)}</td>
+                            <td className={th}>{fmtDur(r.travelLegMs)}</td>
+                            <td className={`${th} ${r.pauseLegMs > 0 ? 'text-on-warm-amber' : ''}`}>{fmtDur(r.pauseLegMs)}</td>
+                            <td className={`${th} text-right`}>{r.qty}</td>
+                            <td className={`${th} text-right`}>0</td>
+                            <td className={`${th} text-center`}>
+                              {r.hasOrder
+                                ? <span title="Effective call: ada order" className="inline-flex w-5 h-5 rounded-full bg-gps-verified text-on-gps-verified items-center justify-center text-[11px] font-bold">✓</span>
+                                : <span title="Tidak ada order" className="inline-flex w-5 h-5 rounded-full bg-crimson-red text-on-crimson-red items-center justify-center text-[11px] font-bold">✗</span>}
+                            </td>
+                            <td className={`${th} text-right pr-3`}>{r.items}</td>
+                          </tr>
+                        );
+                      })}
+                    </Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>
