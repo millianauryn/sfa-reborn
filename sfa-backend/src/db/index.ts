@@ -79,6 +79,7 @@ if (dbDialect === 'mariadb') {
       price_box DOUBLE,
       price_pcs DOUBLE,
       promo VARCHAR(255),
+      barcode VARCHAR(64),
       is_active INT NOT NULL DEFAULT 1,
       created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
@@ -232,9 +233,39 @@ if (dbDialect === 'mariadb') {
       reference VARCHAR(128),
       due_date VARCHAR(32),
       materai DOUBLE,
+      proof_url VARCHAR(512),
       note TEXT,
       created_by_id INT,
       created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS visit_merch (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      salesman VARCHAR(255),
+      outlet_id INT,
+      outlet_name VARCHAR(255),
+      call_plan_id INT,
+      photo_url VARCHAR(512),
+      posm_installed TEXT,
+      competitor_activity TEXT,
+      competitor_note TEXT,
+      created_by_id INT,
+      created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS assets (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      name VARCHAR(255) NOT NULL,
+      type VARCHAR(16) NOT NULL DEFAULT 'posm',
+      category VARCHAR(128),
+      branch_id INT,
+      outlet_id INT,
+      outlet_name VARCHAR(255),
+      salesman VARCHAR(255),
+      status VARCHAR(16) NOT NULL DEFAULT 'gudang',
+      photo_url VARCHAR(512),
+      note TEXT,
+      created_by_id INT,
+      created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
     CREATE TABLE IF NOT EXISTS time_sessions (
       id VARCHAR(64) PRIMARY KEY,
@@ -334,6 +365,18 @@ if (dbDialect === 'mariadb') {
       created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP,
       UNIQUE KEY uq_route_salesman_outlet (salesman, outlet_id)
     );
+    CREATE TABLE IF NOT EXISTS monthly_targets (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      period VARCHAR(7) NOT NULL,
+      salesman VARCHAR(255) NOT NULL DEFAULT '',
+      branch_id INT NOT NULL DEFAULT 0,
+      principal_id INT,
+      target_amount DOUBLE NOT NULL,
+      created_by_id INT,
+      created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_target_period_salesman_branch (period, salesman, branch_id)
+    );
     CREATE TABLE IF NOT EXISTS call_plans (
       id INT AUTO_INCREMENT PRIMARY KEY,
       salesman VARCHAR(255) NOT NULL,
@@ -406,7 +449,7 @@ if (dbDialect === 'mariadb') {
     try { await mariadbPool.query(`ALTER TABLE branches ADD COLUMN ${col}`); } catch { /* exists */ }
   }
   for (const col of [
-    'price_karton DOUBLE', 'price_box DOUBLE', 'price_pcs DOUBLE', 'promo VARCHAR(255)',
+    'price_karton DOUBLE', 'price_box DOUBLE', 'price_pcs DOUBLE', 'promo VARCHAR(255)', 'barcode VARCHAR(64)',
   ]) {
     try { await mariadbPool.query(`ALTER TABLE brands ADD COLUMN ${col}`); } catch { /* exists */ }
   }
@@ -417,7 +460,7 @@ if (dbDialect === 'mariadb') {
   for (const col of ['pause_reason VARCHAR(255)', 'paused_at VARCHAR(64)']) {
     try { await mariadbPool.query(`ALTER TABLE call_plans ADD COLUMN ${col}`); } catch { /* exists */ }
   }
-  for (const col of ['tenders TEXT', 'reference VARCHAR(128)', 'due_date VARCHAR(32)', 'materai DOUBLE']) {
+  for (const col of ['tenders TEXT', 'reference VARCHAR(128)', 'due_date VARCHAR(32)', 'materai DOUBLE', 'proof_url VARCHAR(512)']) {
     try { await mariadbPool.query(`ALTER TABLE payments ADD COLUMN ${col}`); } catch { /* exists */ }
   }
   try { await mariadbPool.query('ALTER TABLE incentive_documents ADD COLUMN outlet_id INT'); } catch { /* exists */ }
@@ -501,6 +544,7 @@ if (dbDialect === 'mariadb') {
       price_box REAL,
       price_pcs REAL,
       promo TEXT,
+      barcode TEXT,
       is_active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
@@ -643,9 +687,41 @@ if (dbDialect === 'mariadb') {
       reference TEXT,
       due_date TEXT,
       materai REAL,
+      proof_url TEXT,
       note TEXT,
       created_by_id INTEGER,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS visit_merch (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      salesman TEXT,
+      outlet_id INTEGER REFERENCES outlets(id),
+      outlet_name TEXT,
+      call_plan_id INTEGER,
+      photo_url TEXT,
+      posm_installed TEXT,
+      competitor_activity TEXT,
+      competitor_note TEXT,
+      created_by_id INTEGER,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS assets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      type TEXT NOT NULL DEFAULT 'posm' CHECK (type IN ('posm', 'asset')),
+      category TEXT,
+      branch_id INTEGER,
+      outlet_id INTEGER,
+      outlet_name TEXT,
+      salesman TEXT,
+      status TEXT NOT NULL DEFAULT 'gudang' CHECK (status IN ('gudang', 'dipinjam', 'di_outlet', 'kembali', 'rusak')),
+      photo_url TEXT,
+      note TEXT,
+      created_by_id INTEGER,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
 
     CREATE TABLE IF NOT EXISTS audit_logs (
@@ -779,6 +855,19 @@ if (dbDialect === 'mariadb') {
       UNIQUE(salesman, outlet_id)
     );
 
+    CREATE TABLE IF NOT EXISTS monthly_targets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      period TEXT NOT NULL,
+      salesman TEXT NOT NULL DEFAULT '',
+      branch_id INTEGER NOT NULL DEFAULT 0,
+      principal_id INTEGER,
+      target_amount REAL NOT NULL,
+      created_by_id INTEGER,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(period, salesman, branch_id)
+    );
+
     CREATE TABLE IF NOT EXISTS call_plans (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       salesman TEXT NOT NULL,
@@ -848,7 +937,7 @@ if (dbDialect === 'mariadb') {
     try { sqlite.exec(`ALTER TABLE branches ADD COLUMN ${col}`); } catch { /* exists */ }
   }
   for (const col of [
-    'price_karton REAL', 'price_box REAL', 'price_pcs REAL', 'promo TEXT',
+    'price_karton REAL', 'price_box REAL', 'price_pcs REAL', 'promo TEXT', 'barcode TEXT',
   ]) {
     try { sqlite.exec(`ALTER TABLE brands ADD COLUMN ${col}`); } catch { /* exists */ }
   }
@@ -859,7 +948,7 @@ if (dbDialect === 'mariadb') {
   for (const col of ['pause_reason TEXT', 'paused_at TEXT']) {
     try { sqlite.exec(`ALTER TABLE call_plans ADD COLUMN ${col}`); } catch { /* exists */ }
   }
-  for (const col of ['tenders TEXT', 'reference TEXT', 'due_date TEXT', 'materai REAL']) {
+  for (const col of ['tenders TEXT', 'reference TEXT', 'due_date TEXT', 'materai REAL', 'proof_url TEXT']) {
     try { sqlite.exec(`ALTER TABLE payments ADD COLUMN ${col}`); } catch { /* exists */ }
   }
   try { sqlite.exec('ALTER TABLE incentive_documents ADD COLUMN outlet_id INTEGER'); } catch { /* exists */ }

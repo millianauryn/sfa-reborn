@@ -29,6 +29,7 @@ interface CatalogBrand {
   id: number;
   principalId: number;
   name: string;
+  barcode?: string | null;
   priceKarton: number | null;
   priceBox: number | null;
   pricePcs: number | null;
@@ -192,6 +193,81 @@ export function OrderEntryScreen() {
         ? items.filter((it) => it.productId !== productId)
         : [...items, { productId, karton: 0, box: 0, pcs: 0 }],
     );
+  };
+
+  // Repeat the outlet's last order as the starting cart (suggested order).
+  const repeatLastOrder = async () => {
+    if (outletId == null) return Alert.alert('Validasi', 'Pilih outlet dulu.');
+    try {
+      const list = await api.get<{ documents: Array<{ id: number }> }>(
+        `/documents?outlet_id=${outletId}${salesman ? `&salesman=${encodeURIComponent(salesman)}` : ''}&limit=20`,
+      );
+      const docs = list.documents ?? [];
+      for (const d of docs) {
+        const detail = await api.get<{ document: { orderLines?: any[] } }>(`/documents/${d.id}`);
+        const lines = (detail.document.orderLines ?? []).filter((l: any) => l.productId != null && l.uom !== 'Bonus');
+        if (lines.length === 0) continue;
+        const grouped = new Map<number, OrderItem>();
+        const bonuses: Record<number, number> = {};
+        for (const l of detail.document.orderLines ?? []) {
+          if (l.uom === 'Bonus' && l.productId != null) bonuses[l.productId] = (bonuses[l.productId] ?? 0) + Number(l.qty ?? 0);
+        }
+        for (const l of lines) {
+          const cur = grouped.get(l.productId) ?? { productId: l.productId, karton: 0, box: 0, pcs: 0 };
+          if (l.uom === 'Karton') cur.karton += Number(l.qty ?? 0);
+          else if (l.uom === 'Box') cur.box += Number(l.qty ?? 0);
+          else cur.pcs += Number(l.qty ?? 0);
+          grouped.set(l.productId, cur);
+        }
+        setOrderItems(Array.from(grouped.values()));
+        setBonusQty(bonuses);
+        Alert.alert('Pesan Ulang', `${grouped.size} produk dari DOC-${d.id} dimuat. Sesuaikan qty sebelum simpan.`);
+        return;
+      }
+      Alert.alert('Pesan Ulang', 'Belum ada order sebelumnya untuk outlet ini.');
+    } catch (e: any) {
+      Alert.alert('Gagal', e?.message ?? 'Order terakhir tidak dapat dimuat');
+    }
+  };
+
+  // Barcode scan (lazy: expo-camera native module arrives with the next APK build).
+  const [scanning, setScanning] = useState(false);
+  const [CameraViewComp, setCameraViewComp] = useState<any>(null);
+  const lastScanRef = React.useRef(0);
+  const openScanner = async () => {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const mod = require('expo-camera');
+      const perm = mod.requestCameraPermissionsAsync
+        ? await mod.requestCameraPermissionsAsync()
+        : await mod.Camera.getCameraPermissionsAsync();
+      if (!perm?.granted) return Alert.alert('Kamera', 'Izin kamera ditolak.');
+      setCameraViewComp(() => mod.CameraView);
+      setScanning(true);
+    } catch {
+      Alert.alert('Scan Barcode', 'Scanner butuh build APK terbaru. Instal APK terbaru lalu coba lagi.');
+    }
+  };
+  const handleBarcode = ({ data }: { data: string }) => {
+    const now = Date.now();
+    if (now - lastScanRef.current < 1500) return;
+    lastScanRef.current = now;
+    const code = String(data).trim();
+    const brand = catalog.find(
+      (b) => b.barcode != null && String(b.barcode) === code,
+    ) ?? catalog.find((b) => String(b.id) === code)
+      ?? catalog.find((b) => b.name.toLowerCase() === code.toLowerCase());
+    if (!brand) {
+      Alert.alert('Tidak Dikenal', `Kode ${code} tidak ada di katalog.`);
+      return;
+    }
+    setOrderItems((items) =>
+      items.some((it) => it.productId === brand.id)
+        ? items
+        : [...items, { productId: brand.id, karton: 0, box: 0, pcs: 0 }],
+    );
+    setScanning(false);
+    Alert.alert('Produk Ditambahkan', brand.name);
   };
   const orderSummary = orderItems
     .filter((it) => it.karton + it.box + it.pcs > 0)
@@ -519,6 +595,24 @@ export function OrderEntryScreen() {
                 >
                   <LabelSm numberOfLines={1} style={{ flex: 1 }}>Pilih Produk</LabelSm>
                   <ChevronDownIcon size={16} color="#475569" />
+                </TouchableOpacity>
+              </View>
+              <View style={styles.quickRow}>
+                <TouchableOpacity
+                  style={[styles.chip, styles.quickChip]}
+                  onPress={repeatLastOrder}
+                  accessibilityRole="button"
+                  accessibilityLabel="Muat order terakhir outlet ini"
+                >
+                  <LabelSm>Pesan Ulang Terakhir</LabelSm>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.chip, styles.quickChip]}
+                  onPress={openScanner}
+                  accessibilityRole="button"
+                  accessibilityLabel="Scan barcode produk"
+                >
+                  <LabelSm>Scan Barcode</LabelSm>
                 </TouchableOpacity>
               </View>
               <Mono style={styles.skuCount}>{activeSkuCount} SKU Aktif • {orderItems.length} dipilih</Mono>
@@ -931,6 +1025,19 @@ export function OrderEntryScreen() {
         onSelect={(id) => toggleProduct(Number(id))}
         onClose={() => setPicker(null)}
       />
+      {scanning && CameraViewComp && (
+        <View style={styles.scannerOverlay}>
+          <CameraViewComp style={{ flex: 1 }} onBarcodeScanned={handleBarcode} />
+          <TouchableOpacity
+            style={styles.scannerClose}
+            onPress={() => setScanning(false)}
+            accessibilityRole="button"
+            accessibilityLabel="Tutup scanner"
+          >
+            <LabelSm style={{ color: '#FFFFFF' }}>Tutup Scanner</LabelSm>
+          </TouchableOpacity>
+        </View>
+      )}
     </View>
   );
 }
@@ -1000,9 +1107,17 @@ const styles = StyleSheet.create({
   },
   chipRow: { flexDirection: 'row', gap: 6, paddingRight: 8 },
   chip: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4,
+    minHeight: 40,
     borderRadius: 9999, paddingHorizontal: 12, paddingVertical: 6,
     backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
+  },
+  quickRow: { flexDirection: 'row', gap: 8 },
+  quickChip: { flex: 1 },
+  scannerOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50 },
+  scannerClose: {
+    position: 'absolute', bottom: 32, alignSelf: 'center',
+    backgroundColor: '#111827', borderRadius: 9999, paddingHorizontal: 20, paddingVertical: 12,
   },
   chipActive: { backgroundColor: '#111827', borderColor: '#111827' },
   hint: { color: '#475569' },

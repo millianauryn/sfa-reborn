@@ -97,6 +97,13 @@ export function DashboardScreen() {
   });
   const todayPlans = plansData?.plans ?? [];
 
+  const currentPeriod = todayStr.slice(0, 7);
+  const { data: targetInfo } = useQuery<{ target: number; achievement: number; pct: number | null }>({
+    queryKey: ['target-achievement', user?.username, currentPeriod],
+    queryFn: () => api.get(`/reports/target-achievement?period=${currentPeriod}&salesman=${encodeURIComponent(user?.username ?? '')}`),
+    enabled: !!user?.username,
+  });
+
   const stats = useMemo(() => {
     const salesDocs = documents.filter((d: any) => d.docKind === 'sales');
     const finalDocs = salesDocs.filter((d: any) => d.status === 'Final');
@@ -116,9 +123,13 @@ export function DashboardScreen() {
       (p) => p.status === 'visited' && docsToday.some((d: any) => d.outletId === p.outletId),
     ).length;
     const ecPct = pjpPlans.length > 0 ? (ecCount / pjpPlans.length) * 100 : 0;
-    const targetPct = (totalRevenue / 175_000_000) * 100;
+    const hasTarget = (targetInfo?.target ?? 0) > 0;
+    const revenueShown = hasTarget ? (targetInfo?.achievement ?? 0) : totalRevenue;
+    const targetDenom = hasTarget ? (targetInfo?.target ?? 0) : 175_000_000;
+    const targetPct = hasTarget ? (targetInfo?.pct ?? 0) : (totalRevenue / 175_000_000) * 100;
     return {
-      totalRevenue,
+      totalRevenue: revenueShown,
+      targetDenom,
       targetPct,
       visitPlan,
       visitedCount,
@@ -127,7 +138,7 @@ export function DashboardScreen() {
       ecCount,
       ecPct,
     };
-  }, [documents, todayPlans, user?.username]);
+  }, [documents, todayPlans, user?.username, targetInfo]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -176,6 +187,7 @@ export function DashboardScreen() {
     { label: 'Stock Gudang/Van', screen: 'StockLocation', icon: <BuildingIcon size={20} color="#111827" /> },
     { label: 'Inbox', screen: 'Inbox', icon: <BellIcon size={20} color="#111827" /> },
     { label: 'Register Outlet', screen: 'RegisterOutlet', icon: <MapPinIcon size={20} color="#111827" /> },
+    { label: 'Aset / POSM', screen: 'Assets', icon: <PackageIcon size={20} color="#111827" /> },
   ];
   const moreItems: { label: string; screen: string; icon: React.ReactNode }[] = [
     { label: 'Spv Document', screen: 'SpvDocument', icon: <FileIcon size={16} color="#111827" /> },
@@ -319,7 +331,7 @@ export function DashboardScreen() {
             <View style={styles.heroProgressBlock}>
               <Title style={styles.moneyLine}>
                 <Text style={styles.moneyValue}>{formatCurrency(stats.totalRevenue)}</Text>
-                <Text style={styles.moneyTarget}> / {formatCurrency(175_000_000)}</Text>
+                <Text style={styles.moneyTarget}> / {formatCurrency(stats.targetDenom)}</Text>
               </Title>
               <View
                 style={styles.progressTrack}

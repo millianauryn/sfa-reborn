@@ -3,6 +3,7 @@ import {
   View, ScrollView, Alert, StyleSheet, TouchableOpacity, RefreshControl, TextInput,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import * as ImagePicker from 'expo-image-picker';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
 import { useRoute } from '@react-navigation/native';
@@ -61,6 +62,7 @@ export function ArCollectionScreen() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [selected, setSelected] = useState<number[]>([]);
   const [method, setMethod] = useState<string>('Tunai');
+  const [proofUri, setProofUri] = useState<string | null>(null);
   const [partialAmount, setPartialAmount] = useState('');
   const [tenders, setTenders] = useState<Array<{ method: string; amount: string; reference: string }>>([]);
   const updateTender = (i: number, patch: Partial<{ method: string; amount: string; reference: string }>) =>
@@ -106,6 +108,13 @@ export function ArCollectionScreen() {
     setPartialAmount(next.length === 1 && inv ? String(inv.open) : '');
   };
 
+  const takeProofPhoto = async () => {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) return Alert.alert('Kamera', 'Izin kamera ditolak.');
+    const result = await ImagePicker.launchCameraAsync({ quality: 0.7 });
+    if (!result.canceled && result.assets?.[0]?.uri) setProofUri(result.assets[0].uri);
+  };
+
   const recordPayment = async () => {
     if (isDayClosed()) return Alert.alert('Hari Selesai', DAY_CLOSED_MESSAGE);
     if (activeOutletId == null || selected.length === 0 || selectedTotal <= 0) {
@@ -141,6 +150,14 @@ export function ArCollectionScreen() {
     }
     setPaying(true);
     try {
+      let proofUrl: string | null = proofUri;
+      if (isOnline && proofUri) {
+        try {
+          const form = new FormData();
+          form.append('file', { uri: proofUri, name: 'proof.jpg', type: 'image/jpeg' } as any);
+          proofUrl = (await api.postForm<{ url: string }>('/uploads', form)).url;
+        } catch { /* keep local reference; payment still saves */ }
+      }
       for (const documentId of selected) {
         const invoice = ar?.invoices.find((i) => i.id === documentId);
         const payload = {
@@ -149,6 +166,7 @@ export function ArCollectionScreen() {
           amount: single ? parsedPartial : (invoice?.open ?? 0),
           method: tenders.length > 0 ? parsedTenders[0].method : method,
           ...(tenders.length > 0 ? { tenders: parsedTenders } : {}),
+          proofUrl,
           note: `Penagihan AR • ${invoice?.faktur ?? ''}`,
         };
         if (isOnline) {
@@ -165,6 +183,7 @@ export function ArCollectionScreen() {
       }
       setSelected([]);
       setPartialAmount('');
+      setProofUri(null);
       if (isOnline) {
         await refetch();
         queryClient.invalidateQueries({ queryKey: ['ar', activeOutletId] });
@@ -422,6 +441,15 @@ export function ArCollectionScreen() {
               )}
             </View>
 
+            <TouchableOpacity
+              style={styles.proofBtn}
+              onPress={takeProofPhoto}
+              accessibilityRole="button"
+              accessibilityLabel="Ambil foto bukti bayar"
+            >
+              <LabelSm>{proofUri ? 'Bukti Bayar Terlampir • Ganti Foto' : 'Lampirkan Bukti Bayar (Foto)'}</LabelSm>
+            </TouchableOpacity>
+
             <Button
               variant="primary"
               fullWidth
@@ -573,6 +601,10 @@ const styles = StyleSheet.create({
     borderRadius: 12, padding: 8,
   },
   addTenderBtn: { alignSelf: 'flex-start', paddingVertical: 4 },
+  proofBtn: {
+    minHeight: 44, justifyContent: 'center', alignItems: 'center',
+    borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#FFFFFF',
+  },
   methodRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   methodChip: {
     flexGrow: 1, alignItems: 'center', borderRadius: 9999, paddingHorizontal: 12, paddingVertical: 6,

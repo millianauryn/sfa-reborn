@@ -77,7 +77,7 @@ interface SalesDocument {
 }
 interface DocumentsResponse { documents: SalesDocument[]; total: number }
 interface PositionsResponse { positions: Array<{ id: number; name: string; positionType: 'BM' | 'SPV' | 'SALES'; salesCode?: string }> }
-interface OutletsResponse { outlets: Array<{ id: number; name: string; city: string | null }> }
+interface OutletsResponse { outlets: Array<{ id: number; name: string; city: string | null; latitude?: number | null; longitude?: number | null }> }
 interface CallPlanRow {
   id: number; salesman: string; planDate: string; outletId: number | null;
   outletName: string | null; isPjp: number; status: 'planned' | 'visited' | 'skipped';
@@ -101,6 +101,7 @@ export function CallPlanScreen() {
   const [checkingIn, setCheckingIn] = useState(false);
   const [selectedOutletId, setSelectedOutletId] = useState<number | null>(null);
   const [planFilter, setPlanFilter] = useState<'all' | 'planned' | 'visited' | 'skipped'>('all');
+  const [nearestOrder, setNearestOrder] = useState<number[] | null>(null);
 
   const { data: docsData, refetch } = useQuery({
     queryKey: ['documents'],
@@ -134,7 +135,38 @@ export function CallPlanScreen() {
   const visitedCount = plans.filter((p) => p.status === 'visited').length;
   const plannedCount = plans.filter((p) => p.status === 'planned').length;
   const skippedCount = plans.filter((p) => p.status === 'skipped').length;
-  const filteredPlans = plans.filter((p) => planFilter === 'all' || p.status === planFilter);
+  const filteredPlansBase = plans.filter((p) => planFilter === 'all' || p.status === planFilter);
+  const filteredPlans = nearestOrder
+    ? [...filteredPlansBase].sort((a, b) => {
+        const ia = nearestOrder.indexOf(a.id);
+        const ib = nearestOrder.indexOf(b.id);
+        return (ia === -1 ? 9999 : ia) - (ib === -1 ? 9999 : ib);
+      })
+    : filteredPlansBase;
+
+  const sortNearest = async () => {
+    const fix = await getCurrentLocation();
+    if (!fix) return Alert.alert('GPS', 'Lokasi tidak tersedia untuk mengurutkan rute.');
+    const byOutlet = new Map(outlets.map((o) => [o.id, o]));
+    const dist = (lat1: number, lon1: number, lat2: number, lon2: number) => {
+      const R = 6371000;
+      const dLat = ((lat2 - lat1) * Math.PI) / 180;
+      const dLon = ((lon2 - lon1) * Math.PI) / 180;
+      const a = Math.sin(dLat / 2) ** 2
+        + Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(a));
+    };
+    const planned = plans.filter((p) => p.status === 'planned' && p.outletId != null);
+    const sorted = [...planned].sort((a, b) => {
+      const oa = byOutlet.get(a.outletId!);
+      const ob = byOutlet.get(b.outletId!);
+      const da = oa?.latitude != null && oa.longitude != null ? dist(fix.latitude, fix.longitude, oa.latitude, oa.longitude) : Infinity;
+      const db = ob?.latitude != null && ob.longitude != null ? dist(fix.latitude, fix.longitude, ob.latitude, ob.longitude) : Infinity;
+      return da - db;
+    });
+    setNearestOrder(sorted.map((p) => p.id));
+    Alert.alert('Rute Diurutkan', 'Outlet belum dikunjungi diurutkan dari yang terdekat.');
+  };
   const progressPct = plans.length > 0 ? Math.round((visitedCount / plans.length) * 100) : 0;
   const pjpCount = plans.filter((p) => !!p.isPjp).length;
   const firstPlannedId = plans.find((p) => p.status === 'planned')?.id;
@@ -471,7 +503,17 @@ export function CallPlanScreen() {
 
         {/* Today's PJP plan */}
         <View style={[styles.section, styles.gutter]}>
-          <Title style={styles.sectionTitle}>Rencana Hari Ini (PJP)</Title>
+          <View style={styles.sectionTitleRow}>
+            <Title style={styles.sectionTitle}>Rencana Hari Ini (PJP)</Title>
+            <TouchableOpacity
+              style={styles.sortBtn}
+              onPress={sortNearest}
+              accessibilityRole="button"
+              accessibilityLabel="Urutkan outlet terdekat dari posisi sekarang"
+            >
+              <LabelSm>{nearestOrder ? 'Terdekat Aktif' : 'Urutkan Terdekat'}</LabelSm>
+            </TouchableOpacity>
+          </View>
 
           {plansLoading && (
             <Card variant="outlined" padding="lg" style={styles.stateCard}>
@@ -573,6 +615,12 @@ export function CallPlanScreen() {
                   </TouchableOpacity>
                   <TouchableOpacity style={styles.outlinePill} onPress={() => navigation.navigate('ArCollection', { outletId: p.outletId ?? undefined })}>
                     <LabelSm>AR</LabelSm>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.outlinePill} onPress={() => navigation.navigate('Merchandising', { outletId: p.outletId ?? undefined, outletName: p.outletName ?? undefined, callPlanId: p.id })}>
+                    <LabelSm>Merch</LabelSm>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.outlinePill} onPress={() => navigation.navigate('OutletProfile', { outletId: p.outletId ?? undefined, outletName: p.outletName ?? undefined })}>
+                    <LabelSm>Profil</LabelSm>
                   </TouchableOpacity>
                 </View>
               )}
@@ -739,6 +787,11 @@ const styles = StyleSheet.create({
   },
   section: { gap: 8 },
   sectionTitle: { marginTop: 4 },
+  sectionTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  sortBtn: {
+    minHeight: 40, justifyContent: 'center', paddingHorizontal: 14,
+    borderRadius: 9999, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#FFFFFF',
+  },
   stateCard: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 16 },
   emptyCard: { alignItems: 'center', gap: 8, borderStyle: 'dashed', borderRadius: 16, paddingVertical: 24 },
   emptyIcon: {
@@ -766,7 +819,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8, paddingVertical: 2,
   },
   compactBadge: { paddingHorizontal: 8, paddingVertical: 4, gap: 4 },
-  planActionRow: { flexDirection: 'row', justifyContent: 'flex-end' },
+  planActionRow: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8 },
   outlinePill: {
     borderRadius: 9999, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
     paddingHorizontal: 16, paddingVertical: 8,

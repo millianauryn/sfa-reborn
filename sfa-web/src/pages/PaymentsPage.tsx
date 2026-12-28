@@ -22,7 +22,7 @@ interface PaymentRow {
   id: number; outletId: number | null; documentId: number | null;
   amount: number; method: string | null; note: string | null;
   tenders?: Array<{ method: string; amount: number; reference: string | null }> | null;
-  dueDate?: string | null; materai?: number | null;
+  dueDate?: string | null; materai?: number | null; proofUrl?: string | null;
   createdAt: string; outletName: string | null;
 }
 interface PaymentsResponse { payments: PaymentRow[]; total: number }
@@ -275,7 +275,14 @@ export default function PaymentsPage() {
                       : p.method ?? 'Tunai'}
                   </td>
                   <td className="py-2 px-3 text-right font-mono text-mono-sm tabular-nums text-light-on-surface">{formatIDR(p.amount)}</td>
-                  <td className="py-2 pl-3 font-body text-body-sm text-light-on-surface-variant max-w-[280px] truncate">{p.note ?? '-'}</td>
+                  <td className="py-2 pl-3 font-body text-body-sm text-light-on-surface-variant max-w-[280px]">
+                    <span className="truncate block">{p.note ?? '-'}</span>
+                    {p.proofUrl && (
+                      <a href={p.proofUrl} target="_blank" rel="noreferrer" className="font-label text-label-sm text-enterprise-blue underline underline-offset-2">
+                        Lihat bukti bayar
+                      </a>
+                    )}
+                  </td>
                 </tr>
               ))}
               {history && history.payments.length === 0 && (

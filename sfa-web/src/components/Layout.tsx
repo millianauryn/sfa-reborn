@@ -4,8 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import {
   Activity, BadgePercent, BarChart3, Box, CalendarCheck, ChartLine, CheckCircle2,
   ClipboardList, Database, Download, Factory, History, LayoutDashboard, Map, MapPin,
-  Package, Pin, PinOff, ReceiptText, ScrollText, FileCheck2,
-  Search, ShieldCheck, Star, Store, Tag, Undo2, UserRound, Users, Wallet, Warehouse, X,
+  Package, Pin, PinOff, ReceiptText, ScrollText, FileCheck2, Megaphone, PackageOpen,
+  Search, ShieldCheck, Star, Store, Tag, Target, Undo2, UserRound, Users, Wallet, Warehouse, X, Bell,
   type LucideIcon,
 } from 'lucide-react';
 import CommandPalette from './CommandPalette';
@@ -42,6 +42,10 @@ const GROUPS: NavGroup[] = [
       { to: '/returns', label: 'Returns', icon: Undo2 },
       { to: '/outlet-stocks', label: 'Stock Outlet', icon: Package },
       { to: '/location-stocks', label: 'Stock Gudang & Van', icon: Warehouse },
+      { to: '/visit-merch', label: 'Merchandising', icon: Megaphone },
+      { to: '/assets', label: 'Aset & POSM', icon: PackageOpen },
+      { to: '/exceptions', label: 'Exception Center', icon: Bell },
+      { to: '/coverage-map', label: 'Peta Coverage', icon: Map },
     ],
   },
   {
@@ -62,6 +66,10 @@ const GROUPS: NavGroup[] = [
     key: 'analytics', label: 'Analytics & Reports', icon: BarChart3,
     items: [
       { to: '/sales-reports', label: 'Sales Reports', icon: BarChart3 },
+      { to: '/scorecard', label: 'Scorecard Salesman', icon: ClipboardList },
+      { to: '/ar-aging', label: 'AR Aging', icon: Wallet },
+      { to: '/targets', label: 'Target Bulanan', icon: Target },
+      { to: '/report-builder', label: 'Report Builder', icon: ChartLine },
       { to: '/reports-p1', label: 'Reports P1', icon: ChartLine },
       { to: '/territory-reports', label: 'Territory Reports', icon: ChartLine },
       { to: '/export-center', label: 'Export Center', icon: Download },

@@ -56,6 +56,7 @@ export const brands = sqliteTable('brands', {
   priceBox: real('price_box'),
   pricePcs: real('price_pcs'),
   promo: text('promo'),
+  barcode: text('barcode'),
   isActive: integer('is_active').notNull().default(1),
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
 });
@@ -191,9 +192,43 @@ export const payments = sqliteTable('payments', {
   reference: text('reference'),
   dueDate: text('due_date'),
   materai: real('materai'),
+  proofUrl: text('proof_url'),
   note: text('note'),
   createdById: integer('created_by_id'),
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+// ============ Visit merchandising evidence ============
+export const visitMerch = sqliteTable('visit_merch', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  salesman: text('salesman'),
+  outletId: integer('outlet_id').references(() => outlets.id),
+  outletName: text('outlet_name'),
+  callPlanId: integer('call_plan_id'),
+  photoUrl: text('photo_url'), // shelf photo
+  posmInstalled: text('posm_installed'),
+  competitorActivity: text('competitor_activity'),
+  competitorNote: text('competitor_note'),
+  createdById: integer('created_by_id'),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+// ============ Assets / POSM custody ============
+export const assets = sqliteTable('assets', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  type: text('type', { enum: ['posm', 'asset'] }).notNull().default('posm'),
+  category: text('category'),
+  branchId: integer('branch_id'),
+  outletId: integer('outlet_id'),
+  outletName: text('outlet_name'),
+  salesman: text('salesman'), // current custodian
+  status: text('status', { enum: ['gudang', 'dipinjam', 'di_outlet', 'kembali', 'rusak'] }).notNull().default('gudang'),
+  photoUrl: text('photo_url'),
+  note: text('note'),
+  createdById: integer('created_by_id'),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text('updated_at').notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
 // ============ Tracking (live map) ============
@@ -325,6 +360,18 @@ export const routeAssignments = sqliteTable('route_assignments', {
   active: integer('active').notNull().default(1),
   createdById: integer('created_by_id'),
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const monthlyTargets = sqliteTable('monthly_targets', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  period: text('period').notNull(), // YYYY-MM
+  salesman: text('salesman').notNull().default(''), // '' = branch/all level
+  branchId: integer('branch_id').notNull().default(0), // 0 = all branches
+  principalId: integer('principal_id'),
+  targetAmount: real('target_amount').notNull(),
+  createdById: integer('created_by_id'),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text('updated_at').notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
 // Daily call plan (PJP route) per salesman, generated from route_assignments

@@ -249,6 +249,14 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
       todayTotals: { ...s.todayTotals, [s.mode]: s.todayTotals[s.mode] + ms },
     });
     void saveStamp(FD_KEY, now);
+    // Queue the supervisor digest ping; it syncs with the rest of the day's
+    // data and the server notifies approvers with EC/collection numbers.
+    void enqueue({
+      entity: 'day_close',
+      operation: 'create',
+      payload: { date: localDate(now) },
+      label: 'Digest akhir hari',
+    }).catch(() => { /* digest is best-effort */ });
     // Day closed: stop GPS watching entirely — nothing records or syncs
     // GPS after End of Day until tomorrow's Absen Go.
     get().stopWatching();

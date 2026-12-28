@@ -83,6 +83,37 @@ async function replaceOrderLines(docId: number, rows: unknown[] | undefined): Pr
   await insertOrderLines(docId, rows);
 }
 
+  async function buildSupervisorDigest(date: string) {
+    const salesUsers = (await db.select().from(schema.users))
+      .filter((u: any) => u.role === 'sales' && u.active);
+    const plans = (await db.select().from(schema.callPlans))
+      .filter((p: any) => p.planDate === date);
+    const docs = (await db.select().from(schema.incentiveDocuments))
+      .filter((d: any) => String(d.createdAt ?? '').startsWith(date));
+    const pays = (await db.select().from(schema.payments))
+      .filter((p: any) => String(p.createdAt ?? '').startsWith(date));
+    const rows = salesUsers.map((u: any) => {
+      const myPlans = plans.filter((p: any) => p.salesman === u.username);
+      const visitedPjp = myPlans.filter((p: any) => p.isPjp && p.status === 'visited');
+      const myDocs = docs.filter((d: any) => d.salesman === u.username);
+      const ecOutlets = new Set(
+        visitedPjp
+          .filter((p: any) => myDocs.some((d: any) => d.outletId === p.outletId))
+          .map((p: any) => p.outletId),
+      );
+      return {
+        salesman: u.username,
+        planned: myPlans.length,
+        visited: myPlans.filter((p: any) => p.status === 'visited').length,
+        pjp: myPlans.filter((p: any) => p.isPjp).length,
+        ec: ecOutlets.size,
+        collection: pays.filter((p: any) => p.createdById === u.id).reduce((s: number, p: any) => s + p.amount, 0),
+        nonPjpOrders: myDocs.filter((d: any) => d.nonPjp).length,
+      };
+    });
+    return { date, rows };
+  }
+
   // ============ Permanent route (Call Plan) + daily PJP generation ============
   // The route assignment never changes day to day; each date's PJP list is
   // generated from it lazily on first read and resets to 'planned' daily.
@@ -274,7 +305,7 @@ const MASTER_ENTITIES: Record<string, {
     table: schema.principals, fields: ['name', 'code', 'address', 'divisionId', 'isActive'],
     childCheck: { table: schema.brands, column: 'principalId', message: 'Principal masih memiliki brand' },
   },
-  brands: { table: schema.brands, fields: ['name', 'principalId', 'isActive'] },
+  brands: { table: schema.brands, fields: ['name', 'principalId', 'isActive', 'barcode'] },
   regions: {
     table: schema.regions, fields: ['name', 'isActive'],
     childCheck: { table: schema.branches, column: 'regionId', message: 'Region masih memiliki cabang' },
@@ -503,15 +534,22 @@ export const app = new Elysia()
     const url = new URL(request.url);
     const limit = Math.min(Number(url.searchParams.get('limit') || 500), 500);
     const offset = Math.max(Number(url.searchParams.get('offset') || 0), 0);
+    const outletIdParam = url.searchParams.get('outlet_id');
+    const salesmanParam = url.searchParams.get('salesman');
+    const docConditions = [];
+    if (outletIdParam) docConditions.push(eq(schema.incentiveDocuments.outletId, Number(outletIdParam)));
+    if (salesmanParam) docConditions.push(eq(schema.incentiveDocuments.salesman, salesmanParam));
 
-    const docs = await db.select().from(schema.incentiveDocuments)
+    const base = db.select().from(schema.incentiveDocuments);
+    const docs = await (docConditions.length ? base.where(and(...docConditions)) : base)
       .orderBy(desc(schema.incentiveDocuments.updatedAt))
       .limit(limit).offset(offset);
 
-    const total = await db.select({ count: sql<number>`count(*)` })
-      .from(schema.incentiveDocuments);
+    const countBase = db.select({ count: sql<number>`count(*)` }).from(schema.incentiveDocuments);
+    const totalRows = await (docConditions.length ? countBase.where(and(...docConditions)) : countBase);
+    const total = totalRows[0]?.count || 0;
 
-    return { documents: docs, total: total[0]?.count || 0 };
+    return { documents: docs, total };
   })
 
   .get('/api/documents/:id', async ({ params, set }) => {
@@ -1203,6 +1241,7 @@ export const app = new Elysia()
       reference: input.reference ?? null,
       dueDate: input.dueDate ?? null,
       materai: input.materai != null ? Number(input.materai) : null,
+      proofUrl: input.proofUrl ?? null,
       note: input.note ?? null,
       createdById: user.id,
     });
@@ -2078,6 +2117,434 @@ export const app = new Elysia()
     return { ok: true };
   })
 
+  // ============ Visit merchandising evidence ============
+  .post('/api/visit-merch', async ({ body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, DOC_MUTATION_ROLES)) return forbidden(set);
+    const input = body as Record<string, any>;
+    if (input.outletId == null) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'outletId wajib' } };
+    }
+    let outletName: string | null = input.outletName ?? null;
+    const o = await db.select().from(schema.outlets)
+      .where(eq(schema.outlets.id, Number(input.outletId))).limit(1);
+    outletName = o[0]?.name ?? outletName;
+    const id = await insertReturningId(schema.visitMerch, {
+      salesman: input.salesman ?? user.username,
+      outletId: Number(input.outletId),
+      outletName,
+      callPlanId: input.callPlanId != null ? Number(input.callPlanId) : null,
+      photoUrl: input.photoUrl ?? null,
+      posmInstalled: input.posmInstalled ?? null,
+      competitorActivity: input.competitorActivity ?? null,
+      competitorNote: input.competitorNote ?? null,
+      createdById: user.id,
+    });
+    await audit(user.id, 'visit_merch.create', 'visit_merch', id, null, { outletId: input.outletId });
+    const row = await db.select().from(schema.visitMerch).where(eq(schema.visitMerch.id, id)).limit(1);
+    set.status = 201;
+    return { merch: row[0] };
+  })
+
+  .get('/api/visit-merch', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    const url = new URL(request.url);
+    const outletId = url.searchParams.get('outlet_id');
+    const salesman = url.searchParams.get('salesman');
+    const limit = Math.min(Number(url.searchParams.get('limit') || 100), 500);
+    const conditions = [];
+    if (outletId) conditions.push(eq(schema.visitMerch.outletId, Number(outletId)));
+    if (salesman) conditions.push(eq(schema.visitMerch.salesman, salesman));
+    const base = db.select().from(schema.visitMerch);
+    const rows = await (conditions.length ? base.where(and(...conditions)) : base)
+      .orderBy(desc(schema.visitMerch.id)).limit(limit);
+    return { merch: rows, total: rows.length };
+  })
+
+  // ============ Assets / POSM custody ============
+  .post('/api/assets', async ({ body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, DOC_MUTATION_ROLES)) return forbidden(set);
+    const input = body as Record<string, any>;
+    if (!input.name || typeof input.name !== 'string') {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'name wajib' } };
+    }
+    const id = await insertReturningId(schema.assets, {
+      name: input.name,
+      type: input.type === 'asset' ? 'asset' : 'posm',
+      category: input.category ?? null,
+      branchId: input.branchId != null ? Number(input.branchId) : null,
+      outletId: input.outletId != null ? Number(input.outletId) : null,
+      outletName: input.outletName ?? null,
+      salesman: input.salesman ?? null,
+      status: input.status ?? 'gudang',
+      photoUrl: input.photoUrl ?? null,
+      note: input.note ?? null,
+      createdById: user.id,
+    });
+    await audit(user.id, 'asset.create', 'asset', id, null, { name: input.name });
+    const row = await db.select().from(schema.assets).where(eq(schema.assets.id, id)).limit(1);
+    set.status = 201;
+    return { asset: row[0] };
+  })
+
+  .get('/api/assets', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    const url = new URL(request.url);
+    const status = url.searchParams.get('status');
+    const outletId = url.searchParams.get('outlet_id');
+    const salesman = url.searchParams.get('salesman');
+    const conditions = [];
+    if (status) conditions.push(eq(schema.assets.status, status));
+    if (outletId) conditions.push(eq(schema.assets.outletId, Number(outletId)));
+    if (salesman) conditions.push(eq(schema.assets.salesman, salesman));
+    const base = db.select().from(schema.assets);
+    const rows = await (conditions.length ? base.where(and(...conditions)) : base)
+      .orderBy(asc(schema.assets.id));
+    return { assets: rows, total: rows.length };
+  })
+
+  .patch('/api/assets/:id', async ({ params, body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, DOC_MUTATION_ROLES)) return forbidden(set);
+    const id = Number(params.id);
+    const existing = await db.select().from(schema.assets).where(eq(schema.assets.id, id)).limit(1);
+    if (!existing[0]) {
+      set.status = 404;
+      return { error: { code: 'NOT_FOUND', message: 'Asset not found' } };
+    }
+    const input = body as Record<string, any>;
+    const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+    for (const field of ['name', 'category', 'outletName', 'salesman', 'status', 'photoUrl', 'note']) {
+      if (input[field] !== undefined) updates[field] = input[field];
+    }
+    if (input.outletId !== undefined) updates.outletId = input.outletId != null ? Number(input.outletId) : null;
+    if (input.branchId !== undefined) updates.branchId = input.branchId != null ? Number(input.branchId) : null;
+    await db.update(schema.assets).set(updates).where(eq(schema.assets.id, id));
+    await audit(user.id, 'asset.update', 'asset', id, { status: existing[0].status }, { status: updates.status ?? existing[0].status });
+    const row = await db.select().from(schema.assets).where(eq(schema.assets.id, id)).limit(1);
+    return { asset: row[0] };
+  })
+
+  // ============ Supervisor end-of-day digest ============
+  .get('/api/reports/supervisor-digest', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, APPROVAL_ROLES)) return forbidden(set);
+    const date = new URL(request.url).searchParams.get('date') || new Date().toISOString().slice(0, 10);
+    return buildSupervisorDigest(date);
+  })
+
+  // ============ Manager reports: exceptions, scorecard, AR aging, coverage, forecast, targets ============
+  .get('/api/reports/exceptions', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, APPROVAL_ROLES)) return forbidden(set);
+    const date = new URL(request.url).searchParams.get('date') || new Date().toISOString().slice(0, 10);
+    const isToday = date === new Date().toISOString().slice(0, 10);
+    const salesUsers = (await db.select().from(schema.users))
+      .filter((u: any) => u.role === 'sales' && u.active);
+    const sessions = (await db.select().from(schema.timeSessions))
+      .filter((s: any) => s.sessionDate === date);
+    const plans = (await db.select().from(schema.callPlans)).filter((p: any) => p.planDate === date);
+    const docs = (await db.select().from(schema.incentiveDocuments))
+      .filter((d: any) => String(d.createdAt ?? '').startsWith(date));
+    const allPays = await db.select().from(schema.payments);
+    const paidByDoc = new Map<number, number>();
+    for (const p of allPays as any[]) {
+      if (p.documentId != null) paidByDoc.set(p.documentId, (paidByDoc.get(p.documentId) ?? 0) + p.amount);
+    }
+    const alerts: Array<{ type: string; severity: string; salesman: string | null; outletName: string | null; message: string }> = [];
+
+    // No activity yet today (after 10:00) for a salesman with a plan.
+    const nowHour = new Date().getHours();
+    if (isToday && nowHour >= 10) {
+      for (const u of salesUsers) {
+        const mine = plans.filter((p: any) => p.salesman === u.username);
+        const active = sessions.some((s: any) => s.salesman === u.username);
+        if (mine.length > 0 && !active) {
+          alerts.push({ type: 'no_activity', severity: 'danger', salesman: u.username, outletName: null, message: `${u.username} belum ada aktivitas GPS hari ini (rencana ${mine.length} outlet).` });
+        }
+      }
+    }
+    // Visited but no order.
+    let visitedNoOrder = 0;
+    for (const p of plans as any[]) {
+      if (p.status !== 'visited') continue;
+      const hasDoc = docs.some((d: any) => d.salesman === p.salesman && d.outletId === p.outletId);
+      if (!hasDoc && visitedNoOrder < 20) {
+        visitedNoOrder += 1;
+        alerts.push({ type: 'visited_no_order', severity: 'warning', salesman: p.salesman, outletName: p.outletName, message: `${p.salesman} visited ${p.outletName ?? 'outlet'} tanpa order.` });
+      }
+    }
+    // Non-PJP spike.
+    for (const u of salesUsers) {
+      const n = docs.filter((d: any) => d.salesman === u.username && d.nonPjp).length;
+      if (n >= 2) {
+        alerts.push({ type: 'nonpjp_spike', severity: 'warning', salesman: u.username, outletName: null, message: `${u.username} punya ${n} order Non-PJP hari ini.` });
+      }
+    }
+    // Overdue AR (Final docs past TOP).
+    const allDocs = await db.select().from(schema.incentiveDocuments);
+    let overdueCount = 0;
+    for (const d of allDocs as any[]) {
+      if (d.status !== 'Final') continue;
+      const open = Math.max(0, (d.grandTotal ?? 0) - (paidByDoc.get(d.id) ?? 0));
+      if (open <= 0) continue;
+      let topDays = 30;
+      try { const kw = d.kwitansi ? JSON.parse(d.kwitansi) : null; if (kw?.topDays) topDays = Number(kw.topDays) || 30; } catch { /* default */ }
+      const due = new Date(d.createdAt).getTime() + topDays * 86400000;
+      if (due < Date.now() && overdueCount < 20) {
+        overdueCount += 1;
+        alerts.push({ type: 'ar_overdue', severity: 'danger', salesman: d.salesman, outletName: null, message: `DOC-${d.id} (${d.salesman ?? '-'}) sisa Rp${open.toLocaleString('id-ID')} lewat jatuh tempo.` });
+      }
+    }
+    // Stuck sync.
+    const queueRows = (await db.select().from(schema.syncQueue)) as any[];
+    const stuckByUser = new Map<number, number>();
+    const cutoff = Date.now() - 86400000;
+    for (const q of queueRows) {
+      if (q.status !== 'synced' && new Date(q.createdAt).getTime() < cutoff) {
+        stuckByUser.set(q.userId, (stuckByUser.get(q.userId) ?? 0) + 1);
+      }
+    }
+    for (const [uid, count] of stuckByUser) {
+      const u = salesUsers.find((s: any) => s.id === uid);
+      alerts.push({ type: 'stuck_sync', severity: 'warning', salesman: u?.username ?? null, outletName: null, message: `${u?.username ?? `user ${uid}`}: ${count} item antrian belum tersinkron > 24 jam.` });
+    }
+
+    return { date, alerts, total: alerts.length };
+  })
+
+  .get('/api/reports/scorecard', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, APPROVAL_ROLES)) return forbidden(set);
+    const period = new URL(request.url).searchParams.get('period') || new Date().toISOString().slice(0, 7);
+    const salesUsers = (await db.select().from(schema.users))
+      .filter((u: any) => u.role === 'sales' && u.active);
+    const plans = (await db.select().from(schema.callPlans))
+      .filter((p: any) => String(p.planDate ?? '').startsWith(period));
+    const docs = (await db.select().from(schema.incentiveDocuments))
+      .filter((d: any) => d.period === period || String(d.createdAt ?? '').startsWith(period));
+    const pays = (await db.select().from(schema.payments))
+      .filter((p: any) => String(p.createdAt ?? '').startsWith(period));
+    const sessions = (await db.select().from(schema.timeSessions))
+      .filter((s: any) => String(s.sessionDate ?? '').startsWith(period));
+    const rows = salesUsers.map((u: any) => {
+      const myPlans = plans.filter((p: any) => p.salesman === u.username);
+      const visitedPjp = myPlans.filter((p: any) => p.isPjp && p.status === 'visited');
+      const myDocs = docs.filter((d: any) => d.salesman === u.username);
+      const ecOutlets = new Set(
+        visitedPjp
+          .filter((p: any) => myDocs.some((d: any) => d.outletId === p.outletId))
+          .map((p: any) => p.outletId),
+      );
+      const finalDocs = myDocs.filter((d: any) => d.status === 'Final');
+      const pjpTotal = myPlans.filter((p: any) => p.isPjp).length;
+      return {
+        salesman: u.username,
+        planned: myPlans.length,
+        visited: myPlans.filter((p: any) => p.status === 'visited').length,
+        pjp: pjpTotal,
+        ec: ecOutlets.size,
+        ecPct: pjpTotal > 0 ? Math.round((ecOutlets.size / pjpTotal) * 1000) / 10 : 0,
+        documents: myDocs.length,
+        final: finalDocs.length,
+        salesValue: finalDocs.reduce((s: number, d: any) => s + (d.grandTotal ?? 0), 0),
+        dropSize: finalDocs.length ? Math.round(finalDocs.reduce((s: number, d: any) => s + (d.grandTotal ?? 0), 0) / finalDocs.length) : 0,
+        collection: pays.filter((p: any) => p.createdById === u.id).reduce((s: number, p: any) => s + p.amount, 0),
+        nonPjpOrders: myDocs.filter((d: any) => d.nonPjp).length,
+        activeDays: new Set(sessions.filter((s: any) => s.salesman === u.username).map((s: any) => s.sessionDate)).size,
+      };
+    });
+    return { period, rows };
+  })
+
+  .get('/api/reports/ar-aging', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, APPROVAL_ROLES)) return forbidden(set);
+    const docs = (await db.select().from(schema.incentiveDocuments))
+      .filter((d: any) => d.status === 'Final');
+    const pays = await db.select().from(schema.payments);
+    const outlets = await db.select().from(schema.outlets);
+    const outletById = new Map((outlets as any[]).map((o: any) => [o.id, o]));
+    const paidByDoc = new Map<number, number>();
+    for (const p of pays as any[]) {
+      if (p.documentId != null) paidByDoc.set(p.documentId, (paidByDoc.get(p.documentId) ?? 0) + p.amount);
+    }
+    const buckets = { current: 0, d1_7: 0, d8_30: 0, over30: 0 };
+    const rows: any[] = [];
+    for (const d of docs) {
+      const open = Math.max(0, (d.grandTotal ?? 0) - (paidByDoc.get(d.id) ?? 0));
+      if (open <= 0) continue;
+      let topDays = 30;
+      try { const kw = d.kwitansi ? JSON.parse(d.kwitansi) : null; if (kw?.topDays) topDays = Number(kw.topDays) || 30; } catch { /* default */ }
+      const dueMs = new Date(d.createdAt).getTime() + topDays * 86400000;
+      const overdueDays = Math.floor((Date.now() - dueMs) / 86400000);
+      const bucket = overdueDays <= 0 ? 'current' : overdueDays <= 7 ? 'd1_7' : overdueDays <= 30 ? 'd8_30' : 'over30';
+      buckets[bucket as keyof typeof buckets] += open;
+      const outlet = d.outletId != null ? outletById.get(d.outletId) : null;
+      rows.push({
+        documentId: d.id,
+        faktur: `DOC-${String(d.id).padStart(4, '0')}`,
+        salesman: d.salesman,
+        outletId: d.outletId,
+        outletName: outlet?.name ?? null,
+        phone: outlet?.phone ?? null,
+        open,
+        dueDate: new Date(dueMs).toISOString().slice(0, 10),
+        overdueDays,
+        bucket,
+      });
+    }
+    rows.sort((a, b) => b.overdueDays - a.overdueDays);
+    return { buckets, rows, totalOpen: rows.reduce((s: number, r: any) => s + r.open, 0) };
+  })
+
+  .get('/api/reports/coverage', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, APPROVAL_ROLES)) return forbidden(set);
+    const days = Math.min(Math.max(Number(new URL(request.url).searchParams.get('days') || 30), 1), 365);
+    const cutoff = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+    const outlets = (await db.select().from(schema.outlets)).filter((o: any) => o.isActive);
+    const plans = (await db.select().from(schema.callPlans))
+      .filter((p: any) => p.status === 'visited' && String(p.planDate ?? '') >= cutoff);
+    const visitedOutletIds = new Set(plans.map((p: any) => p.outletId).filter((v: any) => v != null));
+    const routes = (await db.select().from(schema.routeAssignments)).filter((r: any) => r.active);
+    const routedIds = new Set(routes.map((r: any) => r.outletId));
+    const workloadMap = new Map<string, number>();
+    for (const r of routes as any[]) workloadMap.set(r.salesman, (workloadMap.get(r.salesman) ?? 0) + 1);
+    return {
+      days,
+      neverVisited: outlets.filter((o: any) => !visitedOutletIds.has(o.id)).map((o: any) => ({ id: o.id, name: o.name, city: o.city ?? null, routed: routedIds.has(o.id) })),
+      unrouted: outlets.filter((o: any) => !routedIds.has(o.id)).map((o: any) => ({ id: o.id, name: o.name, city: o.city ?? null })),
+      workload: Array.from(workloadMap.entries()).map(([salesman, outletsCount]) => ({ salesman, outlets: outletsCount })).sort((a, b) => b.outlets - a.outlets),
+      totalOutlets: outlets.length,
+      visitedOutlets: outlets.filter((o: any) => visitedOutletIds.has(o.id)).length,
+    };
+  })
+
+  .get('/api/reports/forecast', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, APPROVAL_ROLES)) return forbidden(set);
+    const period = new URL(request.url).searchParams.get('period') || new Date().toISOString().slice(0, 7);
+    const [yearS, monthS] = period.split('-');
+    const year = Number(yearS); const month = Number(monthS);
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const now = new Date();
+    const isCurrent = now.getFullYear() === year && now.getMonth() + 1 === month;
+    const dayOfMonth = isCurrent ? Math.max(1, now.getDate()) : daysInMonth;
+    const docs = (await db.select().from(schema.incentiveDocuments))
+      .filter((d: any) => d.status === 'Final' && (d.period === period || String(d.createdAt ?? '').startsWith(period)));
+    const targets = (await db.select().from(schema.monthlyTargets)).filter((t: any) => t.period === period);
+    const salesUsers = (await db.select().from(schema.users)).filter((u: any) => u.role === 'sales' && u.active);
+    const rows = salesUsers.map((u: any) => {
+      const achievement = docs.filter((d: any) => d.salesman === u.username).reduce((s: number, d: any) => s + (d.grandTotal ?? 0), 0);
+      const projected = Math.round((achievement * daysInMonth) / dayOfMonth);
+      const target = targets.filter((t: any) => t.salesman === u.username).reduce((s: number, t: any) => s + t.targetAmount, 0);
+      return {
+        salesman: u.username, achievement, projected, target: target || null,
+        projectedPct: target > 0 ? Math.round((projected / target) * 1000) / 10 : null,
+      };
+    });
+    return { period, daysInMonth, dayOfMonth, rows };
+  })
+
+  .get('/api/reports/target-achievement', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    const url = new URL(request.url);
+    const period = url.searchParams.get('period') || new Date().toISOString().slice(0, 7);
+    const salesman = url.searchParams.get('salesman') || user.username;
+    if (user.role === 'sales' && salesman !== user.username) return forbidden(set);
+    const docs = (await db.select().from(schema.incentiveDocuments))
+      .filter((d: any) => d.status === 'Final' && d.salesman === salesman && (d.period === period || String(d.createdAt ?? '').startsWith(period)));
+    const achievement = docs.reduce((s: number, d: any) => s + (d.grandTotal ?? 0), 0);
+    const targets = (await db.select().from(schema.monthlyTargets))
+      .filter((t: any) => t.period === period && t.salesman === salesman);
+    const target = targets.reduce((s: number, t: any) => s + t.targetAmount, 0);
+    return { period, salesman, target, achievement, pct: target > 0 ? (achievement / target) * 100 : null };
+  })
+
+  .get('/api/targets', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    const period = new URL(request.url).searchParams.get('period');
+    const rows = (await db.select().from(schema.monthlyTargets)).filter((t: any) => !period || t.period === period);
+    const visible = user.role === 'sales' ? rows.filter((t: any) => t.salesman === user.username || t.salesman === '') : rows;
+    return { targets: visible };
+  })
+
+  .post('/api/targets', async ({ body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, APPROVAL_ROLES)) return forbidden(set);
+    const input = body as Record<string, any>;
+    if (!input.period || !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(input.period))) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'period wajib format YYYY-MM' } };
+    }
+    const amount = Number(input.targetAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'targetAmount harus > 0' } };
+    }
+    const salesman = typeof input.salesman === 'string' ? input.salesman : '';
+    const branchId = input.branchId != null ? Number(input.branchId) : 0;
+    const existing = await db.select().from(schema.monthlyTargets)
+      .where(and(
+        eq(schema.monthlyTargets.period, String(input.period)),
+        eq(schema.monthlyTargets.salesman, salesman),
+        eq(schema.monthlyTargets.branchId, branchId),
+      )).limit(1);
+    let id: number;
+    if (existing[0]) {
+      id = existing[0].id;
+      await db.update(schema.monthlyTargets)
+        .set({ targetAmount: amount, principalId: input.principalId != null ? Number(input.principalId) : null, updatedAt: new Date().toISOString() })
+        .where(eq(schema.monthlyTargets.id, id));
+    } else {
+      id = await insertReturningId(schema.monthlyTargets, {
+        period: String(input.period),
+        salesman,
+        branchId,
+        principalId: input.principalId != null ? Number(input.principalId) : null,
+        targetAmount: amount,
+        createdById: user.id,
+      });
+    }
+    await audit(user.id, 'target.upsert', 'monthly_target', id, null, { period: input.period, salesman, targetAmount: amount });
+    const row = await db.select().from(schema.monthlyTargets).where(eq(schema.monthlyTargets.id, id)).limit(1);
+    set.status = 201;
+    return { target: row[0] };
+  })
+
+  .delete('/api/targets/:id', async ({ params, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, APPROVAL_ROLES)) return forbidden(set);
+    const id = Number(params.id);
+    const existing = await db.select().from(schema.monthlyTargets).where(eq(schema.monthlyTargets.id, id)).limit(1);
+    if (!existing[0]) {
+      set.status = 404;
+      return { error: { code: 'NOT_FOUND', message: 'Target not found' } };
+    }
+    await db.delete(schema.monthlyTargets).where(eq(schema.monthlyTargets.id, id));
+    await audit(user.id, 'target.delete', 'monthly_target', id, { period: existing[0].period }, null);
+    return { ok: true };
+  })
+
   // ============ P1: Summary report (PJP/EC, sales, collection, target) ============
   .get('/api/reports/p1', async ({ request, set }) => {
     const user = await getSessionUser(request);
@@ -2477,6 +2944,7 @@ export const app = new Elysia()
             reference: p.reference ?? null,
             dueDate: p.dueDate ?? null,
             materai: p.materai != null ? Number(p.materai) : null,
+            proofUrl: p.proofUrl ?? null,
             note: p.note ?? null,
             createdById: user.id,
           });
@@ -2621,6 +3089,38 @@ export const app = new Elysia()
           await upsertRouteAssignment(salesman, Number(p.outletId), p.outletName ?? null, p.isPjp === false ? 0 : 1, user.id);
           await recordSyncOp(deviceId, user.id, 'create', 'call_plan', op.payload, 'synced', op.id ? String(op.id) : undefined, planId);
           results.push({ ...base, status: 'synced', serverId: planId });
+        } else if (op.entity === 'visit_merch' && op.operation === 'create') {
+          const p = op.payload ?? {};
+          if (p.outletId == null) throw new Error('payload.outletId wajib');
+          const merchId = await insertReturningId(schema.visitMerch, {
+            salesman: user.username,
+            outletId: Number(p.outletId),
+            outletName: p.outletName ?? null,
+            callPlanId: p.callPlanId != null ? Number(p.callPlanId) : null,
+            photoUrl: p.photoUrl ?? null,
+            posmInstalled: p.posmInstalled ?? null,
+            competitorActivity: p.competitorActivity ?? null,
+            competitorNote: p.competitorNote ?? null,
+            createdById: user.id,
+          });
+          await recordSyncOp(deviceId, user.id, 'create', 'visit_merch', op.payload, 'synced', op.id ? String(op.id) : undefined, merchId);
+          results.push({ ...base, status: 'synced', serverId: merchId });
+        } else if (op.entity === 'day_close' && op.operation === 'create') {
+          const p = op.payload ?? {};
+          const date = String(p.date || new Date().toISOString().slice(0, 10));
+          const digest = await buildSupervisorDigest(date);
+          const mine = digest.rows.find((r: any) => r.salesman === user.username);
+          const body = mine
+            ? `${user.username}: EC ${mine.ec}/${mine.pjp} PJP • ${mine.visited}/${mine.planned} visited • koleksi Rp${mine.collection.toLocaleString('id-ID')}`
+            : `${user.username} menutup hari`;
+          const approvers = await db.select().from(schema.users);
+          for (const approver of approvers) {
+            if (hasRole(approver, APPROVAL_ROLES) && approver.id !== user.id) {
+              await notify(approver.id, 'digest', `Digest akhir hari ${date}`, body, 'Inbox');
+            }
+          }
+          await recordSyncOp(deviceId, user.id, 'create', 'day_close', op.payload, 'synced', op.id ? String(op.id) : undefined);
+          results.push({ ...base, status: 'synced' });
         } else {
           throw new Error(`Unsupported entity/operation: ${String(op.entity)}/${String(op.operation)}`);
         }

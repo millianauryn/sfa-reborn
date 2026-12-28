@@ -28,6 +28,9 @@ import { ReturnsScreen } from '../screens/returns/ReturnsScreen';
 import { OutletStockScreen } from '../screens/stock/OutletStockScreen';
 import { StockLocationScreen } from '../screens/stock/StockLocationScreen';
 import { InboxScreen } from '../screens/inbox/InboxScreen';
+import { MerchandisingScreen } from '../screens/merch/MerchandisingScreen';
+import { OutletProfileScreen } from '../screens/outlets/OutletProfileScreen';
+import { AssetsScreen } from '../screens/assets/AssetsScreen';
 
 // Icons
 import { DashboardIcon, OrdersIcon, SyncIcon, ActivityIcon, MapPinIcon } from '../components/Icons';
@@ -62,6 +65,9 @@ function DashboardStack() {
       <MainStack.Screen name="StockLocation" component={StockLocationScreen} />
       <MainStack.Screen name="Inbox" component={InboxScreen} />
       <MainStack.Screen name="Profile" component={ProfileScreen} />
+      <MainStack.Screen name="Merchandising" component={MerchandisingScreen} />
+      <MainStack.Screen name="OutletProfile" component={OutletProfileScreen} />
+      <MainStack.Screen name="Assets" component={AssetsScreen} />
     </MainStack.Navigator>
   );
 }
@@ -80,7 +86,7 @@ function MainTabNavigator() {
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
-        tabBarActiveTintColor: '#65A30D',
+        tabBarActiveTintColor: '#4D7C0F',
         tabBarInactiveTintColor: '#64748B',
         headerShown: false,
         tabBarStyle: {

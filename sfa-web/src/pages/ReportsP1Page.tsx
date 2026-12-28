@@ -21,6 +21,11 @@ export default function ReportsP1Page() {
     queryFn: () => api.get(`/api/reports/p1?period=${period}&date=${date}`),
   });
 
+  const { data: digest } = useQuery<{ date: string; rows: Array<{ salesman: string; planned: number; visited: number; pjp: number; ec: number; collection: number; nonPjpOrders: number }> }>({
+    queryKey: ['supervisor-digest', date],
+    queryFn: () => api.get(`/api/reports/supervisor-digest?date=${date}`),
+  });
+
   const ec = data && data.callPlan.planned > 0
     ? (data.callPlan.visited / data.callPlan.planned) * 100 : 0;
 
@@ -110,6 +115,42 @@ export default function ReportsP1Page() {
             ))}
           </article>
         ))}
+      </section>
+
+      <section aria-label="Digest Supervisor" className="bg-pure-white border border-light-outline-variant rounded-md p-4 flex flex-col gap-3">
+        <h2 className="font-headline text-headline-md text-light-on-surface">
+          Digest Supervisor • {digest?.date ?? date}
+        </h2>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-light-outline-variant text-light-on-surface-variant">
+                <th className="py-2 pr-3 font-label text-label-sm uppercase tracking-wider">Salesman</th>
+                <th className="py-2 px-3 font-label text-label-sm uppercase tracking-wider">Visited</th>
+                <th className="py-2 px-3 font-label text-label-sm uppercase tracking-wider">EC / PJP</th>
+                <th className="py-2 px-3 font-label text-label-sm uppercase tracking-wider">Non-PJP Order</th>
+                <th className="py-2 pl-3 font-label text-label-sm uppercase tracking-wider text-right">Collection</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-light-outline-variant">
+              {(digest?.rows ?? []).map((r) => (
+                <tr key={r.salesman}>
+                  <td className="py-2 pr-3 font-label text-label-lg text-light-on-surface">{r.salesman}</td>
+                  <td className="py-2 px-3 font-mono text-mono-sm tabular-nums text-light-on-surface-variant">{r.visited}/{r.planned}</td>
+                  <td className="py-2 px-3 font-mono text-mono-sm tabular-nums text-light-on-surface">{r.ec}/{r.pjp}</td>
+                  <td className="py-2 px-3 font-mono text-mono-sm tabular-nums text-light-on-surface-variant">{r.nonPjpOrders}</td>
+                  <td className="py-2 pl-3 text-right font-mono text-mono-sm tabular-nums text-light-on-surface">{formatIDR(r.collection)}</td>
+                </tr>
+              ))}
+              {digest && digest.rows.length === 0 && (
+                <tr><td colSpan={5} className="py-8 text-center font-body text-body-sm text-light-on-surface-variant">Belum ada salesman aktif.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <p className="font-body text-body-sm text-light-on-surface-variant">
+          Ringkasan yang sama dikirim sebagai notifikasi ke supervisor/admin saat salesman menutup hari (End of Day).
+        </p>
       </section>
     </main>
   );

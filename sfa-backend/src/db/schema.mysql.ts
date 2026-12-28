@@ -54,6 +54,7 @@ export const brands = mysqlTable('brands', {
   priceBox: double('price_box'),
   pricePcs: double('price_pcs'),
   promo: varchar('promo', { length: 255 }),
+  barcode: varchar('barcode', { length: 64 }),
   isActive: int('is_active').notNull().default(1),
   createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
 });
@@ -184,9 +185,42 @@ export const payments = mysqlTable('payments', {
   reference: varchar('reference', { length: 128 }),
   dueDate: varchar('due_date', { length: 32 }),
   materai: double('materai'),
+  proofUrl: varchar('proof_url', { length: 512 }),
   note: text('note'),
   createdById: int('created_by_id'),
   createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
+});
+
+// ============ Visit merchandising evidence ============
+export const visitMerch = mysqlTable('visit_merch', {
+  id: int('id').autoincrement().primaryKey(),
+  salesman: varchar('salesman', { length: 255 }),
+  outletId: int('outlet_id'),
+  outletName: varchar('outlet_name', { length: 255 }),
+  callPlanId: int('call_plan_id'),
+  photoUrl: varchar('photo_url', { length: 512 }),
+  posmInstalled: text('posm_installed'),
+  competitorActivity: text('competitor_activity'),
+  competitorNote: text('competitor_note'),
+  createdById: int('created_by_id'),
+  createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
+});
+
+export const assets = mysqlTable('assets', {
+  id: int('id').autoincrement().primaryKey(),
+  name: varchar('name', { length: 255 }).notNull(),
+  type: varchar('type', { length: 16 }).notNull().default('posm'),
+  category: varchar('category', { length: 128 }),
+  branchId: int('branch_id'),
+  outletId: int('outlet_id'),
+  outletName: varchar('outlet_name', { length: 255 }),
+  salesman: varchar('salesman', { length: 255 }),
+  status: varchar('status', { length: 16 }).notNull().default('gudang'),
+  photoUrl: varchar('photo_url', { length: 512 }),
+  note: text('note'),
+  createdById: int('created_by_id'),
+  createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
+  updatedAt: varchar('updated_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
 });
 
 // ============ Tracking (live map) ============
@@ -310,6 +344,18 @@ export const routeAssignments = mysqlTable('route_assignments', {
   active: int('active').notNull().default(1),
   createdById: int('created_by_id'),
   createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
+});
+
+export const monthlyTargets = mysqlTable('monthly_targets', {
+  id: int('id').autoincrement().primaryKey(),
+  period: varchar('period', { length: 7 }).notNull(),
+  salesman: varchar('salesman', { length: 255 }).notNull().default(''),
+  branchId: int('branch_id').notNull().default(0),
+  principalId: int('principal_id'),
+  targetAmount: double('target_amount').notNull(),
+  createdById: int('created_by_id'),
+  createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
+  updatedAt: varchar('updated_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
 });
 
 export const callPlans = mysqlTable('call_plans', {

@@ -13,7 +13,7 @@ export default function ProductsPage() {
         (data.brands ?? []).map((b: any) => ({
           id: b.id,
           title: b.name,
-          subtitle: `principal #${b.principalId}`,
+          subtitle: `principal #${b.principalId}${b.barcode ? ` • ${b.barcode}` : ''}`,
           chip: b.isActive ? 'Active' : 'Inactive',
         }))}
     />

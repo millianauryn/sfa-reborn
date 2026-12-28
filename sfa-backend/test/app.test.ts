@@ -1430,6 +1430,99 @@ test('permanent route generates fresh daily PJP rows that reset each day', async
   expect(routes.length).toBe(1);
 });
 
+test('visit merch, assets, payment proof and supervisor digest', async () => {
+  const merch = await call('POST', '/api/visit-merch', {
+    token: superToken,
+    body: { outletId: 1, posmInstalled: 'Banner 2x1', competitorActivity: 'Promo kompetitor', photoUrl: '/api/uploads/merch.jpg' },
+  });
+  expect(merch.status).toBe(201);
+  const merchList = await call('GET', '/api/visit-merch?outlet_id=1', { token: superToken });
+  expect(merchList.json.merch.length).toBeGreaterThanOrEqual(1);
+
+  const asset = await call('POST', '/api/assets', {
+    token: superToken,
+    body: { name: 'Display Rak A', type: 'posm', status: 'gudang' },
+  });
+  expect(asset.status).toBe(201);
+  const patched = await call('PATCH', `/api/assets/${asset.json.asset.id}`, {
+    token: superToken,
+    body: { status: 'di_outlet', outletId: 1, outletName: 'Toko Sumber Rejeki', salesman: 'SARI' },
+  });
+  expect(patched.status).toBe(200);
+  expect(patched.json.asset.status).toBe('di_outlet');
+
+  const payDoc = await call('POST', '/api/documents', {
+    token: superToken,
+    body: { period: '2026-12', formatId: 1, salesman: 'SARI', outletId: 1, orderLines: [{ productId: 1, qty: 1, unitPrice: 25_000 }] },
+  });
+  await call('POST', `/api/documents/${payDoc.json.document.id}/finalize`, { token: superToken });
+  const pay = await call('POST', '/api/payments', {
+    token: superToken,
+    body: { outletId: 1, documentId: payDoc.json.document.id, amount: 25_000, method: 'QRIS', proofUrl: '/api/uploads/proof.jpg' },
+  });
+  expect(pay.status).toBe(201);
+  expect(pay.json.payment.proofUrl).toBe('/api/uploads/proof.jpg');
+
+  const today = new Date().toISOString().slice(0, 10);
+  const digest = await call('GET', `/api/reports/supervisor-digest?date=${today}`, { token: superToken });
+  expect(digest.status).toBe(200);
+  expect(Array.isArray(digest.json.rows)).toBe(true);
+
+  // day_close sync pings supervisors (super here) with a digest notification.
+  const dayClose = await call('POST', '/api/sync/batch', {
+    token: superToken,
+    body: {
+      deviceId: 'test-device',
+      operations: [{ id: 'op-digest-1', entity: 'day_close', operation: 'create', payload: { date: today } }],
+    },
+  });
+  expect(dayClose.json.synced).toBe(1);
+});
+
+test('manager reports: exceptions, scorecard, AR aging, coverage, forecast, targets', async () => {
+  const period = '2026-12';
+  const target = await call('POST', '/api/targets', {
+    token: superToken,
+    body: { period, salesman: 'SARI', targetAmount: 10_000_000 },
+  });
+  expect(target.status).toBe(201);
+  expect(target.json.target.targetAmount).toBe(10_000_000);
+
+  const badTarget = await call('POST', '/api/targets', {
+    token: superToken, body: { period: '202612', targetAmount: 5 },
+  });
+  expect(badTarget.status).toBe(422);
+
+  const achievement = await call('GET', `/api/reports/target-achievement?period=${period}&salesman=SARI`, { token: superToken });
+  expect(achievement.status).toBe(200);
+  expect(achievement.json.target).toBe(10_000_000);
+  expect(typeof achievement.json.achievement).toBe('number');
+
+  const scorecard = await call('GET', `/api/reports/scorecard?period=${period}`, { token: superToken });
+  expect(scorecard.status).toBe(200);
+  expect(Array.isArray(scorecard.json.rows)).toBe(true);
+
+  const exceptions = await call('GET', '/api/reports/exceptions?date=2026-12-20', { token: superToken });
+  expect(exceptions.status).toBe(200);
+  expect(Array.isArray(exceptions.json.alerts)).toBe(true);
+
+  const aging = await call('GET', '/api/reports/ar-aging', { token: superToken });
+  expect(aging.status).toBe(200);
+  expect(typeof aging.json.totalOpen).toBe('number');
+
+  const coverage = await call('GET', '/api/reports/coverage?days=30', { token: superToken });
+  expect(coverage.status).toBe(200);
+  expect(Array.isArray(coverage.json.neverVisited)).toBe(true);
+  expect(Array.isArray(coverage.json.workload)).toBe(true);
+
+  const forecast = await call('GET', `/api/reports/forecast?period=${period}`, { token: superToken });
+  expect(forecast.status).toBe(200);
+  expect(forecast.json.daysInMonth).toBe(31);
+
+  const del = await call('DELETE', `/api/targets/${target.json.target.id}`, { token: superToken });
+  expect(del.status).toBe(200);
+});
+
 // ============ Seed ============
 
 test('re-seeding is rejected', async () => {

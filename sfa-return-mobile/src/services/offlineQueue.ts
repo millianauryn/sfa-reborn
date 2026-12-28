@@ -12,7 +12,7 @@ const LAST_SYNC_KEY = 'sfa_last_sync';
 
 export interface QueueOperation {
   id: string; // client-generated op id, echoed back by the server
-  entity: 'document' | 'checkin' | 'outlet' | 'payment' | 'time_session' | 'approval' | 'return' | 'outlet_stock' | 'call_plan';
+  entity: 'document' | 'checkin' | 'outlet' | 'payment' | 'time_session' | 'approval' | 'return' | 'outlet_stock' | 'call_plan' | 'visit_merch' | 'day_close';
   operation: 'create' | 'update';
   payload: Record<string, unknown>;
   createdAt: number;

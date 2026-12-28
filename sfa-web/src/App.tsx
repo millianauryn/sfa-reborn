@@ -31,6 +31,14 @@ import InvoiceVerificationsPage from './pages/InvoiceVerificationsPage'
 import VisitHistoryPage from './pages/VisitHistoryPage'
 import ActivityProgressPage from './pages/ActivityProgressPage'
 import TradePromoPage from './pages/TradePromoPage'
+import AssetsPage from './pages/AssetsPage'
+import MerchPage from './pages/MerchPage'
+import ExceptionsPage from './pages/ExceptionsPage'
+import ScorecardPage from './pages/ScorecardPage'
+import ArAgingPage from './pages/ArAgingPage'
+import TargetsPage from './pages/TargetsPage'
+import CoverageMapPage from './pages/CoverageMapPage'
+import ReportBuilderPage from './pages/ReportBuilderPage'
 
 function Splash() {
   return (
@@ -104,6 +112,14 @@ export default function App() {
         <Route path="/activity-progress" element={<ActivityProgressPage />} />
         <Route path="/trade-promo" element={<TradePromoPage />} />
         <Route path="/outlets" element={<OutletsPage />} />
+        <Route path="/assets" element={<AssetsPage />} />
+        <Route path="/visit-merch" element={<MerchPage />} />
+        <Route path="/exceptions" element={<ExceptionsPage />} />
+        <Route path="/scorecard" element={<ScorecardPage />} />
+        <Route path="/ar-aging" element={<ArAgingPage />} />
+        <Route path="/targets" element={<TargetsPage />} />
+        <Route path="/coverage-map" element={<CoverageMapPage />} />
+        <Route path="/report-builder" element={<ReportBuilderPage />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>
     </Routes>
