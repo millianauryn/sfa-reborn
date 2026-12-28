@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { nextGeofenceState, type GeofenceSnapshot } from '../src/services/geofenceCore';
+import { evaluateGeofenceCandidate, nextGeofenceState, type GeofenceSnapshot } from '../src/services/geofenceCore';
 
 const OUTLET = { id: 7, name: 'Toko A', latitude: -3.3162, longitude: 114.5918 };
 const OUTLETS = [OUTLET];
@@ -73,5 +73,44 @@ describe('nextGeofenceState', () => {
     expect(t.persist).toBeNull();
     expect(t.next.mode).toBe('travel');
     expect(t.next.sessionStart).toBe(T0 + 20_000);
+  });
+});
+
+describe('evaluateGeofenceCandidate (hysteresis)', () => {
+  const ev = (partial: Partial<Parameters<typeof evaluateGeofenceCandidate>[0]>) =>
+    evaluateGeofenceCandidate({
+      mode: 'visit', currentOutletId: 7, desiredKey: 'outside',
+      pendingKey: null, pendingCount: 0, ...partial,
+    });
+
+  test('matching current state passes immediately', () => {
+    expect(ev({ mode: 'visit', currentOutletId: 7, desiredKey: 'outlet:7' }).allow).toBe(true);
+    expect(ev({ mode: 'travel', currentOutletId: null, desiredKey: 'outside' }).allow).toBe(true);
+  });
+
+  test('a single disagreeing fix is held, the third consecutive confirms', () => {
+    const first = ev({});
+    expect(first.allow).toBe(false);
+    expect(first).toMatchObject({ pendingKey: 'outside', pendingCount: 1 });
+    const second = ev({ pendingKey: first.pendingKey, pendingCount: first.pendingCount });
+    expect(second.allow).toBe(false);
+    const third = ev({ pendingKey: second.pendingKey, pendingCount: second.pendingCount });
+    expect(third.allow).toBe(true);
+    expect(third.pendingKey).toBeNull();
+  });
+
+  test('switching candidate mid-way restarts the count', () => {
+    const held = ev({ pendingKey: 'outside', pendingCount: 1 });
+    expect(held.allow).toBe(false);
+    expect(held.pendingCount).toBe(2);
+    const switched = ev({ desiredKey: 'outlet:9', pendingKey: held.pendingKey, pendingCount: held.pendingCount });
+    expect(switched.allow).toBe(false);
+    expect(switched.pendingCount).toBe(1);
+  });
+
+  test('different outlet counts as a new candidate, not current', () => {
+    const r = ev({ desiredKey: 'outlet:9' });
+    expect(r.allow).toBe(false);
+    expect(r.pendingKey).toBe('outlet:9');
   });
 });

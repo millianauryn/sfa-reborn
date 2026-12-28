@@ -21,6 +21,49 @@ export function dayStartMs(ms: number): number {
 
 export const OUTLET_RADIUS_M = 50;
 
+/** Fixes with reported accuracy worse than this never drive geofence decisions. */
+export const MAX_FIX_ACCURACY_M = 50;
+
+/** Consecutive fixes that must agree on a new state before transitioning. */
+export const GEOFENCE_CONFIRM_FIXES = 3;
+
+export interface HysteresisResult {
+  pendingKey: string | null;
+  pendingCount: number;
+  allow: boolean;
+}
+
+/**
+ * Debounce for mode transitions: a single jittery fix must not flip
+ * visit<->travel. The caller passes the desired candidate key
+ * ('outside' or 'outlet:<id>') per fix; only after `threshold` consecutive
+ * fixes agree on a candidate different from the current state may the
+ * transition proceed. Fixes matching the current state pass immediately.
+ */
+export function evaluateGeofenceCandidate(args: {
+  mode: SessionMode;
+  currentOutletId: number | null;
+  desiredKey: string;
+  pendingKey: string | null;
+  pendingCount: number;
+  threshold?: number;
+}): HysteresisResult {
+  const threshold = args.threshold ?? GEOFENCE_CONFIRM_FIXES;
+  const matchesCurrent = args.desiredKey === 'outside'
+    ? args.mode === 'travel'
+    : args.mode === 'visit' && args.currentOutletId === Number(args.desiredKey.split(':')[1]);
+  if (matchesCurrent) return { pendingKey: null, pendingCount: 0, allow: true };
+  if (args.pendingKey === args.desiredKey) {
+    const count = args.pendingCount + 1;
+    return count >= threshold
+      ? { pendingKey: null, pendingCount: 0, allow: true }
+      : { pendingKey: args.desiredKey, pendingCount: count, allow: false };
+  }
+  return threshold <= 1
+    ? { pendingKey: null, pendingCount: 0, allow: true }
+    : { pendingKey: args.desiredKey, pendingCount: 1, allow: false };
+}
+
 export interface OutletLike {
   id: number;
   name: string;

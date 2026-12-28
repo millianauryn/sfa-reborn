@@ -12,7 +12,7 @@ import { create } from 'zustand';
 import { getLocalDb } from '../db/local';
 import { api } from '../utils/api';
 import { enqueue, loadQueue } from './offlineQueue';
-import { dayStartMs, haversineM, nextGeofenceState, OUTLET_RADIUS_M, sumTodayTotals } from './geofenceCore';
+import { dayStartMs, evaluateGeofenceCandidate, haversineM, MAX_FIX_ACCURACY_M, nextGeofenceState, OUTLET_RADIUS_M, sumTodayTotals } from './geofenceCore';
 
 export type GeofenceMode = 'travel' | 'visit' | 'break';
 
@@ -70,6 +70,9 @@ let appStateSub: { remove: () => void } | null = null;
 // First GPS fix after start only establishes the mode: the segment between
 // startWatching and that fix was a guess (travel), never bill it.
 let firstFixPending = false;
+// Hysteresis state: candidate mode waiting for confirmatory fixes.
+let pendingCandidateKey: string | null = null;
+let pendingCandidateCount = 0;
 let outlets: OutletRef[] = [];
 let outletsLoaded = false;
 
@@ -352,6 +355,14 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
         const { latitude, longitude, accuracy } = pos.coords;
         state.lastAccuracy = accuracy ?? null;
 
+        // Accuracy gate: a fix whose own error radius exceeds the outlet
+        // radius cannot reliably place the salesman inside/outside it.
+        // Ignore it for decisions; billing continues into the current mode.
+        if (accuracy != null && accuracy > MAX_FIX_ACCURACY_M) {
+          set({ lastAccuracy: accuracy });
+          return;
+        }
+
         // First fix: adopt the real mode, bill nothing for the guessed prefix.
         if (firstFixPending) {
           firstFixPending = false;
@@ -425,6 +436,28 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
           return;
         }
 
+        // Hysteresis: require consecutive agreeing fixes before flipping
+        // visit<->travel, so one jitter spike cannot split a session.
+        // While unconfirmed, time keeps billing into the current mode.
+        if (!state.istirahat && state.mode !== 'break') {
+          const nearNow = nearestOutlet(latitude, longitude);
+          const insideNow = nearNow && nearNow.distanceM <= OUTLET_RADIUS_M ? nearNow.outlet : null;
+          const desiredKey = insideNow ? `outlet:${insideNow.id}` : 'outside';
+          const verdict = evaluateGeofenceCandidate({
+            mode: state.mode,
+            currentOutletId: state.currentOutlet?.id ?? null,
+            desiredKey,
+            pendingKey: pendingCandidateKey,
+            pendingCount: pendingCandidateCount,
+          });
+          pendingCandidateKey = verdict.pendingKey;
+          pendingCandidateCount = verdict.pendingCount;
+          if (!verdict.allow) {
+            set({ lastAccuracy: accuracy ?? null });
+            return;
+          }
+        }
+
         // Break overrides everything: accumulate break time, ignore transitions.
         // All transition decisions live in the pure core so they are unit-tested.
         const transition = nextGeofenceState(
@@ -478,6 +511,8 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
     const state = get();
     // Day closed: no timer may run again until tomorrow's Absen Go.
     if (state.fullDayAt) return;
+    pendingCandidateKey = null;
+    pendingCandidateCount = 0;
     const now = Date.now();
     // `mode` can be 'break' while the flag is out of sync (app restart), so
     // either one means the break is active and the next press resumes work.
