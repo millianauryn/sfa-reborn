@@ -7,6 +7,7 @@ import type { LngLatBoundsLike } from 'maplibre-gl';
 import { Icon } from '../components/Icon';
 import PageHeader from '../components/PageHeader';
 import Select from '../components/Select';
+import DatePicker from '../components/DatePicker';
 import { api } from '../api';
 import { LIGHT_POI_STYLE } from '../lib/basemap';
 import { formatIDR, formatDate, localDateISO, type DocumentRow, type MasterData } from '../types';
@@ -531,28 +532,25 @@ export default function VisitsMap() {
       {/* Filter card: date from/to, then cascading Region -> Cabang -> Sales */}
       <section aria-label="Filter Kunjungan" className="bg-pure-white border border-light-outline-variant rounded-md p-3 flex flex-col gap-2.5">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
-          <div className="flex flex-col gap-1">
-            <label htmlFor="filter-date-from" className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Tanggal Dari</label>
-            <input
-              id="filter-date-from"
-              type="date"
-              value={startDate}
-              max={endDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1.5 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
-            />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label htmlFor="filter-date-to" className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Tanggal Sampai</label>
-            <input
-              id="filter-date-to"
-              type="date"
-              value={endDate}
-              min={startDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface py-1.5 px-2.5 focus:border-obsidian-charcoal focus:ring-0"
-            />
-          </div>
+          <DatePicker
+            id="filter-date-from"
+            label="Tanggal Dari"
+            value={startDate}
+            max={endDate}
+            onChange={(v) => { setStartDate(v); if (endDate < v) setEndDate(v); }}
+          />
+          <DatePicker
+            id="filter-date-to"
+            label="Tanggal Akhir"
+            value={endDate}
+            min={startDate}
+            max={endDate}
+            onChange={(v) => {
+              setEndDate(v);
+              // The start date can never sit after the new end date.
+              if (v < startDate) setStartDate(v);
+            }}
+          />
           <div className="flex flex-col gap-1">
             <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Region</span>
             <Select
