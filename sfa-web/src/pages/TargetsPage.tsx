@@ -7,7 +7,24 @@ import { api } from '../api';
 import { formatIDR, localDateISO } from '../types';
 
 interface TargetRow { id: number; period: string; salesman: string; branchId: number; targetAmount: number }
-interface BranchRow { id: number; name: string }
+interface BranchRow { id: number; name: string; code: string | null; city: string | null }
+
+const MONTHS_ID = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+];
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+function monthOptions(): Array<{ value: string; label: string }> {
+  const now = new Date();
+  const out: Array<{ value: string; label: string }> = [];
+  for (let offset = -23; offset <= 12; offset++) {
+    const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+    const value = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+    out.push({ value, label: `${MONTHS_ID[d.getMonth()]} ${d.getFullYear()}` });
+  }
+  return out;
+}
 
 export default function TargetsPage() {
   const queryClient = useQueryClient();
@@ -24,6 +41,14 @@ export default function TargetsPage() {
     staleTime: 300_000,
   });
   const branches = branchesData?.branches ?? [];
+
+  const { data: salesUsersData } = useQuery<{ salesUsers: Array<{ username: string; salesCode: string | null }> }>({
+    queryKey: ['sales-users'],
+    queryFn: () => api.get('/api/sales-users'),
+    staleTime: 300_000,
+    retry: false,
+  });
+  const salesUsers = salesUsersData?.salesUsers ?? [];
 
   const { data, isError, refetch } = useQuery<{ targets: TargetRow[] }>({
     queryKey: ['targets', period],
@@ -69,18 +94,34 @@ export default function TargetsPage() {
       {isError && <ErrorBanner message="Gagal memuat target." onRetry={() => refetch()} />}
 
       <section aria-label="Form Target" className="bg-pure-white border border-light-outline-variant rounded-md p-3 grid gap-2.5 grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 items-end">
-        <label className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1">
           <span className="font-label text-label-sm text-light-on-surface-variant">Periode</span>
-          <input type="month" value={period} onChange={(e) => setPeriod(e.target.value || localDateISO().slice(0, 7))} className="h-8 rounded-DEFAULT border border-light-outline-variant px-2.5 font-mono text-mono-md tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal" />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="font-label text-label-sm text-light-on-surface-variant">Salesman (username, kosong = cabang)</span>
-          <input value={salesman} onChange={(e) => setSalesman(e.target.value)} placeholder="sales1" className="h-8 rounded-DEFAULT border border-light-outline-variant px-2.5 font-body text-body-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal" />
-        </label>
-        <Select ariaLabel="Cabang" value={branchId} onChange={setBranchId} options={[
-          { value: '', label: 'Semua cabang' },
-          ...branches.map((b) => ({ value: String(b.id), label: b.name })),
-        ]} placeholder="Cabang" />
+          <Select ariaLabel="Periode" value={period} onChange={setPeriod} options={monthOptions()} />
+        </div>
+        <div className="flex flex-col gap-1">
+          <span className="font-label text-label-sm text-light-on-surface-variant">Salesman</span>
+          <Select
+            ariaLabel="Salesman"
+            value={salesman}
+            onChange={setSalesman}
+            options={[
+              { value: '', label: 'Level Cabang (semua sales)' },
+              ...salesUsers.map((u) => ({ value: u.username, label: u.username, hint: u.salesCode ?? undefined })),
+            ]}
+            placeholder="Pilih salesman"
+          />
+        </div>
+        <div className="flex flex-col gap-1">
+          <span className="font-label text-label-sm text-light-on-surface-variant">Cabang</span>
+          <Select ariaLabel="Cabang" value={branchId} onChange={setBranchId} options={[
+            { value: '', label: 'Semua cabang' },
+            ...branches.map((b) => ({
+              value: String(b.id),
+              label: b.code ? `${b.code} • ${b.name}` : b.name,
+              hint: b.city ?? undefined,
+            })),
+          ]} placeholder="Cabang" />
+        </div>
         <label className="flex flex-col gap-1">
           <span className="font-label text-label-sm text-light-on-surface-variant">Target (Rp)</span>
           <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="numeric" placeholder="50.000.000" className="h-8 rounded-DEFAULT border border-light-outline-variant px-2.5 font-body text-body-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal" />
