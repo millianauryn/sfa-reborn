@@ -311,7 +311,7 @@ const MASTER_ENTITIES: Record<string, {
     childCheck: { table: schema.branches, column: 'regionId', message: 'Region masih memiliki cabang' },
   },
   branches: {
-    table: schema.branches, fields: ['name', 'code', 'address', 'city', 'regionId', 'latitude', 'longitude', 'isActive'],
+    table: schema.branches, fields: ['name', 'code', 'address', 'city', 'regionId', 'latitude', 'longitude', 'radiusM', 'isActive'],
     childCheck: { table: schema.positions, column: 'branchId', message: 'Cabang masih memiliki posisi sales' },
   },
   areas: {
@@ -335,7 +335,7 @@ function sanitizeMasterValues(
     if (field === 'name') {
       if (requireName && !String(value ?? '').trim()) return 'name wajib diisi';
       values[field] = String(value).trim();
-    } else if (['divisionId', 'principalId', 'regionId', 'branchId', 'parentPositionId'].includes(field)) {
+    } else if (['divisionId', 'principalId', 'regionId', 'branchId', 'parentPositionId', 'radiusM'].includes(field)) {
       values[field] = value === null || value === '' ? null : Number(value);
     } else {
       values[field] = value === null || value === '' ? null : String(value);
@@ -909,6 +909,65 @@ export const app = new Elysia()
     return { users: users.map((u: any) => ({ ...u, passwordHash: undefined })), total: users.length };
   })
 
+  // Geofence radius defaults (superadmin-configurable from the web page).
+  // GET is open to any signed-in user (mobile needs the effective values);
+  // POST is superadmin-only.
+  .get('/api/settings', async ({ set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    const rows = await db.select().from(schema.appSettings);
+    const get = (key: string, fallback: number) => {
+      const v = Number(rows.find((r: any) => r.key === key)?.value);
+      return Number.isFinite(v) && v > 0 ? v : fallback;
+    };
+    return {
+      outletRadiusDefault: get('outlet_radius_default', 100),
+      officeRadiusDefault: get('office_radius_default', 200),
+    };
+  })
+
+  .post('/api/settings', async ({ body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, ['superadmin'] as Role[])) return forbidden(set);
+    const input = body as Record<string, any>;
+    const updates: Array<{ key: string; value: number }> = [];
+    for (const [field, key] of [
+      ['outletRadiusDefault', 'outlet_radius_default'],
+      ['officeRadiusDefault', 'office_radius_default'],
+    ] as const) {
+      if (input[field] === undefined) continue;
+      const v = Number(input[field]);
+      if (!Number.isFinite(v) || v < 10 || v > 5000) {
+        set.status = 422;
+        return { error: { code: 'VALIDATION_ERROR', message: `${field} harus antara 10 dan 5000 meter` } };
+      }
+      updates.push({ key, value: Math.round(v) });
+    }
+    if (updates.length === 0) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'Tidak ada setting yang diubah' } };
+    }
+    for (const u of updates) {
+      const existing = await db.select().from(schema.appSettings).where(eq(schema.appSettings.key, u.key)).limit(1);
+      if (existing[0]) {
+        await db.update(schema.appSettings).set({ value: String(u.value) }).where(eq(schema.appSettings.key, u.key));
+      } else {
+        await db.insert(schema.appSettings).values({ key: u.key, value: String(u.value) });
+      }
+    }
+    await audit(user.id, 'settings.update', 'settings', 'radius', null, Object.fromEntries(updates.map((u) => [u.key, u.value])));
+    const rows = await db.select().from(schema.appSettings);
+    const get = (key: string, fallback: number) => {
+      const v = Number(rows.find((r: any) => r.key === key)?.value);
+      return Number.isFinite(v) && v > 0 ? v : fallback;
+    };
+    return {
+      outletRadiusDefault: get('outlet_radius_default', 100),
+      officeRadiusDefault: get('office_radius_default', 200),
+    };
+  })
+
   // ============ User Management (web account CRUD) ============
   .post('/api/users', async ({ body, set, request }) => {
     const actor = await getSessionUser(request);
@@ -1163,6 +1222,7 @@ export const app = new Elysia()
       creditLimit: input.creditLimit ?? null,
       latitude: input.latitude,
       longitude: input.longitude,
+      radiusM: input.radiusM != null ? Number(input.radiusM) : null,
       isActive: 1,
     });
 
@@ -1170,6 +1230,46 @@ export const app = new Elysia()
     const rows = await db.select().from(schema.outlets)
       .where(eq(schema.outlets.id, outletId)).limit(1);
     set.status = 201;
+    return { outlet: rows[0] };
+  })
+
+  .patch('/api/outlets/:id', async ({ params, body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, ADMIN_ROLES)) return forbidden(set);
+    const id = Number(params.id);
+    const input = body as Record<string, any>;
+    const existing = await db.select().from(schema.outlets).where(eq(schema.outlets.id, id)).limit(1);
+    if (!existing[0]) {
+      set.status = 404;
+      return { error: { code: 'NOT_FOUND', message: 'Outlet tidak ditemukan' } };
+    }
+    const updates: Record<string, any> = {};
+    for (const f of ['name', 'ownerName', 'phone', 'address', 'city'] as const) {
+      if (input[f] !== undefined) updates[f] = input[f] == null ? null : String(input[f]);
+    }
+    for (const f of ['branchId', 'creditLimit', 'latitude', 'longitude', 'isActive'] as const) {
+      if (input[f] !== undefined) updates[f] = input[f] == null ? null : Number(input[f]);
+    }
+    if (input.radiusM !== undefined) {
+      if (input.radiusM == null || input.radiusM === '') {
+        updates.radiusM = null;
+      } else {
+        const r = Number(input.radiusM);
+        if (!Number.isFinite(r) || r < 10 || r > 5000) {
+          set.status = 422;
+          return { error: { code: 'VALIDATION_ERROR', message: 'radiusM harus antara 10 dan 5000 meter (atau kosong untuk default)' } };
+        }
+        updates.radiusM = Math.round(r);
+      }
+    }
+    if (Object.keys(updates).length === 0) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'Tidak ada field yang diubah' } };
+    }
+    await db.update(schema.outlets).set(updates).where(eq(schema.outlets.id, id));
+    await audit(user.id, 'outlet.update', 'outlet', id, null, updates);
+    const rows = await db.select().from(schema.outlets).where(eq(schema.outlets.id, id)).limit(1);
     return { outlet: rows[0] };
   })
 

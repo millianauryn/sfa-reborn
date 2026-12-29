@@ -19,7 +19,10 @@ export function dayStartMs(ms: number): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 }
 
-export const OUTLET_RADIUS_M = 50;
+export const OUTLET_RADIUS_M = 100;
+
+/** Default office (branch) geofence radius in meters. */
+export const OFFICE_RADIUS_M = 200;
 
 /** Fixes with reported accuracy worse than this never drive geofence decisions. */
 export const MAX_FIX_ACCURACY_M = 50;
@@ -69,6 +72,14 @@ export interface OutletLike {
   name: string;
   latitude: number;
   longitude: number;
+  /** Per-outlet radius override (meters); null/absent = global default. */
+  radiusM?: number | null;
+}
+
+/** Effective visit radius for an outlet: its override or the global default. */
+export function outletRadiusM(outlet: OutletLike): number {
+  const r = outlet.radiusM;
+  return r != null && Number.isFinite(r) && r >= 10 ? r : OUTLET_RADIUS_M;
 }
 
 export interface FixLike {
@@ -164,7 +175,7 @@ export function nextGeofenceState(
   }
 
   const near = nearestOutlet(fix.latitude, fix.longitude, outlets);
-  const inOutlet = near && near.distanceM <= OUTLET_RADIUS_M ? near.outlet : null;
+  const inOutlet = near && near.distanceM <= outletRadiusM(near.outlet) ? near.outlet : null;
 
   if (inOutlet) {
     const same = prev.mode === 'visit' && prev.currentOutlet?.id === inOutlet.id;

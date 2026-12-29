@@ -363,6 +363,11 @@ if (dbDialect === 'mariadb') {
       is_active INT NOT NULL DEFAULT 1,
       created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+    CREATE TABLE IF NOT EXISTS app_settings (
+      setting_key VARCHAR(128) PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
     CREATE TABLE IF NOT EXISTS route_assignments (
       id INT AUTO_INCREMENT PRIMARY KEY,
       salesman VARCHAR(255) NOT NULL,
@@ -459,7 +464,7 @@ if (dbDialect === 'mariadb') {
   }
 
   // Existing DBs: add brand price/promo, outlet owner/credit, document outlet link (idempotent)
-  for (const col of ['latitude DOUBLE', 'longitude DOUBLE']) {
+  for (const col of ['latitude DOUBLE', 'longitude DOUBLE', 'radius_m INT']) {
     try { await mariadbPool.query(`ALTER TABLE branches ADD COLUMN ${col}`); } catch { /* exists */ }
   }
   for (const col of [
@@ -467,7 +472,7 @@ if (dbDialect === 'mariadb') {
   ]) {
     try { await mariadbPool.query(`ALTER TABLE brands ADD COLUMN ${col}`); } catch { /* exists */ }
   }
-  for (const col of ['owner_name VARCHAR(255)', 'phone VARCHAR(64)', 'credit_limit DOUBLE', 'external_code VARCHAR(64)']) {
+  for (const col of ['owner_name VARCHAR(255)', 'phone VARCHAR(64)', 'credit_limit DOUBLE', 'external_code VARCHAR(64)', 'radius_m INT']) {
     try { await mariadbPool.query(`ALTER TABLE outlets ADD COLUMN ${col}`); } catch { /* exists */ }
   }
   try { await mariadbPool.query('ALTER TABLE users ADD COLUMN device_id VARCHAR(128)'); } catch { /* exists */ }
@@ -867,6 +872,12 @@ if (dbDialect === 'mariadb') {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
 
+    CREATE TABLE IF NOT EXISTS app_settings (
+      setting_key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
     CREATE TABLE IF NOT EXISTS route_assignments (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       salesman TEXT NOT NULL,
@@ -962,7 +973,7 @@ if (dbDialect === 'mariadb') {
   } catch { /* exists / not critical */ }
 
   // Existing DBs: add late-arriving columns (idempotent)
-  for (const col of ['latitude REAL', 'longitude REAL']) {
+  for (const col of ['latitude REAL', 'longitude REAL', 'radius_m INTEGER']) {
     try { sqlite.exec(`ALTER TABLE branches ADD COLUMN ${col}`); } catch { /* exists */ }
   }
   for (const col of [
@@ -970,7 +981,7 @@ if (dbDialect === 'mariadb') {
   ]) {
     try { sqlite.exec(`ALTER TABLE brands ADD COLUMN ${col}`); } catch { /* exists */ }
   }
-  for (const col of ['owner_name TEXT', 'phone TEXT', 'credit_limit REAL', 'external_code TEXT']) {
+  for (const col of ['owner_name TEXT', 'phone TEXT', 'credit_limit REAL', 'external_code TEXT', 'radius_m INTEGER']) {
     try { sqlite.exec(`ALTER TABLE outlets ADD COLUMN ${col}`); } catch { /* exists */ }
   }
   try { sqlite.exec('ALTER TABLE users ADD COLUMN device_id TEXT'); } catch { /* exists */ }

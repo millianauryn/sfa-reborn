@@ -32,6 +32,17 @@ describe('nextGeofenceState', () => {
     expect(t.next.todayTotals.travel).toBe(60_000);
   });
 
+  test('a per-outlet radius override narrows the visit zone', () => {
+    // ~60 m from the outlet: inside the 100 m default, outside a 30 m override.
+    const fix60 = { latitude: OUTLET.latitude + 0.00054, longitude: OUTLET.longitude };
+    const small = [{ ...OUTLET, radiusM: 30 }];
+    const t = nextGeofenceState(snap({ mode: 'travel', sessionStart: T0 }), fix60, small, T0 + 10_000);
+    expect(t.persist).toBeNull();
+    expect(t.next.mode).toBe('travel');
+    const wide = nextGeofenceState(snap({ mode: 'travel', sessionStart: T0 }), fix60, [{ ...OUTLET, radiusM: 100 }], T0 + 10_000);
+    expect(wide.next.mode).toBe('visit');
+  });
+
   test('leaving an outlet persists the visit and accumulates outlet totals', () => {
     const prev = snap({ mode: 'visit', currentOutlet: OUTLET, sessionStart: T0 });
     const t = nextGeofenceState(prev, FAR, OUTLETS, T0 + 90_000);

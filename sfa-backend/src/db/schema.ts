@@ -79,6 +79,8 @@ export const branches = sqliteTable('branches', {
   // Fixed office coordinates — anchors for the live tracking map
   latitude: real('latitude'),
   longitude: real('longitude'),
+  // Office geofence radius override (meters); null = global office default.
+  radiusM: integer('radius_m'),
   isActive: integer('is_active').notNull().default(1),
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
 });
@@ -187,6 +189,8 @@ export const outlets = sqliteTable('outlets', {
   latitude: real('latitude').notNull(),
   longitude: real('longitude').notNull(),
   externalCode: text('external_code'),
+  // Visit geofence radius override (meters); null = global outlet default.
+  radiusM: integer('radius_m'),
   isActive: integer('is_active').notNull().default(1),
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
 });
@@ -459,3 +463,10 @@ export const syncQueue = sqliteTable('sync_queue', {
 });
 
 // (sql import at top of file — used by .default(sql`CURRENT_TIMESTAMP`))
+
+// ============ App settings (key/value, e.g. geofence radius defaults) ============
+export const appSettings = sqliteTable('app_settings', {
+  key: text('setting_key').primaryKey(),
+  value: text('value').notNull(),
+  updatedAt: text('updated_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+});

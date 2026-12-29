@@ -3,6 +3,13 @@
 import { mysqlTable, varchar, text, int, double, boolean, bigint, primaryKey } from 'drizzle-orm/mysql-core';
 import { sql } from 'drizzle-orm';
 
+// ============ App settings (key/value, e.g. geofence radius defaults) ============
+export const appSettings = mysqlTable('app_settings', {
+  key: varchar('setting_key', { length: 128 }).primaryKey(),
+  value: text('value').notNull(),
+  updatedAt: varchar('updated_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
+});
+
 // ============ Users ============
 export const users = mysqlTable('users', {
   id: int('id').autoincrement().primaryKey(),
@@ -77,6 +84,8 @@ export const branches = mysqlTable('branches', {
   // Fixed office coordinates — anchors for the live tracking map
   latitude: double('latitude'),
   longitude: double('longitude'),
+  // Office geofence radius override (meters); null = global office default.
+  radiusM: int('radius_m'),
   isActive: int('is_active').notNull().default(1),
   createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
 });
@@ -181,6 +190,8 @@ export const outlets = mysqlTable('outlets', {
   latitude: double('latitude').notNull(),
   longitude: double('longitude').notNull(),
   externalCode: varchar('external_code', { length: 64 }),
+  // Visit geofence radius override (meters); null = global outlet default.
+  radiusM: int('radius_m'),
   isActive: int('is_active').notNull().default(1),
   createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),
 });

@@ -1,8 +1,9 @@
 // SFA Return — automatic geofence time tracking (no start/stop buttons).
 //
 // State machine driven by GPS position vs outlet coordinates:
-//   IN outlet radius (<=50m)   → 'visit'  stopwatch for that outlet runs
-//   OUT of any outlet radius   → 'travel' stopwatch runs (time between stores)
+//   IN outlet radius (default 100m, per-outlet override)  → 'visit' stopwatch
+//   OUT of any outlet radius, after exiting the office
+//     radius (default 200m)                              → 'travel' runs
 //   Istirahat toggled ON       → 'break'  stopwatch runs; visit/travel paused
 // Every transition is persisted to the local time_sessions SQLite table.
 import * as Location from 'expo-location';
@@ -12,7 +13,7 @@ import { create } from 'zustand';
 import { getLocalDb } from '../db/local';
 import { api } from '../utils/api';
 import { enqueue, loadQueue } from './offlineQueue';
-import { dayStartMs, evaluateGeofenceCandidate, haversineM, MAX_FIX_ACCURACY_M, nextGeofenceState, OUTLET_RADIUS_M, sumTodayTotals } from './geofenceCore';
+import { dayStartMs, evaluateGeofenceCandidate, haversineM, MAX_FIX_ACCURACY_M, nextGeofenceState, OFFICE_RADIUS_M, outletRadiusM, sumTodayTotals } from './geofenceCore';
 
 export type GeofenceMode = 'travel' | 'visit' | 'break';
 
@@ -30,6 +31,14 @@ interface OutletRef {
   name: string;
   latitude: number;
   longitude: number;
+  /** Effective visit radius (meters), resolved at load time. */
+  radiusM?: number | null;
+}
+
+interface OfficeRef {
+  latitude: number;
+  longitude: number;
+  radiusM: number;
 }
 
 interface TimeSessionRow {
@@ -75,10 +84,15 @@ let pendingCandidateKey: string | null = null;
 let pendingCandidateCount = 0;
 let outlets: OutletRef[] = [];
 let outletsLoaded = false;
+// Office (branch) anchor for the travel-start gate; null when the branch has
+// no valid coordinates configured (travel then bills from Go, fallback).
+let officeRef: OfficeRef | null = null;
+let officeExited = false;
 
 // The work day starts on Go (or at the first outlet) and survives restarts.
 const GO_KEY = 'sfa_go_started';
 const SV_KEY = 'sfa_start_visit';
+const TS_KEY = 'sfa_travel_start';
 const BTO_KEY = 'sfa_back_to_office';
 const FD_KEY = 'sfa_full_day';
 const isToday = (ms: number): boolean => new Date(ms).toDateString() === new Date().toDateString();
@@ -96,9 +110,9 @@ async function saveStamp(key: string, at: number | null): Promise<void> {
 }
 
 /**
- * Start Visit opens the GPS recording window (first outlet entry today).
- * The background task reads the same stamp, so recording starts here even
- * though timers for the office-to-first-outlet leg are never billed.
+ * Start Visit opens at the first outlet entry today. The background task
+ * also starts recording at office exit (sfa_travel_start), because travel
+ * billing now begins there; inside the office radius nothing is billed.
  */
 function markStartVisit(now: number): void {
   if (useGeofenceStore.getState().startVisitAt) return;
@@ -168,11 +182,39 @@ async function flushUnsyncedSessions(): Promise<void> {
 
 async function loadOutlets(): Promise<void> {
   try {
-    const res = await api.get<{ outlets: OutletRef[] }>('/outlets');
-    outlets = (res.outlets ?? []).map((o: any) => ({
-      id: o.id, name: o.name, latitude: o.latitude, longitude: o.longitude,
-    }));
-    outletsLoaded = true;
+    const [res, settingsRes] = await Promise.allSettled([
+      api.get<{ outlets: OutletRef[] }>('/outlets'),
+      api.get<{ outletRadiusDefault: number; officeRadiusDefault: number }>('/settings'),
+    ]);
+    const settings = settingsRes.status === 'fulfilled' ? settingsRes.value : null;
+    const outletDefault = settings?.outletRadiusDefault ?? 100;
+    const officeDefault = settings?.officeRadiusDefault ?? OFFICE_RADIUS_M;
+    if (res.status === 'fulfilled') {
+      outlets = (res.value.outlets ?? []).map((o: any) => ({
+        id: o.id, name: o.name, latitude: o.latitude, longitude: o.longitude,
+        radiusM: o.radiusM ?? outletDefault,
+      }));
+      outletsLoaded = true;
+    }
+    // Office anchor: the signed-in user's branch (position -> branch).
+    try {
+      const { useAuthStore } = await import('../stores');
+      const posId = useAuthStore.getState().user?.positionId;
+      const master = await api.get<{ branches: Array<{ id: number; latitude: number | null; longitude: number | null; radiusM: number | null }> }>('/master-data');
+      const posRes = posId != null
+        ? await api.get<{ positions: Array<{ id: number; branchId: number | null }> }>('/positions')
+        : null;
+      const branchId = posRes?.positions?.find((p) => Number(p.id) === Number(posId))?.branchId ?? null;
+      const branch = branchId != null ? (master.branches ?? []).find((b) => Number(b.id) === Number(branchId)) : undefined;
+      if (branch && branch.latitude != null && branch.longitude != null
+        && Math.abs(branch.latitude) > 0.0001 && Math.abs(branch.longitude) > 0.0001) {
+        officeRef = {
+          latitude: branch.latitude,
+          longitude: branch.longitude,
+          radiusM: branch.radiusM ?? officeDefault,
+        };
+      }
+    } catch { /* office unknown: travel bills from Go (fallback) */ }
   } catch {
     // offline: retry on next position tick
   }
@@ -185,6 +227,11 @@ function nearestOutlet(lat: number, lon: number): { outlet: OutletRef; distanceM
     if (!best || d < best.distanceM) best = { outlet: o, distanceM: d };
   }
   return best;
+}
+
+function outletAt(lat: number, lon: number): OutletRef | null {
+  const near = nearestOutlet(lat, lon);
+  return near && near.distanceM <= outletRadiusM(near.outlet) ? near.outlet : null;
 }
 
 export const useGeofenceStore = create<GeofenceState>((set, get) => ({
@@ -290,6 +337,8 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
       if (raw && !Number.isNaN(n) && isToday(n)) goAt = n;
       const sv = Number(await AsyncStorage.getItem(SV_KEY));
       if (sv && isToday(sv)) svAt = sv;
+      const ts = Number(await AsyncStorage.getItem(TS_KEY));
+      if (ts && isToday(ts)) officeExited = true;
       const b = Number(await AsyncStorage.getItem(BTO_KEY));
       if (b && isToday(b)) btoAt = b;
       const f = Number(await AsyncStorage.getItem(FD_KEY));
@@ -367,8 +416,7 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
         if (firstFixPending) {
           firstFixPending = false;
           if (!state.istirahat) {
-            const near = nearestOutlet(latitude, longitude);
-            const inOutlet = near && near.distanceM <= OUTLET_RADIUS_M ? near.outlet : null;
+            const inOutlet = outletAt(latitude, longitude);
             if (inOutlet) markStartVisit(now);
             set({
               mode: inOutlet ? 'visit' : 'travel',
@@ -387,8 +435,7 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
         // Work day not started: bill nothing. Go (manual) or reaching the
         // first outlet starts it, matching the ESKA work order.
         if (!state.goStarted) {
-          const near = nearestOutlet(latitude, longitude);
-          const inOutlet = near && near.distanceM <= OUTLET_RADIUS_M ? near.outlet : null;
+          const inOutlet = outletAt(latitude, longitude);
           if (!inOutlet) {
             set({ mode: 'travel', currentOutlet: null, sessionStart: now, lastAccuracy: accuracy ?? null });
             return;
@@ -416,32 +463,44 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
           return;
         }
 
-        // Before the first outlet (Start Visit): GPS may detect the outlet
-        // but nothing is billed or recorded yet — the office-to-first-outlet
-        // leg has no timer. Entering the radius opens the window at visit.
+        // Before the first outlet (Start Visit): reaching the outlet opens
+        // the visit, but travel is only billed once the office radius
+        // (default 200 m) has been exited. While still inside it, nothing
+        // bills; the session clock resets each fix so billing starts at exit.
         if (!state.startVisitAt && state.mode !== 'visit' && Object.keys(state.perOutletToday).length === 0) {
-          const near = nearestOutlet(latitude, longitude);
-          const inOutlet = near && near.distanceM <= OUTLET_RADIUS_M ? near.outlet : null;
-          if (!inOutlet) {
+          const inOutlet = outletAt(latitude, longitude);
+          if (inOutlet) {
+            markStartVisit(now);
+            set({
+              mode: 'visit',
+              currentOutlet: inOutlet,
+              sessionStart: now,
+              lastAccuracy: accuracy ?? null,
+            });
+            return;
+          }
+          if (!state.istirahat && officeRef
+            && haversineM(latitude, longitude, officeRef.latitude, officeRef.longitude) <= officeRef.radiusM) {
             set({ sessionStart: now, lastAccuracy: accuracy ?? null });
             return;
           }
-          markStartVisit(now);
-          set({
-            mode: 'visit',
-            currentOutlet: inOutlet,
-            sessionStart: now,
-            lastAccuracy: accuracy ?? null,
-          });
-          return;
+          if (!state.istirahat && officeRef && !officeExited) {
+            officeExited = true;
+            void saveStamp(TS_KEY, now);
+          }
+          if (!state.istirahat && !officeRef) {
+            // No office configured: bill travel from Go (fallback). Discard
+            // nothing; fall through with the session started at the first fix.
+          }
+          // Outside the office (or no office): fall through to normal
+          // hysteresis/transition below so travel bills from the exit fix.
         }
 
         // Hysteresis: require consecutive agreeing fixes before flipping
         // visit<->travel, so one jitter spike cannot split a session.
         // While unconfirmed, time keeps billing into the current mode.
         if (!state.istirahat && state.mode !== 'break') {
-          const nearNow = nearestOutlet(latitude, longitude);
-          const insideNow = nearNow && nearNow.distanceM <= OUTLET_RADIUS_M ? nearNow.outlet : null;
+          const insideNow = outletAt(latitude, longitude);
           const desiredKey = insideNow ? `outlet:${insideNow.id}` : 'outside';
           const verdict = evaluateGeofenceCandidate({
             mode: state.mode,

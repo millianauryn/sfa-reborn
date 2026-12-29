@@ -1588,6 +1588,35 @@ test('sales-users endpoint returns active sales usernames', async () => {
   expect(res.json.salesUsers.every((u: any) => typeof u.username === 'string')).toBe(true);
 });
 
+test('radius settings defaults + superadmin update + outlet radius patch', async () => {
+  const before = await call('GET', '/api/settings', { token: superToken });
+  expect(before.status).toBe(200);
+  expect(before.json.outletRadiusDefault).toBe(100);
+  expect(before.json.officeRadiusDefault).toBe(200);
+
+  const saved = await call('POST', '/api/settings', {
+    token: superToken, body: { outletRadiusDefault: 120 },
+  });
+  expect(saved.status).toBe(200);
+  expect(saved.json.outletRadiusDefault).toBe(120);
+
+  const outlet = await call('POST', '/api/outlets', {
+    token: superToken,
+    body: { name: 'Toko Radius Uji', latitude: -3.31, longitude: 114.59 },
+  });
+  expect(outlet.status).toBe(201);
+  const patched = await call('PATCH', `/api/outlets/${outlet.json.outlet.id}`, {
+    token: superToken, body: { radiusM: 150 },
+  });
+  expect(patched.status).toBe(200);
+  expect(patched.json.outlet.radiusM).toBe(150);
+
+  const bad = await call('PATCH', `/api/outlets/${outlet.json.outlet.id}`, {
+    token: superToken, body: { radiusM: 5 },
+  });
+  expect(bad.status).toBe(422);
+});
+
 // ============ Seed ============
 
 test('re-seeding is rejected', async () => {
