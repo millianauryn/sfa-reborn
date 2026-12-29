@@ -1581,6 +1581,13 @@ test('visit order detail endpoint validates params and returns documents', async
   expect(Array.isArray(res.json.documents)).toBe(true);
 });
 
+test('sales-users endpoint returns active sales usernames', async () => {
+  const res = await call('GET', '/api/sales-users', { token: superToken });
+  expect(res.status).toBe(200);
+  expect(Array.isArray(res.json.salesUsers)).toBe(true);
+  expect(res.json.salesUsers.every((u: any) => typeof u.username === 'string')).toBe(true);
+});
+
 // ============ Seed ============
 
 test('re-seeding is rejected', async () => {

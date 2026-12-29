@@ -192,6 +192,12 @@ export default function VisitsMap() {
     queryFn: () => api.get('/api/positions'),
     staleTime: 600_000,
   });
+  const { data: salesUsersData } = useQuery<{ salesUsers: Array<{ username: string; positionId: number | null }> }>({
+    queryKey: ['sales-users'],
+    queryFn: () => api.get('/api/sales-users'),
+    staleTime: 600_000,
+    retry: false,
+  });
   // GPS popup: salesman's tracking points, matched to the selected visit
   const { data: gpsTracking } = useQuery<TrackingResponse>({
     queryKey: ['tracking-gps', gpsRow?.session.salesman],
@@ -249,18 +255,31 @@ export default function VisitsMap() {
     (b) => regionId === 'all' || String(b.regionId) === regionId,
   );
   const salesOptions = useMemo(() => {
-    const fromPositions = (positions?.positions ?? [])
-      .filter((p) => p.positionType === 'SALES')
-      .filter((p) => branchId === 'all' || String(p.branchId) === branchId)
-      .map((p) => p.name);
-    const fromSessions = Array.from(new Set((sessionsData?.sessions ?? []).map((s) => s.salesman).filter(Boolean) as string[]))
-      .filter((name) => {
-        if (branchId === 'all') return true;
-        const pos = (positions?.positions ?? []).find((p) => p.name === name);
-        return !pos || String(pos.branchId) === branchId;
-      });
-    return Array.from(new Set([...fromPositions, ...fromSessions]));
-  }, [positions, sessionsData, branchId]);
+    // Username is the real key: positions may carry a different display name.
+    const positionIds = new Map((salesUsersData?.salesUsers ?? []).map((u) => [u.username, u.positionId] as const));
+    const fromUsers = (salesUsersData?.salesUsers ?? []).map((u) => u.username);
+    const fromSessions = (sessionsData?.sessions ?? []).map((s) => s.salesman).filter(Boolean) as string[];
+    const fromDocs = (docsData?.documents ?? []).map((d) => d.salesman).filter(Boolean) as string[];
+    // A salesman is hidden for a branch/region only when their linked position
+    // is clearly assigned elsewhere; unassigned and unmatched names stay listed.
+    const hiddenByBranch = (name: string): boolean => {
+      if (branchId === 'all') return false;
+      const posId = positionIds.get(name);
+      if (posId == null) return false;
+      const pos = (positions?.positions ?? []).find((p) => p.id === posId);
+      return pos != null && pos.branchId != null && String(pos.branchId) !== branchId;
+    };
+    const hiddenByRegion = (name: string): boolean => {
+      if (regionId === 'all') return false;
+      const posId = positionIds.get(name);
+      const pos = posId != null ? (positions?.positions ?? []).find((p) => p.id === posId) : undefined;
+      if (pos == null || pos.branchId == null) return false;
+      const branch = (master?.branches ?? []).find((b) => b.id === pos.branchId);
+      return branch != null && String(branch.regionId) !== regionId;
+    };
+    return Array.from(new Set([...fromUsers, ...fromSessions, ...fromDocs]))
+      .filter((name) => !hiddenByBranch(name) && !hiddenByRegion(name));
+  }, [salesUsersData, sessionsData, docsData, positions, master, branchId, regionId]);
 
   const rows = useMemo<VisitRow[]>(() => {
     const all = sessionsData?.sessions ?? [];

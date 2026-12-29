@@ -878,6 +878,18 @@ export const app = new Elysia()
     return { positions };
   })
 
+  // Active sales usernames for filter dropdowns (sessions/documents key on
+  // username, not position name). Any signed-in user may read the list.
+  .get('/api/sales-users', async ({ set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    const rows = (await db.select().from(schema.users))
+      .filter((u: any) => u.role === 'sales' && u.active)
+      .sort((a: any, b: any) => a.username.localeCompare(b.username))
+      .map((u: any) => ({ username: u.username, positionId: u.positionId ?? null, salesCode: u.salesCode ?? null }));
+    return { salesUsers: rows, total: rows.length };
+  })
+
   .get('/api/users', async ({ set, request }) => {
     const user = await getSessionUser(request);
     if (!user) return unauthorized(set);

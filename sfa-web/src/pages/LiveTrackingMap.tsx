@@ -128,6 +128,12 @@ export default function LiveTrackingMap() {
     queryFn: () => api.get('/api/positions'),
     staleTime: 600_000,
   });
+  const { data: salesUsersData } = useQuery<{ salesUsers: Array<{ username: string }> }>({
+    queryKey: ['sales-users'],
+    queryFn: () => api.get('/api/sales-users'),
+    staleTime: 600_000,
+    retry: false,
+  });
   const todayStr = localDateISO();
   const { data: sessionsData } = useQuery<{ sessions: TimeSessionLite[] }>({
     queryKey: ['time-sessions-live', todayStr],
@@ -226,7 +232,10 @@ export default function LiveTrackingMap() {
     .filter((b) => !regionId || String(b.regionId) === regionId);
   // Stable option list (positions + any salesman seen in points), so selecting
   // one rep never collapses the dropdown.
+  // Username-based: position display names can differ from the salesman key
+  // used by sessions/documents, so include real sales usernames first.
   const salesOptions = Array.from(new Set([
+    ...(salesUsersData?.salesUsers ?? []).map((u) => u.username),
     ...(positions?.positions ?? []).map((p) => p.name),
     ...points.map((p) => p.salesman ?? ''),
   ])).filter(Boolean);
@@ -239,14 +248,14 @@ export default function LiveTrackingMap() {
           <Select
             ariaLabel="Filter by Region"
             value={regionId}
-            onChange={(v) => { setRegionId(v); setBranchId(''); setSalesman(''); }}
+            onChange={(v) => { setRegionId(v); setBranchId(''); }}
             options={[{ value: '', label: 'Pilih Region' }, ...regions.map((r) => ({ value: String(r.id), label: r.name }))]}
           />
 
           <Select
             ariaLabel="Filter by Cabang"
             value={branchId}
-            onChange={(v) => { setBranchId(v); setSalesman(''); }}
+            onChange={setBranchId}
             options={regionId
               ? [{ value: '', label: 'Semua Cabang' }, ...branches.map((b) => ({ value: String(b.id), label: b.name }))]
               : [{ value: '', label: 'Pilih Region dulu' }]}
