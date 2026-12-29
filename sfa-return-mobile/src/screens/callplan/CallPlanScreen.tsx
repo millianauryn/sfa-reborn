@@ -18,7 +18,6 @@ import { enqueue } from '../../services/offlineQueue';
 import { isDayClosed, DAY_CLOSED_MESSAGE, useGeofenceStore } from '../../services/geofence';
 import { useOfflineStore, useAuthStore } from '../../stores';
 import { formatDate } from '../../utils/formatters';
-import { VisitHistorySection } from '../../components/VisitHistorySection';
 
 function fmtElapsed(ms: number): string {
   const total = Math.floor(ms / 1000);
@@ -30,8 +29,8 @@ function fmtElapsed(ms: number): string {
   return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
-/** Compact running-timer strip: mode, current outlet, elapsed. Full controls are in History of Visit below. */
-function LiveStrip() {
+/** Compact running-timer strip: mode, current outlet, elapsed. Full controls live on Activity. */
+function LiveStrip({ onPress }: { onPress: () => void }) {
   const mode = useGeofenceStore((s) => s.mode);
   const currentOutlet = useGeofenceStore((s) => s.currentOutlet);
   const sessionStart = useGeofenceStore((s) => s.sessionStart);
@@ -58,11 +57,17 @@ function LiveStrip() {
           : { label: 'Time Travel', color: '#1E40AF' };
 
   return (
-    <View style={styles.liveStrip}>
+    <TouchableOpacity
+      style={styles.liveStrip}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel="Buka Activity"
+      activeOpacity={0.85}
+    >
       <View style={[styles.liveDot, { backgroundColor: meta.color }]} />
       <LabelSm numberOfLines={1} style={styles.liveLabel}>{meta.label}</LabelSm>
       <Mono style={styles.liveElapsed}>{fmtElapsed(liveMs)}</Mono>
-    </View>
+    </TouchableOpacity>
   );
 }
 
@@ -171,7 +176,7 @@ export function CallPlanScreen() {
     if (goStarted) return true;
     setInfoState({
       title: 'Belum Absen Go',
-      message: 'Tekan Absen Go dulu di kartu stopwatch History of Visit sebelum check-in, tidak visit, atau pause.',
+      message: 'Tekan Absen Go dulu di tab Activity sebelum check-in, tidak visit, atau pause.',
     });
     return false;
   };
@@ -455,8 +460,8 @@ export function CallPlanScreen() {
           </TouchableOpacity>
         </Card>
 
-        {/* Compact live timer strip; full stopwatch controls are in History of Visit below */}
-        <LiveStrip />
+        {/* Compact live timer strip; full stopwatch controls live on Activity */}
+        <LiveStrip onPress={() => navigation.navigate('ActivityProgress')} />
 
         {/* Today's PJP plan */}
         <View style={[styles.section, styles.gutter]}>
@@ -580,12 +585,6 @@ export function CallPlanScreen() {
               )}
             </Card>
           ))}
-        </View>
-
-        {/* History of Visit (merged from the former Activity screen) */}
-        <View style={[styles.section, styles.gutter]}>
-          <Title style={styles.sectionTitle}>History of Visit</Title>
-          <VisitHistorySection />
         </View>
 
         {/* Quick actions */}

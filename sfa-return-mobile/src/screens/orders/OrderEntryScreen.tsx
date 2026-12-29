@@ -331,7 +331,7 @@ export function OrderEntryScreen() {
     if (isDayClosed()) return Alert.alert('Hari Selesai', DAY_CLOSED_MESSAGE);
     // The day is sequential: no order before Go, and the visit at this outlet
     // must have started (plan visited, or GPS inside the outlet radius today).
-    if (!goStarted) return Alert.alert('Validasi', 'Tekan Absen Go dulu di tab Visit (kartu stopwatch History of Visit).');
+    if (!goStarted) return Alert.alert('Validasi', 'Tekan Absen Go dulu di tab Activity.');
     if (!visitStartedHere) {
       return Alert.alert('Validasi', 'Mulai kunjungan outlet dulu: masuk radius outlet atau tandai dikunjungi di Call Plan.');
     }

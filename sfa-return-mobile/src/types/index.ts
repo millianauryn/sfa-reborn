@@ -251,6 +251,7 @@ export type RootStackParamList = {
   DocumentDetail: { documentId: string };
   SpvDocument: { documentId?: string };
   CallPlan: undefined;
+  ActivityProgress: undefined;
   OrderEntry: { outletId?: number; resume?: boolean };
   MasterData: undefined;
   Orders: undefined;

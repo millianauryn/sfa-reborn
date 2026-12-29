@@ -22,7 +22,7 @@ interface SessionRow {
   outletName?: string | null;
 }
 
-/** History of Visit: former Activity screen body, embedded in the Visit tab. */
+/** Activity body: day timeline, stopwatch, time split and GPS check-in log. */
 export function VisitHistorySection() {
   const { queueCount, lastSyncTime } = useOffline();
   const [checkIns, setCheckIns] = useState<CheckIn[]>([]);
