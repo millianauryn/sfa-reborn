@@ -3,7 +3,7 @@ import {
   View, TextInput, ScrollView, TouchableOpacity, RefreshControl, StyleSheet, ActivityIndicator,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { api } from '../../utils/api';
 import { Card } from '../../components/Card';
 import { StatusBadge } from '../../components/Badge';
@@ -24,6 +24,9 @@ interface OrderDocument {
   wilayah?: string;
   grandTotal?: number;
   nonPjp?: number;
+  outletId?: number | null;
+  kwitansi?: string | { noOrderReason?: string } | null;
+  createdAt?: string;
   updatedAt: string;
 }
 interface DocumentsResponse { documents: OrderDocument[]; total: number }
@@ -32,10 +35,21 @@ interface ReturnRow {
   reason: string; amount: number; note: string | null; createdAt: string;
 }
 interface ReturnsResponse { returns: ReturnRow[]; total: number }
-type StatusFilter = 'all' | 'Draft' | 'Final' | 'Retur';
+interface VisitSessionRow {
+  type: string; outletId: number | null; outletName: string | null;
+  date: string; startedAt: string | number; endedAt: string | number | null;
+}
+interface CallPlansResponse { plans: Array<{ outletId: number | null }> }
+type StatusFilter = 'all' | 'Draft' | 'Final' | 'Retur' | 'NoOrder' | 'NonRoute';
+interface VisitEntryData {
+  outletId: number; outletName: string | null; date: string;
+  startedAt: string | number; endedAt: string | number | null;
+  onRoute: boolean; reason: string | null; sessions: number;
+}
 type ListEntry =
   | { kind: 'order'; doc: OrderDocument; at: string }
-  | { kind: 'return'; ret: ReturnRow; at: string };
+  | { kind: 'return'; ret: ReturnRow; at: string }
+  | { kind: 'visit'; visit: VisitEntryData; at: string };
 
 export function OrdersScreen() {
   const navigation = useNavigation<any>();
@@ -58,6 +72,35 @@ export function OrdersScreen() {
     enabled: !!username,
     staleTime: 60_000,
     retry: false,
+  });
+  // Own visit sessions (last 30 days) for no-order / off-route history entries.
+  const since = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 30);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }, []);
+  const { data: sessionsData, refetch: refetchSessions } = useQuery({
+    queryKey: ['own-visit-sessions', username],
+    queryFn: () => api.get<{ sessions: VisitSessionRow[] }>(`/tracking/time-sessions?salesman=${encodeURIComponent(username ?? '')}`),
+    enabled: !!username,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const visitDates = useMemo(() => {
+    const dates = new Set<string>();
+    for (const s of sessionsData?.sessions ?? []) {
+      if (s.type === 'visit' && s.outletId != null && s.date >= since) dates.add(s.date);
+    }
+    return Array.from(dates).sort().reverse().slice(0, 31);
+  }, [sessionsData, since]);
+  const plansQueries = useQueries({
+    queries: visitDates.map((d) => ({
+      queryKey: ['own-call-plans', username, d],
+      queryFn: () => api.get<CallPlansResponse>(`/call-plans?date=${d}&salesman=${encodeURIComponent(username ?? '')}`),
+      staleTime: 300_000,
+      retry: false,
+    })),
   });
 
   // Team day-status counts from the server (sudah/belum order, absen, EOD).
@@ -94,23 +137,94 @@ export function OrdersScreen() {
     [returnsData, username],
   );
 
-  // Orders + returns in one newest-first list. Returns ride along under
-  // "Semua" and have their own "Retur" filter; Draft/Final filters hide them.
+  // Visits with no order document become history entries: red when the outlet
+  // is on today's route, blue when it is not (bukan rute). Multiple sessions
+  // at the same outlet on the same day collapse into one entry.
+  const visitEntries = useMemo<VisitEntryData[]>(() => {
+    const planOutletsByDate = new Map<string, Set<number>>();
+    visitDates.forEach((d, i) => {
+      planOutletsByDate.set(d, new Set((plansQueries[i]?.data?.plans ?? [])
+        .map((p) => p.outletId).filter((v): v is number => v != null)));
+    });
+    const parseReason = (doc: OrderDocument): string | null => {
+      let k: any = doc.kwitansi ?? null;
+      if (typeof k === 'string') { try { k = JSON.parse(k); } catch { k = null; } }
+      return typeof k?.noOrderReason === 'string' && k.noOrderReason.trim() ? k.noOrderReason : null;
+    };
+    const docByOutletDay = new Map<string, OrderDocument>();
+    for (const d of data?.documents ?? []) {
+      if (d.outletId != null) docByOutletDay.set(`${d.outletId}|${String(d.createdAt ?? d.updatedAt).slice(0, 10)}`, d);
+    }
+    const grouped = new Map<string, VisitSessionRow[]>();
+    for (const s of sessionsData?.sessions ?? []) {
+      if (s.type !== 'visit' || s.outletId == null || s.date < since) continue;
+      const key = `${s.outletId}|${s.date}`;
+      const list = grouped.get(key) ?? [];
+      list.push(s);
+      grouped.set(key, list);
+    }
+    const out: VisitEntryData[] = [];
+    for (const [key, rows] of grouped) {
+      const [outletIdRaw, date] = [key.split('|')[0], key.split('|')[1]];
+      const outletId = Number(outletIdRaw);
+      const doc = docByOutletDay.get(key);
+      const reason = doc ? parseReason(doc) : null;
+      // A real order document already shows as an order entry; only empty
+      // no-order documents (with a reason) turn the visit into its own entry.
+      if (doc && !reason) continue;
+      const sorted = rows.slice().sort((a, b) => +new Date(a.startedAt as any) - +new Date(b.startedAt as any));
+      out.push({
+        outletId,
+        outletName: sorted[0].outletName,
+        date,
+        startedAt: sorted[0].startedAt,
+        endedAt: sorted[sorted.length - 1].endedAt,
+        onRoute: planOutletsByDate.get(date)?.has(outletId) ?? false,
+        reason,
+        sessions: sorted.length,
+      });
+    }
+    return out;
+  }, [sessionsData, data, plansQueries, visitDates, since]);
+
+  const noOrderCount = visitEntries.filter((v) => v.onRoute).length;
+  const nonRouteCount = visitEntries.filter((v) => !v.onRoute).length;
+
+  // Orders + returns + visits in one newest-first list. Returns ride along
+  // under "Semua" and have their own "Retur" filter; visits ride under
+  // "Semua", "Tidak Order" (on-route, no order) and "Bukan Rute".
   const entries = useMemo<ListEntry[]>(() => {
     const q = search.trim().toLowerCase();
     const matchReturn = (r: ReturnRow) => !q
       || [r.outletName, r.product, r.reason, r.note].some((v) => v?.toLowerCase().includes(q));
-    const orderEntries: ListEntry[] = documents.map((doc) => ({ kind: 'order' as const, doc, at: doc.updatedAt }));
+    const matchVisit = (v: VisitEntryData) => !q
+      || [v.outletName ?? '', String(v.outletId), v.reason ?? ''].some((x) => x.toLowerCase().includes(q));
+    const parseReason = (doc: OrderDocument): string | null => {
+      let k: any = doc.kwitansi ?? null;
+      if (typeof k === 'string') { try { k = JSON.parse(k); } catch { k = null; } }
+      return typeof k?.noOrderReason === 'string' && k.noOrderReason.trim() ? k.noOrderReason : null;
+    };
+    const orderEntries: ListEntry[] = (statusFilter === 'Retur' || statusFilter === 'NoOrder' || statusFilter === 'NonRoute')
+      ? []
+      : documents.filter((d) => !parseReason(d)).map((doc) => ({ kind: 'order' as const, doc, at: doc.updatedAt }));
     const returnEntries: ListEntry[] = (statusFilter === 'all' || statusFilter === 'Retur')
       ? ownReturns.filter(matchReturn).map((ret) => ({ kind: 'return' as const, ret, at: ret.createdAt }))
       : [];
-    const ordersOnly = statusFilter === 'Retur' ? [] : orderEntries;
-    return [...ordersOnly, ...returnEntries].sort((a, b) => +new Date(b.at) - +new Date(a.at));
-  }, [documents, ownReturns, statusFilter, search]);
+    const visitList = visitEntries.filter((v) => (
+      statusFilter === 'all'
+      || (statusFilter === 'NoOrder' && v.onRoute)
+      || (statusFilter === 'NonRoute' && !v.onRoute)
+    )).filter(matchVisit);
+    const visitListEntries: ListEntry[] = visitList.map((visit) => ({
+      kind: 'visit' as const, visit, at: String(visit.startedAt),
+    }));
+    return [...orderEntries, ...returnEntries, ...visitListEntries]
+      .sort((a, b) => +new Date(b.at) - +new Date(a.at));
+  }, [documents, ownReturns, visitEntries, statusFilter, search]);
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await Promise.allSettled([refetch(), refetchDayStatus(), refetchReturns()]);
+    await Promise.allSettled([refetch(), refetchDayStatus(), refetchReturns(), refetchSessions()]);
     setRefreshing(false);
   };
 
@@ -127,10 +241,12 @@ export function OrdersScreen() {
   const returnCount = ownReturns.length;
 
   const filters: Array<{ key: StatusFilter; label: string; dot?: string }> = [
-    { key: 'all', label: `Semua (${draftCount + finalCount + returnCount})` },
+    { key: 'all', label: `Semua (${draftCount + finalCount + returnCount + noOrderCount + nonRouteCount})` },
     { key: 'Draft', label: `Draft (${draftCount})`, dot: '#D97706' },
     { key: 'Final', label: `Final (${finalCount})`, dot: '#16A34A' },
     { key: 'Retur', label: `Retur (${returnCount})`, dot: '#DC2626' },
+    { key: 'NoOrder', label: `Tidak Order (${noOrderCount})`, dot: '#DC2626' },
+    { key: 'NonRoute', label: `Bukan Rute (${nonRouteCount})`, dot: '#1E40AF' },
   ];
 
   return (
@@ -266,7 +382,49 @@ export function OrdersScreen() {
             </Card>
           )}
 
-          {entries.map((entry) => entry.kind === 'return' ? (() => {
+          {entries.map((entry) => entry.kind === 'visit' ? (() => {
+            const v = entry.visit;
+            const open = expandedReturnId === -v.outletId;
+            return (
+              <Card
+                key={`visit-${v.outletId}-${v.date}`}
+                variant="interactive"
+                padding="lg"
+                style={styles.docCard}
+                onPress={() => setExpandedReturnId((prev) => (prev === -v.outletId ? null : -v.outletId))}
+              >
+                <View style={styles.cardTop}>
+                  <View style={styles.cardTitle}>
+                    <Mono numberOfLines={1}>{v.outletId} • {v.date}{v.sessions > 1 ? ` • ${v.sessions}x kunjungan` : ''}</Mono>
+                    <Title numberOfLines={1}>{v.outletName ?? `Outlet #${v.outletId}`}</Title>
+                  </View>
+                  <StatusBadge
+                    status={v.onRoute ? 'error' : 'info'}
+                    label={v.onRoute ? 'Tidak Order' : 'Bukan Rute'}
+                    style={styles.compactBadge}
+                  />
+                </View>
+                <View style={styles.cardMeta}>
+                  <Mono>{formatDate(v.startedAt as any)}{v.endedAt != null ? ` – ${formatDate(v.endedAt as any)}` : ''}</Mono>
+                </View>
+                {open && (
+                  <View style={styles.cardMeta}>
+                    <Mono>Alasan tidak order: {v.reason ?? '-'}</Mono>
+                    {!v.onRoute && <Mono style={{ color: '#1E40AF' }}>• Di luar rute hari itu</Mono>}
+                  </View>
+                )}
+                <View style={styles.cardBottom}>
+                  <Mono style={styles.amountValue}>{formatCurrency(0)}</Mono>
+                  <View style={styles.cardBottomRight}>
+                    <Mono>{formatDate(v.startedAt as any)}</Mono>
+                    <View style={styles.chevronBtn}>
+                      <ChevronSingleRightIcon size={16} color="#FFFFFF" />
+                    </View>
+                  </View>
+                </View>
+              </Card>
+            );
+          })() : entry.kind === 'return' ? (() => {
             const r = entry.ret;
             const open = expandedReturnId === r.id;
             return (
