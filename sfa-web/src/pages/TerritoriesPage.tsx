@@ -214,7 +214,7 @@ export default function TerritoriesPage() {
         <section aria-label="Peta Radius Kantor Cabang" className="bg-pure-white border border-light-outline-variant rounded-md p-3 flex flex-col gap-2.5">
           <h2 className="font-headline text-headline-md text-light-on-surface">Peta Radius Kantor Cabang</h2>
           <p className="font-body text-body-sm text-light-on-surface-variant">
-            Klik cabang, klik di peta untuk menunjuk titik kantornya, geser slider — lingkaran radius kantor langsung berubah. Time travel mulai terhitung setelah keluar lingkaran ini.
+            Klik cabang, klik di peta atau seret pin untuk menunjuk titik kantornya, geser slider — lingkaran radius kantor langsung berubah. Time travel mulai terhitung setelah keluar lingkaran ini.
           </p>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Pilih cabang">
             {branches.map((b: any) => {
@@ -257,7 +257,12 @@ export default function TerritoriesPage() {
                 />
               )}
               {branchValid && effectiveLng != null && effectiveLat != null && (
-                <MapMarker longitude={effectiveLng} latitude={effectiveLat}>
+                <MapMarker
+                  longitude={effectiveLng}
+                  latitude={effectiveLat}
+                  draggable
+                  onDragEnd={({ lng, lat }) => { setPendingPoint({ latitude: lat, longitude: lng }); setRadiusMsg(null); }}
+                >
                   <MarkerContent>
                     <div style={{ width: 30, height: 30, borderRadius: '50%', backgroundColor: '#111827', border: '2.5px solid white', boxShadow: '0 3px 8px rgba(17,24,39,.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white' }}>
                       <Icon name="domain" size={16} />
@@ -276,7 +281,7 @@ export default function TerritoriesPage() {
               {!branchValid && mapBranch && (
                 <div className="absolute inset-0 flex items-center justify-center bg-pure-white/70 pointer-events-none">
                   <p className="font-body text-body-sm text-light-on-surface-variant px-6 text-center">
-                    Koordinat kantor {mapBranch.name} belum ada. Klik di peta untuk menunjuk titik kantornya, lalu Simpan.
+                    Koordinat kantor {mapBranch.name} belum ada. Klik di peta untuk menaruh pin kantornya, seret pinnya untuk menyesuaikan, lalu Simpan.
                   </p>
                 </div>
               )}

@@ -12,6 +12,7 @@ import {
   SearchIcon, ChevronSingleRightIcon, PlusIcon, BackIcon, FileIcon, SuccessIcon, ErrorIcon,
 } from '../../components/Icons';
 import { formatCurrency, formatDate } from '../../utils/formatters';
+import { useAuthStore } from '../../stores';
 
 interface OrderDocument {
   id: number;
@@ -26,18 +27,37 @@ interface OrderDocument {
   updatedAt: string;
 }
 interface DocumentsResponse { documents: OrderDocument[]; total: number }
-type StatusFilter = 'all' | 'Draft' | 'Final';
+interface ReturnRow {
+  id: number; salesman?: string | null; outletName: string | null; product: string | null;
+  reason: string; amount: number; note: string | null; createdAt: string;
+}
+interface ReturnsResponse { returns: ReturnRow[]; total: number }
+type StatusFilter = 'all' | 'Draft' | 'Final' | 'Retur';
+type ListEntry =
+  | { kind: 'order'; doc: OrderDocument; at: string }
+  | { kind: 'return'; ret: ReturnRow; at: string };
 
 export function OrdersScreen() {
   const navigation = useNavigation<any>();
+  const username = useAuthStore((s) => s.user?.username) ?? null;
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [refreshing, setRefreshing] = useState(false);
+  const [expandedReturnId, setExpandedReturnId] = useState<number | null>(null);
 
+  // Own orders only (server-filtered; client filter below is belt-and-braces).
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['documents'],
-    queryFn: () => api.get<DocumentsResponse>('/documents?limit=500'),
+    queryKey: ['documents', username],
+    queryFn: () => api.get<DocumentsResponse>(`/documents?limit=500&salesman=${encodeURIComponent(username ?? '')}`),
+    enabled: !!username,
     staleTime: 60_000,
+  });
+  const { data: returnsData, refetch: refetchReturns } = useQuery({
+    queryKey: ['returns-own', username],
+    queryFn: () => api.get<ReturnsResponse>(`/returns?limit=100&salesman=${encodeURIComponent(username ?? '')}`),
+    enabled: !!username,
+    staleTime: 60_000,
+    retry: false,
   });
 
   // Team day-status counts from the server (sudah/belum order, absen, EOD).
@@ -61,16 +81,36 @@ export function OrdersScreen() {
     const q = search.trim().toLowerCase();
     return all.filter((d) => {
       if (d.docKind !== 'sales') return false;
-      if (statusFilter !== 'all' && d.status !== statusFilter) return false;
+      if (username && d.salesman !== username) return false;
+      if (statusFilter !== 'all' && statusFilter !== 'Retur' && d.status !== statusFilter) return false;
       if (!q) return true;
       return [d.salesman, d.product, d.period, d.wilayah]
         .some((v) => v?.toLowerCase().includes(q));
     });
-  }, [data, search, statusFilter]);
+  }, [data, search, statusFilter, username]);
+
+  const ownReturns = useMemo(
+    () => (returnsData?.returns ?? []).filter((r) => !username || r.salesman === username),
+    [returnsData, username],
+  );
+
+  // Orders + returns in one newest-first list. Returns ride along under
+  // "Semua" and have their own "Retur" filter; Draft/Final filters hide them.
+  const entries = useMemo<ListEntry[]>(() => {
+    const q = search.trim().toLowerCase();
+    const matchReturn = (r: ReturnRow) => !q
+      || [r.outletName, r.product, r.reason, r.note].some((v) => v?.toLowerCase().includes(q));
+    const orderEntries: ListEntry[] = documents.map((doc) => ({ kind: 'order' as const, doc, at: doc.updatedAt }));
+    const returnEntries: ListEntry[] = (statusFilter === 'all' || statusFilter === 'Retur')
+      ? ownReturns.filter(matchReturn).map((ret) => ({ kind: 'return' as const, ret, at: ret.createdAt }))
+      : [];
+    const ordersOnly = statusFilter === 'Retur' ? [] : orderEntries;
+    return [...ordersOnly, ...returnEntries].sort((a, b) => +new Date(b.at) - +new Date(a.at));
+  }, [documents, ownReturns, statusFilter, search]);
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await Promise.allSettled([refetch(), refetchDayStatus()]);
+    await Promise.allSettled([refetch(), refetchDayStatus(), refetchReturns()]);
     setRefreshing(false);
   };
 
@@ -82,13 +122,15 @@ export function OrdersScreen() {
   const todayValue = todayDocs.reduce((s, d) => s + (d.grandTotal ?? 0), 0);
   const todayFinal = todayDocs.filter((d) => d.status === 'Final').length;
   const finalPct = todayDocs.length > 0 ? (todayFinal / todayDocs.length) * 100 : 0;
-  const draftCount = (data?.documents ?? []).filter((d) => d.docKind === 'sales' && d.status === 'Draft').length;
-  const finalCount = (data?.documents ?? []).filter((d) => d.docKind === 'sales' && d.status === 'Final').length;
+  const draftCount = (data?.documents ?? []).filter((d) => d.docKind === 'sales' && d.status === 'Draft' && (!username || d.salesman === username)).length;
+  const finalCount = (data?.documents ?? []).filter((d) => d.docKind === 'sales' && d.status === 'Final' && (!username || d.salesman === username)).length;
+  const returnCount = ownReturns.length;
 
   const filters: Array<{ key: StatusFilter; label: string; dot?: string }> = [
-    { key: 'all', label: `Semua (${draftCount + finalCount})` },
+    { key: 'all', label: `Semua (${draftCount + finalCount + returnCount})` },
     { key: 'Draft', label: `Draft (${draftCount})`, dot: '#D97706' },
     { key: 'Final', label: `Final (${finalCount})`, dot: '#16A34A' },
+    { key: 'Retur', label: `Retur (${returnCount})`, dot: '#DC2626' },
   ];
 
   return (
@@ -134,7 +176,7 @@ export function OrdersScreen() {
             <SearchIcon size={18} color="#475569" />
             <TextInput
               style={styles.searchInput}
-              placeholder="Cari salesman, periode, wilayah…"
+              placeholder="Cari periode, wilayah, produk, alasan retur…"
               placeholderTextColor="#94A3B8"
               value={search}
               onChangeText={setSearch}
@@ -214,7 +256,7 @@ export function OrdersScreen() {
             </Card>
           )}
 
-          {!isLoading && !isError && documents.length === 0 && (
+          {!isLoading && !isError && entries.length === 0 && (
             <Card variant="outlined" padding="lg" style={styles.emptyCard}>
               <FileIcon size={20} color="#475569" />
               <BodySm style={styles.stateText}>Belum ada dokumen yang cocok.</BodySm>
@@ -224,7 +266,45 @@ export function OrdersScreen() {
             </Card>
           )}
 
-          {documents.map((d) => (
+          {entries.map((entry) => entry.kind === 'return' ? (() => {
+            const r = entry.ret;
+            const open = expandedReturnId === r.id;
+            return (
+              <Card
+                key={`ret-${r.id}`}
+                variant="interactive"
+                padding="lg"
+                style={styles.docCard}
+                onPress={() => setExpandedReturnId((prev) => (prev === r.id ? null : r.id))}
+              >
+                <View style={styles.cardTop}>
+                  <View style={styles.cardTitle}>
+                    <Mono numberOfLines={1}>RET-{String(r.id).padStart(4, '0')} • {r.reason}</Mono>
+                    <Title numberOfLines={1}>{r.outletName ?? 'Tanpa outlet'}</Title>
+                  </View>
+                  <StatusBadge status="error" label="Retur" style={styles.compactBadge} />
+                </View>
+                {r.product ? <BodySm numberOfLines={1}>{r.product}</BodySm> : null}
+                {open && (
+                  <View style={styles.cardMeta}>
+                    <Mono>Alasan: {r.reason}</Mono>
+                    {r.note ? <Mono>• {r.note}</Mono> : null}
+                  </View>
+                )}
+                <View style={styles.cardBottom}>
+                  <Mono style={styles.amountValue}>{formatCurrency(r.amount)}</Mono>
+                  <View style={styles.cardBottomRight}>
+                    <Mono>{formatDate(r.createdAt)}</Mono>
+                    <View style={styles.chevronBtn}>
+                      <ChevronSingleRightIcon size={16} color="#FFFFFF" />
+                    </View>
+                  </View>
+                </View>
+              </Card>
+            );
+          })() : (() => {
+            const d = entry.doc;
+            return (
             <Card
               key={d.id}
               variant="interactive"
@@ -263,7 +343,8 @@ export function OrdersScreen() {
                 </View>
               </View>
             </Card>
-          ))}
+            );
+          })())}
         </View>
       </ScrollView>
     </View>

@@ -107,6 +107,15 @@ export default function RadiusSettingsPage() {
   const branchRadiusDraft = branchRadius.trim() === '' ? null : parseRadius(branchRadius);
   const officeRadiusPreview = branchId && branchRadiusDraft != null ? branchRadiusDraft : officeRadius;
   const officeValid = branch != null && validCoords(branch.latitude, branch.longitude);
+  // Dragged/typed office point previews in place of the saved coords.
+  const draftLat = Number(branchLat.replace(',', '.'));
+  const draftLng = Number(branchLng.replace(',', '.'));
+  const draftPointValid = Number.isFinite(draftLat) && Number.isFinite(draftLng)
+    && Math.abs(draftLat) > 0.0001 && Math.abs(draftLng) > 0.0001
+    && Math.abs(draftLat) <= 90 && Math.abs(draftLng) <= 180;
+  const officePoint = draftPointValid
+    ? { latitude: draftLat, longitude: draftLng }
+    : officeValid ? { latitude: branch!.latitude!, longitude: branch!.longitude! } : null;
   const center: [number, number] = useMemo(() => {
     if (selectedOutlet && validCoords(selectedOutlet.latitude, selectedOutlet.longitude)) {
       return [selectedOutlet.longitude!, selectedOutlet.latitude!];
@@ -118,10 +127,10 @@ export default function RadiusSettingsPage() {
 
   const circles = useMemo(() => {
     const feats: Array<{ type: 'Feature'; geometry: { type: 'Polygon'; coordinates: [number, number][][] }; properties: Record<string, unknown> }> = [];
-    if (officeValid) {
+    if (officePoint) {
       feats.push({
         type: 'Feature',
-        geometry: { type: 'Polygon', coordinates: [circleRing(branch.longitude!, branch.latitude!, officeRadiusPreview)] },
+        geometry: { type: 'Polygon', coordinates: [circleRing(officePoint.longitude, officePoint.latitude, officeRadiusPreview)] },
         properties: { kind: 'office' },
       });
     }
@@ -134,7 +143,7 @@ export default function RadiusSettingsPage() {
       });
     }
     return { type: 'FeatureCollection' as const, features: feats };
-  }, [officeValid, branch, officeRadiusPreview, drawable, outletDefault, selectedOutlet]);
+  }, [officePoint, officeRadiusPreview, drawable, outletDefault, selectedOutlet]);
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setErr(null); setMsg(null);
@@ -247,8 +256,13 @@ export default function RadiusSettingsPage() {
                 } as any}
               />
             )}
-            {officeValid && (
-              <MapMarker longitude={branch!.longitude!} latitude={branch!.latitude!}>
+            {officePoint && (
+              <MapMarker
+                longitude={officePoint.longitude}
+                latitude={officePoint.latitude}
+                draggable
+                onDragEnd={({ lng, lat }) => { setBranchLat(lat.toFixed(6)); setBranchLng(lng.toFixed(6)); }}
+              >
                 <MarkerContent>
                   <div style={{ width: 30, height: 30, borderRadius: '50%', backgroundColor: '#111827', border: '2.5px solid white', boxShadow: '0 3px 8px rgba(17,24,39,.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white' }}>
                     <Icon name="domain" size={16} />
