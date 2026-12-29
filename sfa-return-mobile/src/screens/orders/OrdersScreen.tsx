@@ -103,22 +103,6 @@ export function OrdersScreen() {
     })),
   });
 
-  // Team day-status counts from the server (sudah/belum order, absen, EOD).
-  const isoToday = (() => {
-    const d = new Date();
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  })();
-  const { data: dayStatus, refetch: refetchDayStatus } = useQuery({
-    queryKey: ['sales-day-status', isoToday],
-    queryFn: () => api.get<{
-      totalSales: number; ordered: number; notOrdered: number;
-      notAttended: number; notEndedDay: number;
-    }>(`/reports/sales-day-status?date=${isoToday}`),
-    staleTime: 60_000,
-    retry: false,
-  });
-
   const documents = useMemo(() => {
     const all = data?.documents ?? [];
     const q = search.trim().toLowerCase();
@@ -224,7 +208,7 @@ export function OrdersScreen() {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await Promise.allSettled([refetch(), refetchDayStatus(), refetchReturns(), refetchSessions()]);
+    await Promise.allSettled([refetch(), refetchReturns(), refetchSessions()]);
     setRefreshing(false);
   };
 
@@ -333,24 +317,6 @@ export function OrdersScreen() {
           <Mono style={styles.summaryHint}>
             Total omzet hari ini {formatCurrency(todayValue)} dari {todayDocs.length} dokumen.
           </Mono>
-        </View>
-
-        {/* Team day-status: berapa sales sudah/belum pada hari ini */}
-        <View style={styles.dayStatusGrid}>
-          {[
-            { label: 'Sudah Order', value: dayStatus?.ordered },
-            { label: 'Belum Order', value: dayStatus?.notOrdered },
-            { label: 'Belum Absen', value: dayStatus?.notAttended },
-            { label: 'Belum End of Day', value: dayStatus?.notEndedDay },
-          ].map((c) => (
-            <View key={c.label} style={styles.dayStatusCard}>
-              <LabelSm style={styles.dayStatusLabel}>{c.label}</LabelSm>
-              <Title style={styles.dayStatusValue}>
-                {c.value ?? '-'}
-                <Mono style={styles.dayStatusTotal}>/{dayStatus?.totalSales ?? '-'} sales</Mono>
-              </Title>
-            </View>
-          ))}
         </View>
 
         {/* Document cards */}
@@ -557,18 +523,6 @@ const styles = StyleSheet.create({
   summaryTitle: { color: '#111827', flexShrink: 1 },
   summaryPct: { color: '#006E2D', fontFamily: FONT.semibold },
   summaryHint: { paddingHorizontal: 4 },
-  dayStatusGrid: {
-    flexDirection: 'row', flexWrap: 'wrap', gap: 8,
-    marginHorizontal: 24, marginTop: 8,
-  },
-  dayStatusCard: {
-    flexBasis: '48%', flexGrow: 1,
-    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
-    borderRadius: 16, paddingHorizontal: 12, paddingVertical: 10, gap: 2,
-  },
-  dayStatusLabel: { color: '#475569' },
-  dayStatusValue: { color: '#111827' },
-  dayStatusTotal: { color: '#94A3B8', fontSize: 12 },
   list: { paddingHorizontal: 24, paddingTop: 12, gap: 8 },
   stateCard: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16 },
   stateText: { flex: 1 },

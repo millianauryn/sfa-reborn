@@ -24,8 +24,11 @@ export const OUTLET_RADIUS_M = 100;
 /** Default office (branch) geofence radius in meters. */
 export const OFFICE_RADIUS_M = 200;
 
-/** Fixes with reported accuracy worse than this never drive geofence decisions. */
-export const MAX_FIX_ACCURACY_M = 50;
+/** Fixes with reported accuracy worse than this never drive geofence decisions.
+ * 100 m matches the default outlet radius; indoor fixes commonly report
+ * 65–100 m and must still be usable, or the mode freezes (travel keeps
+ * billing while the salesman stands inside a radius). */
+export const MAX_FIX_ACCURACY_M = 100;
 
 /** Consecutive fixes that must agree on a new state before transitioning. */
 export const GEOFENCE_CONFIRM_FIXES = 3;
@@ -174,8 +177,17 @@ export function nextGeofenceState(
     return { persist: null, next: prev };
   }
 
-  const near = nearestOutlet(fix.latitude, fix.longitude, outlets);
-  const inOutlet = near && near.distanceM <= outletRadiusM(near.outlet) ? near.outlet : null;
+  // Any outlet within its own radius counts (nearest overall may be a
+  // different outlet whose radius the fix is outside of).
+  let inOutlet: OutletLike | null = null;
+  let inOutletDist = Infinity;
+  for (const o of outlets) {
+    const d = haversineM(fix.latitude, fix.longitude, o.latitude, o.longitude);
+    if (d <= outletRadiusM(o) && d < inOutletDist) {
+      inOutlet = o;
+      inOutletDist = d;
+    }
+  }
 
   if (inOutlet) {
     const same = prev.mode === 'visit' && prev.currentOutlet?.id === inOutlet.id;

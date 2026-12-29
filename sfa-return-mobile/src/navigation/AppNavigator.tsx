@@ -31,7 +31,7 @@ import { InboxScreen } from '../screens/inbox/InboxScreen';
 import { OutletProfileScreen } from '../screens/outlets/OutletProfileScreen';
 
 // Icons
-import { DashboardIcon, OrdersIcon, SyncIcon, ActivityIcon, MapPinIcon } from '../components/Icons';
+import { DashboardIcon, OrdersIcon, ActivityIcon, MapPinIcon } from '../components/Icons';
 
 const Tab = createBottomTabNavigator();
 const AuthStack = createStackNavigator();
@@ -63,6 +63,7 @@ function DashboardStack() {
       <MainStack.Screen name="StockLocation" component={StockLocationScreen} />
       <MainStack.Screen name="Inbox" component={InboxScreen} />
       <MainStack.Screen name="Profile" component={ProfileScreen} />
+      <MainStack.Screen name="Sync" component={SyncScreen} />
       <MainStack.Screen name="OutletProfile" component={OutletProfileScreen} />
     </MainStack.Navigator>
   );
@@ -141,16 +142,6 @@ function MainTabNavigator() {
           tabBarLabel: 'Orders',
           tabBarIcon: ({ color }) => (
             <OrdersIcon size={22} color={color} />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="Sync"
-        component={SyncScreen}
-        options={{
-          tabBarLabel: 'Sync',
-          tabBarIcon: ({ color }) => (
-            <SyncIcon size={22} color={color} />
           ),
         }}
       />

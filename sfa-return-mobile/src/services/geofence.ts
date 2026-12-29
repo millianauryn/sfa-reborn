@@ -190,10 +190,15 @@ async function loadOutlets(): Promise<void> {
     const outletDefault = settings?.outletRadiusDefault ?? 100;
     const officeDefault = settings?.officeRadiusDefault ?? OFFICE_RADIUS_M;
     if (res.status === 'fulfilled') {
-      outlets = (res.value.outlets ?? []).map((o: any) => ({
-        id: o.id, name: o.name, latitude: o.latitude, longitude: o.longitude,
-        radiusM: o.radiusM ?? outletDefault,
-      }));
+      outlets = (res.value.outlets ?? [])
+        // Outlets imported without coordinates (0,0) can never be entered;
+        // skipping them also keeps the per-fix scan off dead rows.
+        .filter((o: any) => o.latitude != null && o.longitude != null
+          && Math.abs(o.latitude) > 0.0001 && Math.abs(o.longitude) > 0.0001)
+        .map((o: any) => ({
+          id: o.id, name: o.name, latitude: o.latitude, longitude: o.longitude,
+          radiusM: o.radiusM ?? outletDefault,
+        }));
       outletsLoaded = true;
     }
     // Office anchor: the signed-in user's branch (position -> branch).
@@ -230,8 +235,16 @@ function nearestOutlet(lat: number, lon: number): { outlet: OutletRef; distanceM
 }
 
 function outletAt(lat: number, lon: number): OutletRef | null {
-  const near = nearestOutlet(lat, lon);
-  return near && near.distanceM <= outletRadiusM(near.outlet) ? near.outlet : null;
+  let best: OutletRef | null = null;
+  let bestDist = Infinity;
+  for (const o of outlets) {
+    const d = haversineM(lat, lon, o.latitude, o.longitude);
+    if (d <= outletRadiusM(o) && d < bestDist) {
+      best = o;
+      bestDist = d;
+    }
+  }
+  return best;
 }
 
 export const useGeofenceStore = create<GeofenceState>((set, get) => ({
@@ -404,9 +417,10 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
         const { latitude, longitude, accuracy } = pos.coords;
         state.lastAccuracy = accuracy ?? null;
 
-        // Accuracy gate: a fix whose own error radius exceeds the outlet
-        // radius cannot reliably place the salesman inside/outside it.
-        // Ignore it for decisions; billing continues into the current mode.
+        // Accuracy gate: a fix whose own error radius exceeds the usable
+        // limit (100 m, the default outlet radius) cannot reliably place the
+        // salesman inside/outside it. Ignore it for decisions; billing
+        // continues into the current mode. Indoor fixes at 65–100 m pass.
         if (accuracy != null && accuracy > MAX_FIX_ACCURACY_M) {
           set({ lastAccuracy: accuracy });
           return;

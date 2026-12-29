@@ -55,13 +55,27 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
     return () => unsubscribe();
   }, [setOnlineStatus, refreshQueue]);
 
-  // Re-check when returning to the foreground.
+  // Re-check when returning to the foreground, and drain immediately:
+  // ops queued while backgrounded (GPS points) must not wait for a manual tap.
+  const drainLoop = useCallback(async () => {
+    try {
+      let outcome = await drainQueue();
+      while (outcome && outcome.attempted > 0) {
+        outcome = await drainQueue();
+      }
+      await refreshQueue();
+    } catch { /* keep the queue for the next attempt */ }
+  }, [refreshQueue]);
+
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') refreshQueue();
+      if (state === 'active') {
+        refreshQueue();
+        if (useOfflineStore.getState().isOnline) void drainLoop();
+      }
     });
     return () => sub?.remove();
-  }, [refreshQueue]);
+  }, [refreshQueue, drainLoop]);
 
   // Auto-sync when connectivity returns: GPS points and every other queued
   // operation drain themselves, no manual Sync tap needed.
@@ -70,18 +84,16 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
     const cameOnline = isOnline && !wasOnline.current;
     wasOnline.current = isOnline;
     if (!cameOnline) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        while (!cancelled) {
-          const outcome = await drainQueue();
-          if (!outcome || outcome.attempted === 0) break;
-        }
-        await refreshQueue();
-      } catch { /* keep the queue for the next attempt */ }
-    })();
-    return () => { cancelled = true; };
-  }, [isOnline, refreshQueue]);
+    void drainLoop();
+  }, [isOnline, drainLoop]);
+
+  // Periodic drain while online: background GPS keeps enqueueing roughly
+  // one point per minute, so a connectivity flap is not enough anymore.
+  useEffect(() => {
+    if (!isOnline) return;
+    const timer = setInterval(() => { void drainLoop(); }, 60_000);
+    return () => clearInterval(timer);
+  }, [isOnline, drainLoop]);
 
   const sync = useCallback(async (): Promise<SyncOutcome | null> => {
     const outcome = await drainQueue();
