@@ -133,8 +133,8 @@ export default function Orders() {
       {isError && <ErrorBanner message="Gagal memuat dokumen." onRetry={() => refetch()} />}
 
       {/* Sales today status, ordered by the workday: belum absen -> belum order
-          -> sudah order -> sudah kunjungan -> belum end of day. */}
-      <section aria-label="Ringkasan Sales Hari Ini" className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2.5">
+          -> sudah order -> belum end of day. */}
+      <section aria-label="Ringkasan Sales Hari Ini" className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
         {[
           {
             label: 'Belum Absen',
@@ -153,12 +153,6 @@ export default function Orders() {
             value: dayStatus?.ordered,
             hint: `dari ${dayStatus?.totalSales ?? '-'} sales`,
             names: names((r) => r.ordered),
-          },
-          {
-            label: 'Sudah Kunjungan',
-            value: dayStatus?.attended,
-            hint: 'sudah absen / ada aktivitas',
-            names: names((r) => r.attended),
           },
           {
             label: 'Belum End of Day',
