@@ -146,10 +146,12 @@ export function OrderEntryScreen() {
 
   // ESKA pattern: an order outside today's PJP plan (e.g. out-of-town outlet)
   // is still allowed, but flagged non-PJP for supervisor review.
-  const selectableOutlets = useMemo(() => [
-    ...assignedOutlets,
-    ...outlets.filter((o) => !assignedOutlets.some((a) => a.id === o.id)),
-  ], [assignedOutlets, outlets]);
+  // Only outlets on today's route can be ordered; before plans load, fall
+  // back to the full list so the picker never dead-ends during loading.
+  const selectableOutlets = useMemo(
+    () => (plansData ? assignedOutlets : outlets),
+    [plansData, assignedOutlets, outlets],
+  );
   const selectedPlan = (plansData?.plans ?? []).find((p) => p.outletId === outletId);
   const visitStartedHere = (selectedPlan?.status === 'visited')
     || currentOutlet?.id === outletId
@@ -343,6 +345,9 @@ export function OrderEntryScreen() {
     // The day is sequential: no order before Go, and the visit at this outlet
     // must have started (plan visited, or GPS inside the outlet radius today).
     if (!goStarted) return Alert.alert('Validasi', 'Tekan Absen Go dulu di tab Activity.');
+    if (outletId != null && plansData && !assignedOutlets.some((o) => o.id === outletId)) {
+      return Alert.alert('Bukan Rute', 'Outlet ini bukan rute Anda hari ini dan tidak bisa diorder.');
+    }
     if (!visitStartedHere) {
       return Alert.alert('Validasi', 'Mulai kunjungan outlet dulu: masuk radius outlet atau tandai dikunjungi di Call Plan.');
     }
@@ -350,6 +355,10 @@ export function OrderEntryScreen() {
     if (!salesman.trim()) return Alert.alert('Validasi', 'Salesman wajib diisi.');
     if (!period || !isValidPeriod(period)) {
       return Alert.alert('Validasi', 'Periode wajib berformat YYYY-MM, contoh: 2026-12.');
+    }
+    // A no-order outcome needs photo evidence before it can be saved.
+    if (orderItems.length === 0 && noOrderReason && !photoUri) {
+      return Alert.alert('Foto Bukti', 'Lampirkan foto bukti tidak order dulu di langkah Foto & Review.');
     }
 
     // Upload the visit photo first; the order still saves if it fails.
@@ -675,6 +684,11 @@ export function OrderEntryScreen() {
                       </TouchableOpacity>
                     ))}
                   </View>
+                  {!!noOrderReason && (
+                    <BodySm style={styles.emptyText}>
+                      Lanjut ke langkah Foto &amp; Review untuk melampirkan foto bukti tidak order (wajib).
+                    </BodySm>
+                  )}
                 </View>
               </View>
             )}

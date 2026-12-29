@@ -1626,6 +1626,42 @@ test('radius settings defaults + superadmin update + outlet radius patch', async
   expect(bad.status).toBe(422);
 });
 
+test('sales cannot order at an outlet that is not on their route', async () => {
+  const created = await call('POST', '/api/users', {
+    token: superToken,
+    body: { username: 'routeuser1', password: 'sales1234', role: 'sales' },
+  });
+  expect(created.status).toBe(201);
+  const login = await call('POST', '/api/auth/login', { body: { username: 'routeuser1', password: 'sales1234' } });
+  expect(login.status).toBe(200);
+  const salesToken = login.json.token;
+
+  const blocked = await call('POST', '/api/documents', {
+    token: salesToken,
+    body: {
+      period: '2026-12', formatId: 1, salesman: 'routeuser1', outletId: 1, docKind: 'sales',
+      orderLines: [{ productId: 1, qty: 1, unitPrice: 1000, amount: 1000 }],
+    },
+  });
+  expect(blocked.status).toBe(422);
+  expect(blocked.json.error.code).toBe('OUTLET_NOT_ON_ROUTE');
+
+  const assigned = await call('POST', '/api/call-plans', {
+    token: superToken,
+    body: { salesman: 'routeuser1', planDate: '2026-12-29', outletId: 1, isPjp: true },
+  });
+  expect(assigned.status).toBe(201);
+
+  const allowed = await call('POST', '/api/documents', {
+    token: salesToken,
+    body: {
+      period: '2026-12', formatId: 1, salesman: 'routeuser1', outletId: 1, docKind: 'sales',
+      orderLines: [{ productId: 1, qty: 1, unitPrice: 1000, amount: 1000 }],
+    },
+  });
+  expect(allowed.status).toBe(201);
+});
+
 // ============ Seed ============
 
 test('re-seeding is rejected', async () => {

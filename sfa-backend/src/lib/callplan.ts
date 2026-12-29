@@ -56,6 +56,19 @@ export async function upsertRouteAssignment(
   return false;
 }
 
+/** True when the outlet is on the salesman's permanent route. Sales may
+ *  only order at routed outlets; off-route orders are rejected server-side. */
+export async function isOutletOnRoute(salesman: string, outletId: number): Promise<boolean> {
+  const rows = await db.select().from(schema.routeAssignments)
+    .where(and(
+      eq(schema.routeAssignments.salesman, salesman),
+      eq(schema.routeAssignments.outletId, outletId),
+      eq(schema.routeAssignments.active, 1),
+    ))
+    .limit(1);
+  return rows.length > 0;
+}
+
 export async function generateDailyPlans(date: string, salesman?: string): Promise<void> {
   const conds = [eq(schema.routeAssignments.active, 1)];
   if (salesman) conds.push(eq(schema.routeAssignments.salesman, salesman));

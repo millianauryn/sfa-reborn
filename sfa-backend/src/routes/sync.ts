@@ -11,7 +11,7 @@ import {
 } from '../lib/context';
 import { insertOrderLines, replaceOrderLines, computeOrderTotals, getDocument, documentOpenAmount } from '../lib/orders';
 import { distanceMeters, OUTLET_RADIUS_M, recordLocationPoint, getNameMaps } from '../lib/geo';
-import { buildSupervisorDigest, upsertRouteAssignment, generateDailyPlans } from '../lib/callplan';
+import { buildSupervisorDigest, upsertRouteAssignment, generateDailyPlans, isOutletOnRoute } from '../lib/callplan';
 import { MASTER_ENTITIES, sanitizeMasterValues } from '../lib/master';
 import { recordSyncOp } from '../lib/sync';
 
@@ -60,6 +60,11 @@ export const syncRoutes = new Elysia()
         if (op.entity === 'document' && op.operation === 'create') {
           const p = op.payload ?? {};
           if (!p.period || !p.formatId) throw new Error('payload.period dan payload.formatId wajib');
+          // Sales may only order at outlets on their own route.
+          if (user.role === 'sales' && p.outletId != null
+            && !(await isOutletOnRoute(user.username, Number(p.outletId)))) {
+            throw new Error('Outlet bukan rute Anda dan tidak bisa diorder');
+          }
 
           const lineInput = Array.isArray(p.orderLines) ? p.orderLines : [];
           const totals = lineInput.length ? computeOrderTotals(lineInput, p.discountTotal, p.taxRate) : null;

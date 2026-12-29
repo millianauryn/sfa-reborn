@@ -153,6 +153,7 @@ interface VisitRow {
   travelLegMs: number;
   pauseLegMs: number;
   onRoute: boolean;
+  isPjpRoute: boolean;
 }
 
 export default function VisitsMap() {
@@ -328,8 +329,10 @@ export default function VisitsMap() {
     const breakMsOf = (list: TimeSession[]) =>
       list.filter((x) => x.type === 'break').reduce((sum, x) => sum + (x.durationMs ?? 0), 0);
 
-    // Which outlets are on this salesman's route (call plan) per day
+    // Which outlets are on this salesman's route (call plan) per day, split
+    // by PJP vs non-PJP plan rows for name coloring and summary counts.
     const planOutlets = new Map<string, Set<number>>();
+    const planPjpOutlets = new Map<string, Set<number>>();
     rangeDates.forEach((d, i) => {
       for (const p of plansQueries[i]?.data?.plans ?? []) {
         if (p.outletId == null) continue;
@@ -337,6 +340,11 @@ export default function VisitsMap() {
         const set = planOutlets.get(key) ?? new Set<number>();
         set.add(p.outletId);
         planOutlets.set(key, set);
+        if (p.isPjp) {
+          const pset = planPjpOutlets.get(key) ?? new Set<number>();
+          pset.add(p.outletId);
+          planPjpOutlets.set(key, pset);
+        }
       }
     });
 
@@ -442,6 +450,7 @@ export default function VisitsMap() {
           travelLegMs,
           pauseLegMs,
           onRoute: s.outletId != null && (planOutlets.get(`${s.salesman ?? ''}|${s.date}`)?.has(s.outletId) ?? false),
+          isPjpRoute: s.outletId != null && (planPjpOutlets.get(`${s.salesman ?? ''}|${s.date}`)?.has(s.outletId) ?? false),
         };
       })
       .sort((a, b) => new Date(b.session.startedAt).getTime() - new Date(a.session.startedAt).getTime());
@@ -559,8 +568,11 @@ export default function VisitsMap() {
         ecCount: ecVisits.length,
         itemPerEc: ecVisits.length > 0 ? (items / ecVisits.length).toFixed(2) : '0',
         pjp: plan?.pjp ?? 0,
-        pjpVisited: plan?.pjpVisited ?? 0,
-        nonPjpVisited: plan?.nonPjpVisited ?? 0,
+        // Visit counts come from the detail rows themselves (one salesman
+        // visits an outlet at most once a day): black names below are the
+        // PJP visits, red names are the non-PJP visits — counts always match.
+        pjpVisited: new Set(asc.filter((v) => v.isPjpRoute).map((v) => v.session.outletId)).size,
+        nonPjpVisited: new Set(asc.filter((v) => !v.isPjpRoute).map((v) => v.session.outletId)).size,
         km1: kmMap.get(`${salesmanName}|${date}`) ?? 0,
       };
     }).sort((a, b) => (a.date === b.date ? a.salesman.localeCompare(b.salesman) : b.date.localeCompare(a.date)));
@@ -799,12 +811,9 @@ export default function VisitsMap() {
                             </td>
                             <td className="py-1 px-1 align-top">
                               <div className="flex flex-col items-start gap-0.5">
-                                <span title={s.outletName ?? r.outlet?.name ?? '-'} className={`font-label text-[11px] leading-tight whitespace-nowrap truncate max-w-[220px] ${r.onRoute ? 'text-light-on-surface' : 'text-crimson-red'}`}>
+                                <span title={s.outletName ?? r.outlet?.name ?? '-'} className={`font-label text-[11px] leading-tight whitespace-nowrap truncate max-w-[220px] ${r.isPjpRoute ? 'text-light-on-surface' : 'text-crimson-red'}`}>
                                   {s.outletName ?? r.outlet?.name ?? '-'}
                                 </span>
-                                {r.primaryTanda !== 'paused' && (
-                                  <span className="font-body text-[10px] leading-tight text-light-on-surface-variant whitespace-nowrap">{meta.label}</span>
-                                )}
                               </div>
                             </td>
                             <td className={th}>{fmtClock(s.startedAt)}</td>
@@ -1085,6 +1094,8 @@ export default function VisitsMap() {
               )}
               {(ecDetail?.documents ?? []).map((doc) => (
                 <section key={doc.id} aria-label={`Dokumen ${doc.id}`} className="flex flex-col gap-2">
+                  {doc.lines.length > 0 && (
+                  <>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-mono text-mono-sm tabular-nums text-enterprise-blue">DOC-{String(doc.id).padStart(4, '0')}</span>
                     <span className="font-body text-body-sm text-light-on-surface-variant">{doc.status}{doc.period ? ` • ${doc.period}` : ''}</span>
@@ -1143,14 +1154,18 @@ export default function VisitsMap() {
                       ))}
                     </div>
                   )}
+                  </>
+                  )}
 
                   {doc.lines.length === 0 && (
                     <div className="flex flex-col gap-2">
                       <p className="font-body text-body-sm text-light-on-surface">
                         Alasan tidak order: <span className="font-label text-label-md">{doc.kwitansi?.noOrderReason ?? '-'}</span>
                       </p>
-                      {doc.photoUrl && (
+                      {doc.photoUrl ? (
                         <img src={doc.photoUrl} alt="Foto kunjungan tidak order" width={640} height={360} className="w-full max-h-56 object-cover rounded-DEFAULT border border-light-outline-variant" />
+                      ) : (
+                        <p className="font-body text-body-sm text-light-on-surface-variant">Tidak ada foto bukti.</p>
                       )}
                     </div>
                   )}
