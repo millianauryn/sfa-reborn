@@ -97,7 +97,15 @@ export default function RadiusSettingsPage() {
   const skippedCount = outlets.length - drawable.length;
   const selectedOutlet = outlets.find((o) => o.id === selectedOutletId) ?? drawable[0] ?? null;
 
+  const parseRadius = (v: string): number | null => {
+    const n = Number(v.replace(/[^0-9]/g, ''));
+    return Number.isFinite(n) && n >= 10 && n <= 5000 ? Math.round(n) : null;
+  };
+
   const officeRadius = branch?.radiusM ?? officeDefault;
+  // Live preview: an unsaved slider/input value drives the circle immediately.
+  const branchRadiusDraft = branchRadius.trim() === '' ? null : parseRadius(branchRadius);
+  const officeRadiusPreview = branchId && branchRadiusDraft != null ? branchRadiusDraft : officeRadius;
   const officeValid = branch != null && validCoords(branch.latitude, branch.longitude);
   const center: [number, number] = useMemo(() => {
     if (selectedOutlet && validCoords(selectedOutlet.latitude, selectedOutlet.longitude)) {
@@ -113,7 +121,7 @@ export default function RadiusSettingsPage() {
     if (officeValid) {
       feats.push({
         type: 'Feature',
-        geometry: { type: 'Polygon', coordinates: [circleRing(branch.longitude!, branch.latitude!, officeRadius)] },
+        geometry: { type: 'Polygon', coordinates: [circleRing(branch.longitude!, branch.latitude!, officeRadiusPreview)] },
         properties: { kind: 'office' },
       });
     }
@@ -126,7 +134,7 @@ export default function RadiusSettingsPage() {
       });
     }
     return { type: 'FeatureCollection' as const, features: feats };
-  }, [officeValid, branch, officeRadius, drawable, outletDefault, selectedOutlet]);
+  }, [officeValid, branch, officeRadiusPreview, drawable, outletDefault, selectedOutlet]);
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setErr(null); setMsg(null);
@@ -139,11 +147,6 @@ export default function RadiusSettingsPage() {
     } catch (e: any) {
       setErr(e?.message ?? 'Gagal menyimpan.');
     }
-  };
-
-  const parseRadius = (v: string): number | null => {
-    const n = Number(v.replace(/[^0-9]/g, ''));
-    return Number.isFinite(n) && n >= 10 && n <= 5000 ? Math.round(n) : null;
   };
 
   const saveDefaults = () => {
@@ -326,6 +329,17 @@ export default function RadiusSettingsPage() {
                 <label className="flex flex-col gap-1">
                   <span className="font-label text-label-sm text-light-on-surface-variant">Radius Kantor Cabang (m, kosong = default {officeDefault})</span>
                   <input aria-label="Radius kantor cabang" inputMode="numeric" value={branchRadius} onChange={(e) => setBranchRadius(e.target.value)} placeholder={String(officeDefault)} className={inputCls} />
+                  <input
+                    aria-label="Slider radius kantor cabang"
+                    type="range"
+                    min={10}
+                    max={1000}
+                    step={10}
+                    value={officeRadiusPreview}
+                    onChange={(e) => setBranchRadius(e.target.value)}
+                    className="w-full accent-[#111827] cursor-pointer"
+                  />
+                  <span className="font-body text-body-sm tabular-nums text-light-on-surface-variant">Preview: {officeRadiusPreview} m (belum tersimpan)</span>
                 </label>
                 <button type="button" onClick={saveBranch} className={`${saveBtnCls} self-start`}>Simpan Kantor</button>
               </>

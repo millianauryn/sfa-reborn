@@ -1,11 +1,32 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import MasterList, { type MasterRow } from './MasterList';
 import Select from '../components/Select';
+import { Map as MapView, MapControls, MapGeoJSON, MapMarker, MarkerContent, MarkerPopup } from '../components/ui/map';
+import { Icon } from '../components/Icon';
 import { api } from '../api';
+import { LIGHT_POI_STYLE } from '../lib/basemap';
 
 interface RegionRow { id: number; name: string }
 interface MasterResponse { regions: RegionRow[]; branches: any[] }
+
+function circleRing(lng: number, lat: number, radiusM: number, steps = 48): [number, number][] {
+  const earthR = 6371000;
+  const d = radiusM / earthR;
+  const latRad = (lat * Math.PI) / 180;
+  const lngRad = (lng * Math.PI) / 180;
+  const pts: [number, number][] = [];
+  for (let i = 0; i <= steps; i++) {
+    const bearing = (i / steps) * 2 * Math.PI;
+    const lat2 = Math.asin(Math.sin(latRad) * Math.cos(d) + Math.cos(latRad) * Math.sin(d) * Math.cos(bearing));
+    const lng2 = lngRad + Math.atan2(
+      Math.sin(bearing) * Math.sin(d) * Math.cos(latRad),
+      Math.cos(d) - Math.sin(latRad) * Math.sin(lat2),
+    );
+    pts.push([(lng2 * 180) / Math.PI, (lat2 * 180) / Math.PI]);
+  }
+  return pts;
+}
 
 export default function TerritoriesPage() {
   const queryClient = useQueryClient();
@@ -32,6 +53,52 @@ export default function TerritoriesPage() {
     if (!name) return;
     await api.post('/api/outlets/areas', { code, name });
     queryClient.invalidateQueries({ queryKey: ['outlets-areas'] });
+  };
+
+  // Branch radius map: click a branch chip, drag the slider, the office
+  // circle on the map follows immediately; save persists the override.
+  const branches: any[] = master?.branches ?? [];
+  const { data: settings } = useQuery<{ officeRadiusDefault: number }>({
+    queryKey: ['settings'],
+    queryFn: () => api.get('/api/settings'),
+    staleTime: 60_000,
+    retry: false,
+  });
+  const officeDefault = settings?.officeRadiusDefault ?? 200;
+  const [mapBranchId, setMapBranchId] = useState('');
+  const [radiusDraft, setRadiusDraft] = useState(200);
+  const [radiusMsg, setRadiusMsg] = useState<string | null>(null);
+  const mapBranch = branches.find((b) => String(b.id) === mapBranchId) ?? branches[0];
+  const branchValid = mapBranch != null
+    && mapBranch.latitude != null && mapBranch.longitude != null
+    && Math.abs(Number(mapBranch.latitude)) > 0.0001 && Math.abs(Number(mapBranch.longitude)) > 0.0001;
+  useEffect(() => {
+    if (mapBranch) setRadiusDraft(mapBranch.radiusM ?? officeDefault);
+    setRadiusMsg(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapBranch?.id, officeDefault]);
+  const officeCircle = useMemo(() => {
+    if (!branchValid) return null;
+    return {
+      type: 'FeatureCollection' as const,
+      features: [{
+        type: 'Feature' as const,
+        geometry: { type: 'Polygon' as const, coordinates: [circleRing(Number(mapBranch.longitude), Number(mapBranch.latitude), radiusDraft)] },
+        properties: {},
+      }],
+    };
+  }, [branchValid, mapBranch, radiusDraft]);
+  const saveBranchRadius = async () => {
+    if (!mapBranch) return;
+    setRadiusMsg(null);
+    try {
+      await api.patch(`/api/master-data/branches/${mapBranch.id}`, { radiusM: radiusDraft });
+      setRadiusMsg('Radius kantor tersimpan.');
+      queryClient.invalidateQueries({ queryKey: ['master-data'] });
+      queryClient.invalidateQueries({ queryKey: ['master-data-branches'] });
+    } catch (e: any) {
+      setRadiusMsg(e?.message ?? 'Radius gagal disimpan.');
+    }
   };
 
   const [name, setName] = useState('');
@@ -122,6 +189,105 @@ export default function TerritoriesPage() {
             </button>
             {error && <p className="font-body text-body-sm text-crimson-red">{error}</p>}
           </div>
+        </section>
+
+        <section aria-label="Peta Radius Kantor Cabang" className="bg-pure-white border border-light-outline-variant rounded-md p-3 flex flex-col gap-2.5">
+          <h2 className="font-headline text-headline-md text-light-on-surface">Peta Radius Kantor Cabang</h2>
+          <p className="font-body text-body-sm text-light-on-surface-variant">
+            Klik cabang, geser slider — lingkaran radius kantor di peta langsung berubah. Time travel mulai terhitung setelah keluar lingkaran ini.
+          </p>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Pilih cabang">
+            {branches.map((b: any) => {
+              const active = (mapBranch?.id ?? null) === b.id;
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => setMapBranchId(String(b.id))}
+                  aria-pressed={active}
+                  className={`min-h-10 px-3 rounded-full border font-label text-label-sm cursor-pointer ${active ? 'bg-obsidian-charcoal text-on-obsidian-charcoal border-obsidian-charcoal' : 'border-light-outline-variant bg-pure-white text-light-on-surface hover:bg-map-ground'}`}
+                >
+                  {b.code ? `${b.code} • ` : ''}{b.name}
+                </button>
+              );
+            })}
+            {branches.length === 0 && <span className="font-body text-body-sm text-light-on-surface-variant">Belum ada cabang.</span>}
+          </div>
+
+          <div className="relative rounded-md overflow-hidden border border-light-outline-variant" style={{ height: 380 }}>
+            <MapView
+              key={mapBranch?.id ?? 'none'}
+              center={branchValid ? [Number(mapBranch.longitude), Number(mapBranch.latitude)] : [114.5944, -3.3186]}
+              zoom={branchValid ? 15 : 11}
+              minZoom={3}
+              maxZoom={19}
+              theme="light"
+              styles={{ light: LIGHT_POI_STYLE }}
+              className="absolute inset-0"
+              scrollZoom
+            >
+              <MapControls position="bottom-right" showZoom showCompass showLocate showFullscreen />
+              {officeCircle && (
+                <MapGeoJSON
+                  id="office-radius"
+                  data={officeCircle as any}
+                  fillPaint={{ 'fill-color': '#111827', 'fill-opacity': 0.12 }}
+                  linePaint={{ 'line-color': '#111827', 'line-width': 2 }}
+                />
+              )}
+              {branchValid && (
+                <MapMarker longitude={Number(mapBranch.longitude)} latitude={Number(mapBranch.latitude)}>
+                  <MarkerContent>
+                    <div style={{ width: 30, height: 30, borderRadius: '50%', backgroundColor: '#111827', border: '2.5px solid white', boxShadow: '0 3px 8px rgba(17,24,39,.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white' }}>
+                      <Icon name="domain" size={16} />
+                    </div>
+                  </MarkerContent>
+                  <MarkerPopup closeButton>
+                    <div style={{ fontFamily: 'Inter, sans-serif' }}>
+                      <strong>Kantor {mapBranch.name}</strong><br />
+                      Radius kantor: {radiusDraft} m<br />
+                      Time travel dihitung setelah keluar radius ini.
+                    </div>
+                  </MarkerPopup>
+                </MapMarker>
+              )}
+              {!branchValid && mapBranch && (
+                <div className="absolute inset-0 flex items-center justify-center bg-pure-white/70 pointer-events-none">
+                  <p className="font-body text-body-sm text-light-on-surface-variant px-6 text-center">
+                    Koordinat kantor {mapBranch.name} belum valid. Isi latitude/longitude kantor di form Tambah Cabang atau halaman Radius Geofence.
+                  </p>
+                </div>
+              )}
+            </MapView>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <label htmlFor="branch-radius-slider" className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Radius Kantor</label>
+            <input
+              id="branch-radius-slider"
+              type="range"
+              min={10}
+              max={1000}
+              step={10}
+              value={radiusDraft}
+              onChange={(e) => setRadiusDraft(Number(e.target.value))}
+              disabled={!mapBranch}
+              className="flex-1 min-w-40 accent-[#111827] cursor-pointer disabled:cursor-not-allowed"
+            />
+            <span className="font-mono text-mono-md tabular-nums text-light-on-surface w-24 text-right">{radiusDraft} m</span>
+            <button
+              type="button"
+              onClick={saveBranchRadius}
+              disabled={!mapBranch}
+              className="min-h-10 px-3 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal font-label text-label-sm hover:bg-sidebar-hover disabled:opacity-60 cursor-pointer"
+            >
+              Simpan Radius
+            </button>
+            {radiusMsg && <span className="font-body text-body-sm text-light-on-surface-variant" role="status">{radiusMsg}</span>}
+          </div>
+          <p className="font-body text-body-sm text-light-on-surface-variant">
+            Default global {officeDefault} m. Nilai slider menimpa default hanya untuk cabang terpilih; halaman Radius Geofence mengatur radius per outlet.
+          </p>
         </section>
 
         <section aria-label="Nama Area" className="bg-pure-white border border-light-outline-variant rounded-md p-3 flex flex-col gap-2.5">
