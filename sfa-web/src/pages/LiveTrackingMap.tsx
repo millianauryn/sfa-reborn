@@ -234,7 +234,8 @@ export default function LiveTrackingMap() {
   // one rep never collapses the dropdown.
   // Username-based: position display names can differ from the salesman key
   // used by sessions/documents, so include real sales usernames first.
-  const salesOptions = Array.from(new Set([
+  // Strict cascade: sales list only exists after region AND branch are picked.
+  const salesOptions = (!regionId || !branchId) ? [] : Array.from(new Set([
     ...(salesUsersData?.salesUsers ?? []).map((u) => u.username),
     ...(positions?.positions ?? []).map((p) => p.name),
     ...points.map((p) => p.salesman ?? ''),
@@ -256,22 +257,23 @@ export default function LiveTrackingMap() {
             ariaLabel="Filter by Cabang"
             value={branchId}
             onChange={setBranchId}
-            options={regionId
-              ? [{ value: '', label: 'Semua Cabang' }, ...branches.map((b) => ({ value: String(b.id), label: b.name }))]
-              : [{ value: '', label: 'Pilih Region dulu' }]}
+            options={!regionId
+              ? [{ value: '', label: 'Pilih Region dulu' }]
+              : [{ value: '', label: 'Semua Cabang' }, ...branches.map((b) => ({ value: String(b.id), label: b.name }))]}
           />
 
           <Select
             ariaLabel="Filter by Sales"
-            value={salesman}
+            value={!regionId || !branchId ? '' : salesman}
             onChange={setSalesman}
-            options={regionId
-              ? [
-                  { value: '', label: 'Semua Sales' },
-                  ...(salesOptions.length > 0 ? salesOptions : (positions?.positions ?? []).map((p) => p.name))
-                    .map((s) => ({ value: s, label: s })),
-                ]
-              : [{ value: '', label: 'Pilih Region dulu' }]}
+            options={!regionId
+              ? [{ value: '', label: 'Pilih Region dulu' }]
+              : !branchId
+                ? [{ value: '', label: 'Pilih Cabang dulu' }]
+                : [
+                    { value: '', label: 'Semua Sales' },
+                    ...salesOptions.map((s) => ({ value: s, label: s })),
+                  ]}
           />
 
           <span className="font-label text-label-md text-light-on-surface whitespace-nowrap tabular-nums ml-auto pl-1">

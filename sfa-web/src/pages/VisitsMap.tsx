@@ -193,7 +193,7 @@ export default function VisitsMap() {
     queryFn: () => api.get('/api/positions'),
     staleTime: 600_000,
   });
-  const { data: salesUsersData } = useQuery<{ salesUsers: Array<{ username: string; positionId: number | null }> }>({
+  const { data: salesUsersData } = useQuery<{ salesUsers: Array<{ username: string; positionId: number | null; salesCode: string | null }> }>({
     queryKey: ['sales-users'],
     queryFn: () => api.get('/api/sales-users'),
     staleTime: 600_000,
@@ -255,32 +255,55 @@ export default function VisitsMap() {
   const branchOptions = (master?.branches ?? []).filter(
     (b) => regionId === 'all' || String(b.regionId) === regionId,
   );
+  // Strict cascade: no region -> no cabang options; no cabang -> no sales.
+  // Branch/region/position links let a salesman resolve to a branch/region.
+  const branchById = useMemo(
+    () => new Map((master?.branches ?? []).map((b) => [b.id, b] as const)),
+    [master],
+  );
+  const posById = useMemo(() => {
+    const m = new Map<number, { id: number; branchId: number | null }>();
+    for (const p of (positions?.positions ?? [])) m.set(Number(p.id), { id: Number(p.id), branchId: p.branchId == null ? null : Number(p.branchId) });
+    return m;
+  }, [positions]);
+  const userByPos = useMemo(() => {
+    const m = new Map<number, string>();
+    for (const u of (salesUsersData?.salesUsers ?? [])) {
+      if (u.positionId != null) m.set(Number(u.positionId), u.username);
+    }
+    return m;
+  }, [salesUsersData]);
   const salesOptions = useMemo(() => {
+    if (regionId === 'all') return [];
+    if (branchId === 'all') return [];
     // Username is the real key: positions may carry a different display name.
-    const positionIds = new Map((salesUsersData?.salesUsers ?? []).map((u) => [u.username, u.positionId] as const));
+    const branchOf = (name: string): number | null => {
+      const posId = (salesUsersData?.salesUsers ?? []).find((u) => u.username === name)?.positionId;
+      if (posId == null) return null;
+      const pos = posById.get(Number(posId));
+      return pos?.branchId ?? null;
+    };
+    const regionOfBranch = (b: number | null): number | null => {
+      if (b == null) return null;
+      const br = branchById.get(b);
+      return br != null && br.regionId != null ? br.regionId : null;
+    };
     const fromUsers = (salesUsersData?.salesUsers ?? []).map((u) => u.username);
+    const fromPositions = Array.from(userByPos.values());
     const fromSessions = (sessionsData?.sessions ?? []).map((s) => s.salesman).filter(Boolean) as string[];
     const fromDocs = (docsData?.documents ?? []).map((d) => d.salesman).filter(Boolean) as string[];
-    // A salesman is hidden for a branch/region only when their linked position
-    // is clearly assigned elsewhere; unassigned and unmatched names stay listed.
-    const hiddenByBranch = (name: string): boolean => {
-      if (branchId === 'all') return false;
-      const posId = positionIds.get(name);
-      if (posId == null) return false;
-      const pos = (positions?.positions ?? []).find((p) => p.id === posId);
-      return pos != null && pos.branchId != null && String(pos.branchId) !== branchId;
+    // A salesman stays only when their position resolves to the selected
+    // region+branch, or has no position link at all (unknown origin).
+    const keep = (name: string): boolean => {
+      const b = branchOf(name);
+      if (b != null && String(b) !== branchId) return false;
+      const r = regionOfBranch(b);
+      if (b != null && r != null && String(r) !== regionId) return false;
+      return true;
     };
-    const hiddenByRegion = (name: string): boolean => {
-      if (regionId === 'all') return false;
-      const posId = positionIds.get(name);
-      const pos = posId != null ? (positions?.positions ?? []).find((p) => p.id === posId) : undefined;
-      if (pos == null || pos.branchId == null) return false;
-      const branch = (master?.branches ?? []).find((b) => b.id === pos.branchId);
-      return branch != null && String(branch.regionId) !== regionId;
-    };
-    return Array.from(new Set([...fromUsers, ...fromSessions, ...fromDocs]))
-      .filter((name) => !hiddenByBranch(name) && !hiddenByRegion(name));
-  }, [salesUsersData, sessionsData, docsData, positions, master, branchId, regionId]);
+    const all: string[] = [...new Set<string>([...fromUsers, ...fromPositions, ...fromSessions, ...fromDocs])];
+    return all.filter(keep);
+  }, [salesUsersData, sessionsData, docsData, posById, branchById, userByPos, branchId, regionId]);
 
   const rows = useMemo<VisitRow[]>(() => {
     const all = sessionsData?.sessions ?? [];
@@ -399,11 +422,17 @@ export default function VisitsMap() {
   }, [sessionsData, outletsData, master, docsData, qtyData, plansQueries, rangeDates, startDate, endDate]);
 
   const filtered = rows.filter((r) => {
-    // Cascading: region (via outlet branch) -> cabang -> salesman (session query already filters salesman)
-    if (branchId !== 'all' && String(r.outlet?.branchId ?? '') !== branchId) return false;
-    if (regionId !== 'all') {
-      const regionOfRow = (master?.branches ?? []).find((b) => b.id === r.outlet?.branchId)?.regionId;
-      if (String(regionOfRow ?? '') !== regionId) return false;
+    // Cascading: region -> cabang -> salesman. Row filtering follows the same
+    // salesman position links as the sales dropdown; rows without a linked
+    // position stay visible (unknown origin).
+    if (branchId !== 'all' || regionId !== 'all') {
+      const name = r.session.salesman ?? '';
+      const posId = (salesUsersData?.salesUsers ?? []).find((u) => u.username === name)?.positionId;
+      const pos = posId != null ? posById.get(Number(posId)) : undefined;
+      const b = pos?.branchId ?? null;
+      const br = b != null ? branchById.get(b) : undefined;
+      if (branchId !== 'all' && b != null && String(b) !== branchId) return false;
+      if (regionId !== 'all' && br != null && br.regionId != null && String(br.regionId) !== regionId) return false;
     }
     const q = search.trim().toLowerCase();
     if (q && !String(r.session.outletId ?? '').includes(q) && !(r.session.outletName ?? '').toLowerCase().includes(q)) return false;
@@ -558,7 +587,7 @@ export default function VisitsMap() {
               value={regionId}
               onChange={(v) => { setRegionId(v); setBranchId('all'); setSalesman('all'); }}
               options={[
-                { value: 'all', label: 'Semua Region' },
+                { value: 'all', label: 'Pilih Region dulu' },
                 ...regionOptions.map((r) => ({ value: String(r.id), label: r.name })),
               ]}
             />
@@ -567,24 +596,36 @@ export default function VisitsMap() {
             <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Cabang</span>
             <Select
               ariaLabel="Filter by Cabang"
-              value={branchId}
+              value={regionId === 'all' ? '' : branchId}
               onChange={(v) => { setBranchId(v); setSalesman('all'); }}
-              options={[
-                { value: 'all', label: 'Semua Cabang' },
-                ...branchOptions.map((b) => ({ value: String(b.id), label: b.name })),
-              ]}
+              options={regionId === 'all'
+                ? [{ value: '', label: 'Pilih Region dulu' }]
+                : [
+                    { value: 'all', label: 'Semua Cabang' },
+                    ...branchOptions.map((b) => ({ value: String(b.id), label: b.name })),
+                  ]}
             />
           </div>
           <div className="flex flex-col gap-1">
             <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Sales Rep</span>
             <Select
               ariaLabel="Filter by Sales"
-              value={salesman}
+              value={regionId === 'all' || branchId === 'all' ? '' : salesman}
               onChange={setSalesman}
-              options={[
-                { value: 'all', label: 'Semua Sales Rep' },
-                ...salesOptions.map((s) => ({ value: s, label: s })),
-              ]}
+              options={
+                regionId === 'all'
+                  ? [{ value: '', label: 'Pilih Region dulu' }]
+                  : branchId === 'all'
+                    ? [{ value: '', label: 'Pilih Cabang dulu' }]
+                    : [
+                        { value: 'all', label: 'Semua Sales Rep' },
+                        ...salesOptions.map((s) => ({
+                          value: s,
+                          label: s,
+                          hint: (salesUsersData?.salesUsers ?? []).find((u) => u.username === s)?.salesCode ?? undefined,
+                        })),
+                      ]
+              }
             />
           </div>
           <div className="flex flex-col gap-1">

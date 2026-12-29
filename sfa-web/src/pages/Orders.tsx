@@ -9,12 +9,6 @@ import { useAuthStore } from '../stores/auth';
 import { formatIDR, formatDate, localDateISO, type DocumentRow, type DocumentDetail, type MasterData } from '../types';
 
 interface DocumentsResponse { documents: DocumentRow[]; total: number }
-interface TimeSessionLite {
-  salesman: string | null;
-  type: 'visit' | 'travel' | 'break';
-  startedAt: string | number;
-  endedAt: string | number | null;
-}
 type StatusFilter = 'all' | 'Draft' | 'Final';
 
 export default function Orders() {
@@ -48,20 +42,11 @@ export default function Orders() {
     enabled: selectedId !== null,
   });
 
-  // Active visits (moved from the Visits page): sales currently inside an outlet.
-  const todayStr = localDateISO();
-  const { data: sessionsData } = useQuery<{ sessions: TimeSessionLite[] }>({
-    queryKey: ['time-sessions-live', todayStr],
-    queryFn: () => api.get(`/api/tracking/time-sessions?date=${todayStr}`),
-    refetchInterval: 30_000,
-  });
-  const activeVisits = (sessionsData?.sessions ?? [])
-    .filter((s) => s.type === 'visit' && s.endedAt == null).length;
-
   // Per-sales today status: ordered / not ordered / not attended / day not ended.
+  const todayStr = localDateISO();
   const { data: dayStatus } = useQuery<{
     totalSales: number; ordered: number; notOrdered: number;
-    notAttended: number; notEndedDay: number;
+    attended: number; notAttended: number; notEndedDay: number;
     rows: Array<{ salesman: string; ordered: boolean; attended: boolean; endedDay: boolean }>;
   }>({
     queryKey: ['sales-day-status', todayStr],
@@ -147,14 +132,15 @@ export default function Orders() {
 
       {isError && <ErrorBanner message="Gagal memuat dokumen." onRetry={() => refetch()} />}
 
-      {/* Sales today status + active visits (moved here from Visits) */}
+      {/* Sales today status, ordered by the workday: belum absen -> belum order
+          -> sudah order -> sudah kunjungan -> belum end of day. */}
       <section aria-label="Ringkasan Sales Hari Ini" className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2.5">
         {[
           {
-            label: 'Sudah Order',
-            value: dayStatus?.ordered,
-            hint: `dari ${dayStatus?.totalSales ?? '-'} sales`,
-            names: names((r) => r.ordered),
+            label: 'Belum Absen',
+            value: dayStatus?.notAttended,
+            hint: 'belum ada aktivitas tercatat',
+            names: names((r) => !r.attended),
           },
           {
             label: 'Belum Order',
@@ -163,22 +149,22 @@ export default function Orders() {
             names: names((r) => !r.ordered),
           },
           {
-            label: 'Belum Absen',
-            value: dayStatus?.notAttended,
-            hint: 'belum ada aktivitas tercatat',
-            names: names((r) => !r.attended),
+            label: 'Sudah Order',
+            value: dayStatus?.ordered,
+            hint: `dari ${dayStatus?.totalSales ?? '-'} sales`,
+            names: names((r) => r.ordered),
+          },
+          {
+            label: 'Sudah Kunjungan',
+            value: dayStatus?.attended,
+            hint: 'sudah absen / ada aktivitas',
+            names: names((r) => r.attended),
           },
           {
             label: 'Belum End of Day',
             value: dayStatus?.notEndedDay,
             hint: 'hari belum ditutup',
             names: names((r) => !r.endedDay),
-          },
-          {
-            label: 'Sedang Kunjungan',
-            value: activeVisits,
-            hint: 'sales di outlet sekarang',
-            names: '',
           },
         ].map((c) => (
           <article
