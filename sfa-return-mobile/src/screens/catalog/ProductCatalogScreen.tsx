@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
-  View, TextInput, ScrollView, StyleSheet, RefreshControl, TouchableOpacity,
+  View, TextInput, ScrollView, FlatList, StyleSheet, RefreshControl, TouchableOpacity,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
@@ -59,101 +59,107 @@ export function ProductCatalogScreen() {
 
   const activeCount = (data?.brands ?? []).filter((b) => b.isActive === 1).length;
 
+  // Header (app bar + search + principal pills) lives above the virtualized
+  // list; only visible cards are mounted, so 15k products stay scrollable on
+  // low-RAM devices instead of rendering every card at once.
+  const header = (
+    <View style={styles.header}>
+      <View style={styles.headerRow}>
+        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} accessibilityLabel="Kembali">
+          <BackIcon size={20} color="#111827" />
+        </TouchableOpacity>
+        <HeadlineMd style={styles.headerTitle} numberOfLines={1}>Product Catalog</HeadlineMd>
+      </View>
+
+      <View style={styles.searchBox}>
+        <SearchIcon size={20} color="#475569" />
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Cari nama produk atau principal..."
+          placeholderTextColor="#94A3B8"
+          value={search}
+          onChangeText={setSearch}
+          returnKeyType="search"
+        />
+      </View>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillRow}>
+        <TouchableOpacity
+          onPress={() => setPrincipalFilter('all')}
+          style={[styles.pill, principalFilter === 'all' && styles.pillActive]}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: principalFilter === 'all' }}
+        >
+          <LabelSm style={{ color: principalFilter === 'all' ? '#FFFFFF' : '#475569' }}>
+            Semua ({activeCount})
+          </LabelSm>
+        </TouchableOpacity>
+        {(data?.principals ?? []).map((p) => (
+          <TouchableOpacity
+            key={p.id}
+            onPress={() => setPrincipalFilter(p.id)}
+            style={[styles.pill, principalFilter === p.id && styles.pillActive]}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: principalFilter === p.id }}
+          >
+            <LabelSm style={{ color: principalFilter === p.id ? '#FFFFFF' : '#475569' }}>
+              {p.name}
+            </LabelSm>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+    </View>
+  );
+
   return (
     <View style={styles.container}>
-      <ScrollView
+      <FlatList
         style={styles.scroll}
+        data={brands}
+        keyExtractor={(b) => String(b.id)}
+        ListHeaderComponent={header}
+        renderItem={({ item: b }) => (
+          <Card variant="outlined" padding="lg" style={styles.card}>
+            <View style={styles.cardHeader}>
+              <View style={styles.cardTitle}>
+                <Mono numberOfLines={1}>
+                  SKU-{b.id} • {principalNames.get(b.principalId) ?? `principal #${b.principalId}`}
+                </Mono>
+                <Title numberOfLines={1}>{b.name}</Title>
+              </View>
+              <StatusBadge status="success" label="Aktif" style={styles.activeBadge} />
+            </View>
+
+            {b.promo ? (
+              <View style={styles.promoPill}>
+                <PromoIcon size={14} color="#111827" />
+                <LabelSm style={styles.promoText} numberOfLines={2}>{b.promo}</LabelSm>
+              </View>
+            ) : null}
+
+            <View style={styles.priceGrid}>
+              {([['KARTON', b.priceKarton], ['BOX', b.priceBox], ['PCS', b.pricePcs]] as const).map(([unit, price]) => (
+                <View key={unit} style={styles.priceCell}>
+                  <LabelSm style={styles.priceLabel}>{unit}</LabelSm>
+                  <Mono style={styles.priceValue}>{formatCurrency(price)}</Mono>
+                </View>
+              ))}
+            </View>
+          </Card>
+        )}
+        ListEmptyComponent={
+          <Card variant="outlined" padding="lg">
+            <BodySm>Tidak ada produk yang cocok.</BodySm>
+          </Card>
+        }
+        contentContainerStyle={styles.listContent}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#111827']} />}
-        showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-      >
-        {/* Top app bar + search + principal filters */}
-        <View style={styles.header}>
-          <View style={styles.headerRow}>
-            <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} accessibilityLabel="Kembali">
-              <BackIcon size={20} color="#111827" />
-            </TouchableOpacity>
-            <HeadlineMd style={styles.headerTitle} numberOfLines={1}>Product Catalog</HeadlineMd>
-          </View>
-
-          <View style={styles.searchBox}>
-            <SearchIcon size={20} color="#475569" />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Cari nama produk atau principal..."
-              placeholderTextColor="#94A3B8"
-              value={search}
-              onChangeText={setSearch}
-              returnKeyType="search"
-            />
-          </View>
-
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillRow}>
-            <TouchableOpacity
-              onPress={() => setPrincipalFilter('all')}
-              style={[styles.pill, principalFilter === 'all' && styles.pillActive]}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: principalFilter === 'all' }}
-            >
-              <LabelSm style={{ color: principalFilter === 'all' ? '#FFFFFF' : '#475569' }}>
-                Semua ({activeCount})
-              </LabelSm>
-            </TouchableOpacity>
-            {(data?.principals ?? []).map((p) => (
-              <TouchableOpacity
-                key={p.id}
-                onPress={() => setPrincipalFilter(p.id)}
-                style={[styles.pill, principalFilter === p.id && styles.pillActive]}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: principalFilter === p.id }}
-              >
-                <LabelSm style={{ color: principalFilter === p.id ? '#FFFFFF' : '#475569' }}>
-                  {p.name}
-                </LabelSm>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
-
-        {/* Multi-unit SKU cards */}
-        <View style={styles.list}>
-          {brands.map((b) => (
-            <Card key={b.id} variant="outlined" padding="lg" style={styles.card}>
-              <View style={styles.cardHeader}>
-                <View style={styles.cardTitle}>
-                  <Mono numberOfLines={1}>
-                    SKU-{b.id} • {principalNames.get(b.principalId) ?? `principal #${b.principalId}`}
-                  </Mono>
-                  <Title numberOfLines={1}>{b.name}</Title>
-                </View>
-                <StatusBadge status="success" label="Aktif" style={styles.activeBadge} />
-              </View>
-
-              {b.promo ? (
-                <View style={styles.promoPill}>
-                  <PromoIcon size={14} color="#111827" />
-                  <LabelSm style={styles.promoText} numberOfLines={2}>{b.promo}</LabelSm>
-                </View>
-              ) : null}
-
-              <View style={styles.priceGrid}>
-                {([['KARTON', b.priceKarton], ['BOX', b.priceBox], ['PCS', b.pricePcs]] as const).map(([unit, price]) => (
-                  <View key={unit} style={styles.priceCell}>
-                    <LabelSm style={styles.priceLabel}>{unit}</LabelSm>
-                    <Mono style={styles.priceValue}>{formatCurrency(price)}</Mono>
-                  </View>
-                ))}
-              </View>
-            </Card>
-          ))}
-
-          {brands.length === 0 && (
-            <Card variant="outlined" padding="lg">
-              <BodySm>Tidak ada produk yang cocok.</BodySm>
-            </Card>
-          )}
-        </View>
-      </ScrollView>
+        initialNumToRender={6}
+        maxToRenderPerBatch={6}
+        windowSize={7}
+        removeClippedSubviews
+      />
 
       {/* Bottom action */}
       <View style={styles.footer}>
@@ -197,7 +203,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0',
   },
   pillActive: { backgroundColor: '#111827', borderColor: '#111827' },
-  list: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 24, gap: 12 },
+  listContent: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 24, gap: 12 },
   card: { gap: 8 },
   cardHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
   cardTitle: { flex: 1, minWidth: 0, gap: 2 },

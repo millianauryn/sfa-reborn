@@ -82,6 +82,17 @@ export function ArCollectionScreen() {
   const activeOutletId = outletId ?? outlets[0]?.id ?? null;
   const activeOutlet = outlets.find((o) => o.id === activeOutletId);
 
+  // Built once per outlet list instead of on every render (6k+ outlets).
+  const outletOptions = useMemo(
+    () => outlets.map((o) => ({
+      id: o.id,
+      label: `${o.id} • ${o.name}`,
+      sublabel: o.city ?? undefined,
+      selected: o.id === activeOutletId,
+    })),
+    [outlets, activeOutletId],
+  );
+
   const { data: ar, refetch } = useQuery<ArResponse>({
     queryKey: ['ar', activeOutletId],
     queryFn: () => api.get(`/ar?outlet_id=${activeOutletId}`),
@@ -494,12 +505,7 @@ export function ArCollectionScreen() {
         visible={pickerOpen}
         title="Pilih Outlet"
         placeholder="Cari outlet…"
-        options={outlets.map((o) => ({
-          id: o.id,
-          label: `${o.id} • ${o.name}`,
-          sublabel: o.city ?? undefined,
-          selected: o.id === activeOutletId,
-        }))}
+        options={outletOptions}
         emptyText="Outlet tidak ditemukan."
         onSelect={(id) => { setOutletId(Number(id)); setSelected([]); setPartialAmount(''); setFormError(null); }}
         onClose={() => setPickerOpen(false)}

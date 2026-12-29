@@ -8,6 +8,7 @@ import { api } from '../../utils/api';
 import { useOffline } from '../../hooks/useOffline';
 import { useAuthStore } from '../../stores';
 import { Card } from '../../components/Card';
+import { PickerField } from '../../components/PickerField';
 import { StatusBadge } from '../../components/Badge';
 import { HeadlineMd, Title, BodySm, Label, LabelSm, Mono, FONT } from '../../components/Typography';
 import { BackIcon, ChevronDownIcon, EditIcon, PackageIcon, PlusIcon } from '../../components/Icons';
@@ -192,19 +193,13 @@ export function StockLocationScreen() {
             <Title>Input Stock</Title>
           </View>
 
-          <LabelSm style={styles.fieldLabel}>Produk</LabelSm>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-            {brands.map((b) => (
-              <TouchableOpacity
-                key={b.id}
-                onPress={() => setProductId((prev) => (prev === b.id ? null : b.id))}
-                style={[styles.chip, productId === b.id && styles.chipActive]}
-              >
-                <LabelSm style={{ color: productId === b.id ? '#FFFFFF' : '#475569' }}>{b.name}</LabelSm>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-          {brands.length === 0 && <BodySm>Data produk belum tersedia.</BodySm>}
+          <PickerField
+            label="Produk"
+            value={productId}
+            items={brands.map((b) => ({ id: b.id, label: b.name }))}
+            onSelect={setProductId}
+            placeholder={brands.length === 0 ? 'Data produk belum tersedia' : 'Pilih produk'}
+          />
 
           <LabelSm style={styles.fieldLabel}>Qty</LabelSm>
           <TextInput

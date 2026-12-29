@@ -76,6 +76,10 @@ export function SearchableSelect({
             keyExtractor={(o) => String(o.id)}
             keyboardShouldPersistTaps="handled"
             ListEmptyComponent={<BodySm style={styles.empty}>{emptyText}</BodySm>}
+            initialNumToRender={8}
+            maxToRenderPerBatch={8}
+            windowSize={7}
+            removeClippedSubviews
             renderItem={({ item }) => (
               <TouchableOpacity
                 style={[styles.row, item.selected && styles.rowSelected]}

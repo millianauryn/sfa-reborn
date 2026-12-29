@@ -10,6 +10,7 @@ import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
 import { StatusBadge } from '../../components/Badge';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { PickerField } from '../../components/PickerField';
 import { SearchableSelect } from '../../components/SearchableSelect';
 import { HeadlineMd, Title, BodySm, Label, LabelSm, Mono, FONT } from '../../components/Typography';
 import { CalendarIcon, GpsIcon, AlertIcon, ActivityIcon, ChevronRightIcon, BackIcon } from '../../components/Icons';
@@ -377,20 +378,13 @@ export function CallPlanScreen() {
           {/* Outlet selector — links the visit input to a fixed outlet location */}
           {outlets.length > 0 && (
             <View style={styles.outletBlock}>
-              <LabelSm style={styles.muted}>Kunjungan outlet (opsional):</LabelSm>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.outletScroll}>
-                {outlets.map((o) => (
-                  <TouchableOpacity
-                    key={o.id}
-                    onPress={() => setSelectedOutletId((prev) => (prev === o.id ? null : o.id))}
-                    style={[styles.outletChip, selectedOutletId === o.id && styles.outletChipActive]}
-                  >
-                    <LabelSm style={{ color: selectedOutletId === o.id ? '#FFFFFF' : '#475569' }}>
-                      {o.name}
-                    </LabelSm>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
+              <PickerField
+                label="Kunjungan outlet (opsional)"
+                value={selectedOutletId}
+                items={outlets.map((o) => ({ id: o.id, label: o.name }))}
+                onSelect={setSelectedOutletId}
+                placeholder="Pilih outlet (opsional)"
+              />
             </View>
           )}
 

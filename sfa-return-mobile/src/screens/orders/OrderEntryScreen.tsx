@@ -129,9 +129,9 @@ export function OrderEntryScreen() {
     queryFn: () => api.get<CallPlansResponse>(`/call-plans?date=${todayStr}&salesman=${encodeURIComponent(salesman)}`),
     enabled: !!salesman,
   });
-  const assignedOutlets = (plansData?.plans ?? [])
+  const assignedOutlets = useMemo(() => (plansData?.plans ?? [])
     .map((p) => outlets.find((o) => o.id === p.outletId))
-    .filter((o): o is OutletsResponse['outlets'][number] => !!o);
+    .filter((o): o is OutletsResponse['outlets'][number] => !!o), [plansData, outlets]);
   useEffect(() => {
     if (outletId == null && assignedOutlets.length > 0) setOutletId(assignedOutlets[0].id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -145,10 +145,10 @@ export function OrderEntryScreen() {
 
   // ESKA pattern: an order outside today's PJP plan (e.g. out-of-town outlet)
   // is still allowed, but flagged non-PJP for supervisor review.
-  const selectableOutlets = [
+  const selectableOutlets = useMemo(() => [
     ...assignedOutlets,
     ...outlets.filter((o) => !assignedOutlets.some((a) => a.id === o.id)),
-  ];
+  ], [assignedOutlets, outlets]);
   const selectedPlan = (plansData?.plans ?? []).find((p) => p.outletId === outletId);
   const visitStartedHere = (selectedPlan?.status === 'visited')
     || currentOutlet?.id === outletId
@@ -161,14 +161,24 @@ export function OrderEntryScreen() {
     queryFn: () => api.get<CatalogMasterData>('/master-data'),
     staleTime: 600_000,
   });
-  const catalog = (catalogData?.brands ?? []).filter((b) => b.isActive === 1);
+  const catalog = useMemo(
+    () => (catalogData?.brands ?? []).filter((b) => b.isActive === 1),
+    [catalogData],
+  );
   const principals = catalogData?.principals ?? [];
   const [principalFilter, setPrincipalFilter] = useState<number | 'all'>('all');
-  const catalogByPrincipal = catalog.filter((b) =>
-    principalFilter === 'all' || b.principalId === principalFilter);
+  const catalogByPrincipal = useMemo(
+    () => catalog.filter((b) => principalFilter === 'all' || b.principalId === principalFilter),
+    [catalog, principalFilter],
+  );
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
 
-  const brandById = (id: number) => catalog.find((b) => b.id === id);
+  // O(1) product lookup: the previous `.find` per line made every keystroke
+  // scan the full 15k catalog.
+  const brandById = useMemo(() => {
+    const m = new Map(catalog.map((b) => [b.id, b] as const));
+    return (id: number) => m.get(id);
+  }, [catalog]);
   const orderTotal = orderItems.reduce(
     (sum, it) => sum + lineTotal(brandById(it.productId)!, it), 0,
   );
@@ -422,6 +432,26 @@ export function OrderEntryScreen() {
   const bonusTotal = Object.values(bonusQty).reduce((sum, q) => sum + q, 0);
   const principalName = (principalId: number) =>
     principals.find((p) => p.id === principalId)?.name;
+
+  // Picker option lists are built once per relevant change, not per render:
+  // 15k products / 6k outlets made every keystroke in this form allocate anew.
+  const outletOptions = useMemo(
+    () => selectableOutlets.map((o) => ({
+      id: o.id,
+      label: `${o.id} • ${o.name}`,
+      selected: o.id === outletId,
+    })),
+    [selectableOutlets, outletId],
+  );
+  const productOptions = useMemo(
+    () => catalogByPrincipal.map((b) => ({
+      id: b.id,
+      label: b.name,
+      sublabel: `${principalName(b.principalId) ?? 'Tanpa principal'} • Ktn ${formatCurrency(b.priceKarton ?? 0)} • Box ${formatCurrency(b.priceBox ?? 0)} • Pcs ${formatCurrency(b.pricePcs ?? 0)}`,
+      selected: orderItems.some((it) => it.productId === b.id),
+    })),
+    [catalogByPrincipal, orderItems], // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   return (
     <View style={styles.container}>
@@ -989,11 +1019,7 @@ export function OrderEntryScreen() {
         visible={picker === 'outlet'}
         title="Pilih Outlet"
         placeholder="Cari outlet…"
-        options={selectableOutlets.map((o) => ({
-          id: o.id,
-          label: `${o.id} • ${o.name}`,
-          selected: o.id === outletId,
-        }))}
+        options={outletOptions}
         emptyText="Outlet tidak ditemukan."
         onSelect={(id) => setOutletId(Number(id))}
         onClose={() => setPicker(null)}
@@ -1015,12 +1041,7 @@ export function OrderEntryScreen() {
         title="Pilih Produk"
         placeholder="Cari SKU atau nama produk…"
         multi
-        options={catalogByPrincipal.map((b) => ({
-          id: b.id,
-          label: b.name,
-          sublabel: `${principalName(b.principalId) ?? 'Tanpa principal'} • Ktn ${formatCurrency(b.priceKarton ?? 0)} • Box ${formatCurrency(b.priceBox ?? 0)} • Pcs ${formatCurrency(b.pricePcs ?? 0)}`,
-          selected: orderItems.some((it) => it.productId === b.id),
-        }))}
+        options={productOptions}
         emptyText="Produk tidak ditemukan."
         onSelect={(id) => toggleProduct(Number(id))}
         onClose={() => setPicker(null)}

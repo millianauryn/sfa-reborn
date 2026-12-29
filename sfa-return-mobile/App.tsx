@@ -27,10 +27,13 @@ const queryClient = new QueryClient({
 export default function App() {
   // Inter is the single global font: every typography variant and input
   // style references one of these families.
+  // Never block render on fonts: a slow or failed font load used to leave the
+  // root as `null` (black screen on cold start). The app renders immediately
+  // and swaps to Inter the moment it arrives.
   const [fontsLoaded] = useFonts({
     Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold,
   });
-  if (!fontsLoaded) return null;
+  void fontsLoaded;
 
   return (
     <QueryClientProvider client={queryClient}>

@@ -8,6 +8,7 @@ import { api } from '../../utils/api';
 import { useOffline } from '../../hooks/useOffline';
 import { useOfflineStore } from '../../stores';
 import { Card } from '../../components/Card';
+import { PickerField } from '../../components/PickerField';
 import { HeadlineMd, Title, BodySm, Label, LabelSm, Mono, FONT } from '../../components/Typography';
 import { BackIcon, ChevronSingleRightIcon, ReturnIcon, WarningIcon } from '../../components/Icons';
 import { enqueue } from '../../services/offlineQueue';
@@ -180,47 +181,24 @@ export function ReturnsScreen() {
 
         <Card variant="outlined" padding="lg" style={styles.formCard}>
           <View style={styles.fieldGroup}>
-            <LabelSm>Pilih Outlet</LabelSm>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-              {outlets.map((o) => {
-                const active = activeOutletId === o.id;
-                return (
-                  <TouchableOpacity
-                    key={o.id}
-                    onPress={() => setOutletId(o.id)}
-                    style={[styles.chip, active && styles.chipActive]}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                  >
-                    <LabelSm numberOfLines={1} style={active ? styles.chipTextActive : styles.chipTextInactive}>
-                      {o.name}
-                    </LabelSm>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
+            <PickerField
+              label="Pilih Outlet"
+              value={activeOutletId}
+              items={outlets.map((o) => ({ id: o.id, label: o.name }))}
+              onSelect={(id) => setOutletId(id)}
+              placeholder="Pilih outlet"
+              clearable={false}
+            />
           </View>
 
           <View style={styles.fieldGroup}>
-            <LabelSm>Pilih Produk</LabelSm>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-              {brands.map((b) => {
-                const active = productId === b.id;
-                return (
-                  <TouchableOpacity
-                    key={b.id}
-                    onPress={() => setProductId((prev) => (prev === b.id ? null : b.id))}
-                    style={[styles.chip, active && styles.chipActive]}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                  >
-                    <LabelSm numberOfLines={1} style={active ? styles.chipTextActive : styles.chipTextInactive}>
-                      {b.name}
-                    </LabelSm>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
+            <PickerField
+              label="Pilih Produk"
+              value={productId}
+              items={brands.map((b) => ({ id: b.id, label: b.name }))}
+              onSelect={setProductId}
+              placeholder="Pilih produk"
+            />
           </View>
 
           <View style={styles.fieldGroup}>
