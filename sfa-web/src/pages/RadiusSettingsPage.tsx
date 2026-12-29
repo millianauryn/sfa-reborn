@@ -340,21 +340,35 @@ export default function RadiusSettingsPage() {
                     <input aria-label="Longitude kantor" inputMode="decimal" value={branchLng} onChange={(e) => setBranchLng(e.target.value)} placeholder="114.5944" className={inputCls} />
                   </label>
                 </div>
-                <label className="flex flex-col gap-1">
+                <div className="flex flex-col gap-1">
                   <span className="font-label text-label-sm text-light-on-surface-variant">Radius Kantor Cabang (m, kosong = default {officeDefault})</span>
-                  <input aria-label="Radius kantor cabang" inputMode="numeric" value={branchRadius} onChange={(e) => setBranchRadius(e.target.value)} placeholder={String(officeDefault)} className={inputCls} />
-                  <input
-                    aria-label="Slider radius kantor cabang"
-                    type="range"
-                    min={10}
-                    max={1000}
-                    step={10}
-                    value={officeRadiusPreview}
-                    onChange={(e) => setBranchRadius(e.target.value)}
-                    className="w-full accent-[#111827] cursor-pointer"
-                  />
+                  <div className="flex items-center gap-2">
+                    <input
+                      aria-label="Slider radius kantor cabang"
+                      type="range"
+                      min={10}
+                      max={1000}
+                      step={10}
+                      value={officeRadiusPreview}
+                      onChange={(e) => setBranchRadius(e.target.value)}
+                      className="flex-1 min-w-24 accent-[#111827] cursor-pointer"
+                    />
+                    <input
+                      aria-label="Radius kantor cabang dalam meter, bisa diketik"
+                      type="number"
+                      min={10}
+                      max={5000}
+                      step={10}
+                      value={branchRadius}
+                      onChange={(e) => setBranchRadius(e.target.value)}
+                      onBlur={(e) => { if (e.target.value.trim() !== '' && parseRadius(e.target.value) == null) setBranchRadius(String(officeDefault)); }}
+                      placeholder={String(officeDefault)}
+                      className={`${inputCls} w-20 text-right`}
+                    />
+                    <span className="font-body text-body-sm text-light-on-surface-variant">m</span>
+                  </div>
                   <span className="font-body text-body-sm tabular-nums text-light-on-surface-variant">Preview: {officeRadiusPreview} m (belum tersimpan)</span>
-                </label>
+                </div>
                 <button type="button" onClick={saveBranch} className={`${saveBtnCls} self-start`}>Simpan Kantor</button>
               </>
             )}

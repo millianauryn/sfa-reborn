@@ -297,8 +297,8 @@ export default function TerritoriesPage() {
             </MapView>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <label htmlFor="branch-radius-slider" className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Radius Kantor</label>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <label htmlFor="branch-radius-slider" className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant shrink-0 w-28">Radius Kantor</label>
             <input
               id="branch-radius-slider"
               type="range"
@@ -308,9 +308,26 @@ export default function TerritoriesPage() {
               value={radiusDraft}
               onChange={(e) => setRadiusDraft(Number(e.target.value))}
               disabled={!mapBranch}
-              className="flex-1 min-w-40 accent-[#111827] cursor-pointer disabled:cursor-not-allowed"
+              className="flex-1 min-w-32 max-w-sm accent-[#111827] cursor-pointer disabled:cursor-not-allowed"
             />
-            <span className="font-mono text-mono-md tabular-nums text-light-on-surface w-24 text-right">{radiusDraft} m</span>
+            <span className="inline-flex items-center gap-1 shrink-0">
+              <input
+                aria-label="Radius kantor dalam meter, bisa diketik"
+                type="number"
+                min={10}
+                max={5000}
+                step={10}
+                value={radiusDraft}
+                disabled={!mapBranch}
+                onChange={(e) => setRadiusDraft(Number(e.target.value))}
+                onBlur={(e) => {
+                  const n = Number(e.target.value);
+                  setRadiusDraft(Number.isFinite(n) ? Math.min(5000, Math.max(10, Math.round(n))) : officeDefault);
+                }}
+                className="h-8 w-20 rounded-DEFAULT border border-light-outline-variant px-2.5 font-body text-body-sm tabular-nums text-right focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal disabled:opacity-60"
+              />
+              <span className="font-body text-body-sm text-light-on-surface-variant">m</span>
+            </span>
             <button
               type="button"
               onClick={saveBranchRadius}
