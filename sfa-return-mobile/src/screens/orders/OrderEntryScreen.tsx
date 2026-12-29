@@ -21,6 +21,7 @@ import { getCurrentLocation, gpsStatusLabel, type GpsFix } from '../../services/
 import { enqueue } from '../../services/offlineQueue';
 import { isDayClosed, DAY_CLOSED_MESSAGE, useGeofenceStore } from '../../services/geofence';
 import { formatCurrency, isValidPeriod, parseMoney } from '../../utils/formatters';
+import { compressPhotoUri } from '../../utils/compressPhoto';
 
 interface OutletsResponse { outlets: Array<{ id: number; name: string }> }
 interface CallPlanRow { id: number; outletId: number | null; outletName: string | null; status: string; isPjp: number }
@@ -331,9 +332,9 @@ export function OrderEntryScreen() {
       Alert.alert('Kamera', 'Izin kamera ditolak.');
       return;
     }
-    const result = await ImagePicker.launchCameraAsync({ quality: 0.7 });
+    const result = await ImagePicker.launchCameraAsync({ quality: 0.6 });
     if (!result.canceled && result.assets?.[0]?.uri) {
-      setPhotoUri(result.assets[0].uri);
+      setPhotoUri(await compressPhotoUri(result.assets[0].uri));
     }
   };
 

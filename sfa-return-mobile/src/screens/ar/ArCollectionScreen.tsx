@@ -17,6 +17,7 @@ import { BackIcon, CheckIcon, ChevronDownIcon, ChevronSingleRightIcon, SuccessIc
 import { enqueue } from '../../services/offlineQueue';
 import { isDayClosed, DAY_CLOSED_MESSAGE } from '../../services/geofence';
 import { formatCurrency, formatDate } from '../../utils/formatters';
+import { compressPhotoUri } from '../../utils/compressPhoto';
 
 interface OutletsResponse { outlets: Array<{ id: number; name: string; city: string | null }> }
 interface ArInvoice {
@@ -122,8 +123,8 @@ export function ArCollectionScreen() {
   const takeProofPhoto = async () => {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) return Alert.alert('Kamera', 'Izin kamera ditolak.');
-    const result = await ImagePicker.launchCameraAsync({ quality: 0.7 });
-    if (!result.canceled && result.assets?.[0]?.uri) setProofUri(result.assets[0].uri);
+    const result = await ImagePicker.launchCameraAsync({ quality: 0.6 });
+    if (!result.canceled && result.assets?.[0]?.uri) setProofUri(await compressPhotoUri(result.assets[0].uri));
   };
 
   const recordPayment = async () => {

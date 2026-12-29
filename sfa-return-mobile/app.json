@@ -2,7 +2,7 @@
   "expo": {
     "name": "SFA Return",
     "slug": "sfa-return-mobile",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "runtimeVersion": { "policy": "appVersion" },
     "updates": {
       "url": "https://u.expo.dev/64d89896-3761-4148-8ecb-d7baa29299f8",
