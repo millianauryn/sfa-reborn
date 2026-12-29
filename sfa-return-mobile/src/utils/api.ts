@@ -29,13 +29,35 @@ export interface LoginResponse {
   token: string;
 }
 
-class ApiError extends Error {
+export class ApiError extends Error {
   code: string;
   status: number;
   constructor(message: string, code: string, status: number) {
     super(message);
     this.code = code;
     this.status = status;
+  }
+}
+
+export const NETWORK_ERROR_MESSAGE =
+  'Tidak dapat terhubung ke server. Periksa koneksi USB/internet, aplikasi akan mencoba lagi otomatis.';
+
+export function isNetworkError(error: unknown): boolean {
+  if (error instanceof ApiError) return error.status === 0;
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  return /network request failed|fetch failed|connectexception|failed to connect|network error|aborted|timeout/i.test(msg);
+}
+
+const ATTEMPT_TIMEOUT_MS = 15_000;
+const GET_RETRY_DELAYS_MS = [800, 2000, 4500];
+
+async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ATTEMPT_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -50,18 +72,40 @@ async function request<T = any>(
   };
   if (authToken) headers.Authorization = `Bearer ${authToken}`;
 
-  const response = await fetch(url, { ...options, headers, credentials: 'include' });
-  if (!response.ok) {
-    let code = 'REQUEST_FAILED';
-    let message = `HTTP ${response.status}`;
+  const method = (options.method ?? 'GET').toUpperCase();
+  // Idempotent verbs retry with backoff so a dropped USB link or a backend
+  // restart heals itself instead of surfacing raw ConnectException text.
+  const delays = method === 'GET' ? GET_RETRY_DELAYS_MS
+    : method === 'DELETE' || method === 'PUT' ? [1000]
+    : [];
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt <= delays.length; attempt++) {
     try {
-      const body = await response.json();
-      code = body?.error?.code || code;
-      message = body?.error?.message || message;
-    } catch { /* non-JSON error body */ }
-    throw new ApiError(message, code, response.status);
+      const response = await fetchWithTimeout(url, { ...options, headers, credentials: 'include' });
+      if (!response.ok) {
+        let code = 'REQUEST_FAILED';
+        let message = `HTTP ${response.status}`;
+        try {
+          const body = await response.json();
+          code = body?.error?.code || code;
+          message = body?.error?.message || message;
+        } catch { /* non-JSON error body */ }
+        throw new ApiError(message, code, response.status);
+      }
+      return response.json() as Promise<T>;
+    } catch (e) {
+      if (e instanceof ApiError) throw e;
+      lastError = e;
+      if (attempt < delays.length) {
+        await new Promise((r) => setTimeout(r, delays[attempt]));
+        continue;
+      }
+    }
   }
-  return response.json() as Promise<T>;
+  if (isNetworkError(lastError)) {
+    throw new ApiError(NETWORK_ERROR_MESSAGE, 'NETWORK_ERROR', 0);
+  }
+  throw lastError;
 }
 
 export const api = {
@@ -70,9 +114,15 @@ export const api = {
   postForm: async <T = any>(endpoint: string, form: FormData): Promise<T> => {
     const headers: Record<string, string> = {};
     if (authToken) headers.Authorization = `Bearer ${authToken}`;
-    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-      method: 'POST', body: form, headers, credentials: 'include',
-    });
+    let response: Response;
+    try {
+      response = await fetchWithTimeout(`${API_BASE_URL}${endpoint}`, {
+        method: 'POST', body: form, headers, credentials: 'include',
+      });
+    } catch (e) {
+      if (isNetworkError(e)) throw new ApiError(NETWORK_ERROR_MESSAGE, 'NETWORK_ERROR', 0);
+      throw e;
+    }
     if (!response.ok) {
       let message = `HTTP ${response.status}`;
       try {

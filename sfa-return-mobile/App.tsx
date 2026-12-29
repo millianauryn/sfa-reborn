@@ -8,6 +8,7 @@ import {
   Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold,
 } from '@expo-google-fonts/inter';
 import { AppNavigator } from './src/navigation/AppNavigator';
+import { ApiError } from './src/utils/api';
 import { AuthProvider } from './src/context/AuthContext';
 import { OfflineProvider } from './src/hooks/useOffline';
 import { GeofenceGate } from './src/services/GeofenceGate';
@@ -18,7 +19,15 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 5 * 60 * 1000,
-      retry: 1,
+      // Network/5xx failures retry with backoff (a dropped USB link or a
+      // backend restart should heal itself); 4xx are real errors, no retry.
+      retry: (failureCount, error) => {
+        const status = error instanceof ApiError ? error.status : -1;
+        if (status === 0) return failureCount < 3;
+        if (status >= 500) return failureCount < 2;
+        return false;
+      },
+      retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 8000),
       refetchOnWindowFocus: false,
     },
   },
