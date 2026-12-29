@@ -350,8 +350,34 @@ export default function VisitsMap() {
       qtyByKey.set(key, acc);
     }
 
-    return inRange
-      .filter((s) => s.type === 'visit')
+    // One salesman visits an outlet at most once a day: repeated geofence
+    // fragments at the same outlet (GPS jitter, mock walks, re-entries after
+    // classification) collapse into a single visit row — first start, last
+    // end (open if any fragment is open), summed duration.
+    const mergedVisits: TimeSession[] = [];
+    {
+      const groups = new Map<string, TimeSession[]>();
+      for (const s of inRange) {
+        if (s.type !== 'visit') continue;
+        const key = `${s.salesman ?? ''}|${s.date}|${s.outletId ?? `null-${s.id}`}`;
+        const list = groups.get(key) ?? [];
+        list.push(s);
+        groups.set(key, list);
+      }
+      for (const frags of groups.values()) {
+        const sorted = frags.slice().sort((a, b) => new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime());
+        const first = sorted[0];
+        const anyOpen = sorted.some((f) => f.endedAt == null);
+        mergedVisits.push({
+          ...first,
+          startedAt: first.startedAt,
+          endedAt: anyOpen ? null : sorted[sorted.length - 1].endedAt,
+          durationMs: sorted.reduce((sum, f) => sum + (f.durationMs ?? 0), 0),
+        });
+      }
+    }
+
+    return mergedVisits
       .map((s) => {
         const list = (bySalesmanDay.get(`${s.salesman ?? ''}|${s.date}`) ?? []).slice()
           .sort((a, b) => new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime());
@@ -656,7 +682,7 @@ export default function VisitsMap() {
                     stay narrow and the table fits without wide scrolling. */}
                 <tr className="bg-cool-alabaster border-b border-light-outline-variant text-light-on-surface-variant">
                   <th colSpan={3} className="py-1 px-1 font-label text-[10px] leading-tight uppercase tracking-wider text-left">Salesman</th>
-                  <th colSpan={2} className="py-1 px-1 font-label text-[10px] leading-tight uppercase tracking-wider text-left">Outlet</th>
+                  <th colSpan={3} className="py-1 px-1 font-label text-[10px] leading-tight uppercase tracking-wider text-left">Outlet</th>
                   <th colSpan={6} className="py-1 px-1 font-label text-[10px] leading-tight uppercase tracking-wider text-left">Waktu</th>
                   <th colSpan={4} className="py-1 px-1 pr-2 font-label text-[10px] leading-tight uppercase tracking-wider text-right">Order</th>
                 </tr>
@@ -664,6 +690,7 @@ export default function VisitsMap() {
                   <th className="py-1 pl-2 pr-0.5 font-label text-[11px] leading-[1.15] w-7"></th>
                   <th className="py-1 px-1 font-label text-[11px] leading-[1.15]">Salesman ID</th>
                   <th className="py-1 px-1 font-label text-[11px] leading-[1.15]">Salesman Name</th>
+                  <th className="py-1 px-1 font-label text-[11px] leading-[1.15]">Map</th>
                   <th className="py-1 px-1 font-label text-[11px] leading-[1.15]">Outlet ID</th>
                   <th className="py-1 px-1 font-label text-[11px] leading-[1.15] min-w-36">Outlet Name</th>
                   <th className="py-1 px-1 font-label text-[11px] leading-[1.15]">Start</th>
@@ -681,22 +708,22 @@ export default function VisitsMap() {
               <tbody className="divide-y divide-light-outline-variant">
                 {dayGroups.length === 0 && (
                   <tr>
-                    <td colSpan={15} className="py-6 text-center font-body text-body-sm text-light-on-surface-variant">
+                    <td colSpan={16} className="py-6 text-center font-body text-body-sm text-light-on-surface-variant">
                       Belum ada kunjungan tercatat pada filter ini.
                     </td>
                   </tr>
                 )}
-                {dayGroups.map((g) => {
+                {dayGroups.map((g, gi) => {
                   const showDetail = salesman !== 'all' || expanded.has(g.key);
                   const isOpen = salesman !== 'all' || expanded.has(g.key);
                   const th = 'py-1 px-1 align-top font-mono text-[11px] leading-tight tabular-nums text-light-on-surface whitespace-nowrap';
                   return (
                     <Fragment key={g.key}>
                       <tr className="bg-enterprise-blue/10">
-                        <td colSpan={15} className="py-1 px-2 font-label text-[11px] leading-tight text-light-on-surface">{g.label}</td>
+                        <td colSpan={16} className="py-1 px-2 font-label text-[11px] leading-tight text-light-on-surface">{g.label}</td>
                       </tr>
                       {salesman === 'all' && (
-                        <tr className="bg-pure-white hover:bg-cool-alabaster">
+                        <tr className={`${gi % 2 ? 'bg-map-ground' : 'bg-pure-white'} hover:bg-cool-alabaster`}>
                           <td className="py-1 pl-2 pr-0.5 align-top">
                             <button
                               type="button"
@@ -722,6 +749,7 @@ export default function VisitsMap() {
                               </button>
                             ) : <span className="font-mono text-mono-sm text-light-on-surface-variant">-</span>}
                           </td>
+                          <td className="py-1 px-1 align-top font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">-</td>
                           <td className="py-1 px-1 align-top font-body text-[11px] leading-tight text-light-on-surface-variant">
                             PJP: <span className="tabular-nums text-light-on-surface">{g.pjp}</span>{'  '}
                             PJP Visit: <span className="tabular-nums text-light-on-surface">{g.pjpVisited}</span>{'  '}
@@ -748,7 +776,7 @@ export default function VisitsMap() {
                           <tr
                             key={s.id}
                             onClick={() => setSelectedId(s.id)}
-                            className={`cursor-pointer transition-colors duration-state-change ease-state-change ${isSelected ? 'bg-cool-alabaster' : 'bg-pure-white'} hover:bg-cool-alabaster`}
+                            className={`cursor-pointer transition-colors duration-state-change ease-state-change ${isSelected ? 'bg-cool-alabaster' : i % 2 ? 'bg-map-ground' : 'bg-pure-white'} hover:bg-cool-alabaster`}
                           >
                             <td className="py-1 pl-2 pr-0.5 align-top font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">{i + 1}.</td>
                             <td className="py-1 px-1 align-top font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">-</td>
@@ -764,12 +792,14 @@ export default function VisitsMap() {
                                   <Icon name="location_on" size={12} />
                                 </button>
                                 <span title={r.primaryTanda === 'paused' ? undefined : meta.label} className={`w-2 h-2 rounded-full shrink-0 ${r.primaryTanda === 'live' ? 'bg-gps-verified animate-pulse' : r.primaryTanda === 'paused' ? 'bg-warm-amber' : r.primaryTanda === 'break' ? 'bg-enterprise-blue' : 'bg-gps-verified'}`} />
-                                <span className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">{s.outletId ?? '-'}</span>
                               </div>
                             </td>
                             <td className="py-1 px-1 align-top">
+                              <span className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">{s.outletId ?? '-'}</span>
+                            </td>
+                            <td className="py-1 px-1 align-top">
                               <div className="flex flex-col items-start gap-0.5">
-                                <span title={s.outletName ?? r.outlet?.name ?? '-'} className={`font-label text-[11px] leading-tight whitespace-nowrap truncate max-w-[220px] ${r.hasOrder ? 'text-light-on-surface' : 'text-crimson-red'}`}>
+                                <span title={s.outletName ?? r.outlet?.name ?? '-'} className={`font-label text-[11px] leading-tight whitespace-nowrap truncate max-w-[220px] ${r.onRoute ? 'text-light-on-surface' : 'text-crimson-red'}`}>
                                   {s.outletName ?? r.outlet?.name ?? '-'}
                                 </span>
                                 {r.primaryTanda !== 'paused' && (
