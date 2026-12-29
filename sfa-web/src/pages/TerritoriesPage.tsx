@@ -76,6 +76,13 @@ export default function TerritoriesPage() {
   const effectiveLng = pendingPoint?.longitude ?? (mapBranch?.longitude != null ? Number(mapBranch.longitude) : null);
   const branchValid = effectiveLat != null && effectiveLng != null
     && Math.abs(effectiveLat) > 0.0001 && Math.abs(effectiveLng) > 0.0001;
+  // Draggable pin always exists: saved coords, the picked point, or a seed at
+  // the fallback city center that the admin drags to the real office.
+  const FALLBACK_POINT = { latitude: -3.3186, longitude: 114.5944 };
+  const pinPoint = pendingPoint
+    ?? (branchValid && effectiveLat != null && effectiveLng != null
+      ? { latitude: effectiveLat, longitude: effectiveLng }
+      : FALLBACK_POINT);
   useEffect(() => {
     if (mapBranch) setRadiusDraft(mapBranch.radiusM ?? officeDefault);
     setPendingPoint(null);
@@ -238,8 +245,8 @@ export default function TerritoriesPage() {
             <MapView
               ref={mapRef}
               key={mapBranch?.id ?? 'none'}
-              center={branchValid && effectiveLng != null && effectiveLat != null ? [effectiveLng, effectiveLat] : [114.5944, -3.3186]}
-              zoom={branchValid ? 15 : 11}
+              center={branchValid && effectiveLng != null && effectiveLat != null ? [effectiveLng, effectiveLat] : [FALLBACK_POINT.longitude, FALLBACK_POINT.latitude]}
+              zoom={branchValid ? 15 : 13}
               minZoom={3}
               maxZoom={19}
               theme="light"
@@ -256,11 +263,12 @@ export default function TerritoriesPage() {
                   linePaint={{ 'line-color': '#111827', 'line-width': 2 }}
                 />
               )}
-              {branchValid && effectiveLng != null && effectiveLat != null && (
+              {mapBranch && (
                 <MapMarker
-                  longitude={effectiveLng}
-                  latitude={effectiveLat}
+                  longitude={pinPoint.longitude}
+                  latitude={pinPoint.latitude}
                   draggable
+                  onDrag={({ lng, lat }) => setPendingPoint({ latitude: lat, longitude: lng })}
                   onDragEnd={({ lng, lat }) => { setPendingPoint({ latitude: lat, longitude: lng }); setRadiusMsg(null); }}
                 >
                   <MarkerContent>
@@ -271,9 +279,10 @@ export default function TerritoriesPage() {
                   <MarkerPopup closeButton>
                     <div style={{ fontFamily: 'Inter, sans-serif' }}>
                       <strong>Kantor {mapBranch.name}</strong><br />
-                      {effectiveLat.toFixed(6)}, {effectiveLng.toFixed(6)}<br />
+                      {pinPoint.latitude.toFixed(6)}, {pinPoint.longitude.toFixed(6)}<br />
                       Radius kantor: {radiusDraft} m<br />
                       Time travel dihitung setelah keluar radius ini.
+                      {!pendingPoint && !branchValid ? ' Seret pin ini ke lokasi kantor sebenarnya, lalu Simpan.' : ''}
                     </div>
                   </MarkerPopup>
                 </MapMarker>
@@ -281,7 +290,7 @@ export default function TerritoriesPage() {
               {!branchValid && mapBranch && (
                 <div className="absolute inset-0 flex items-center justify-center bg-pure-white/70 pointer-events-none">
                   <p className="font-body text-body-sm text-light-on-surface-variant px-6 text-center">
-                    Koordinat kantor {mapBranch.name} belum ada. Klik di peta untuk menaruh pin kantornya, seret pinnya untuk menyesuaikan, lalu Simpan.
+                    Koordinat kantor {mapBranch.name} belum ada. Pin hitam di tengah peta itu titik awalnya: seret pinnya (atau klik lokasi kantornya) untuk menunjuk kantor sebenarnya, lalu Simpan.
                   </p>
                 </div>
               )}
