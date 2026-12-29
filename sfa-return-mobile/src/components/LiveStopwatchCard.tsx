@@ -28,6 +28,7 @@ export function LiveStopwatchCard() {
   const istirahat = useGeofenceStore((s) => s.istirahat);
   const lastAccuracy = useGeofenceStore((s) => s.lastAccuracy);
   const goStarted = useGeofenceStore((s) => s.goStarted);
+  const atOffice = useGeofenceStore((s) => s.atOffice);
   const backToOfficeAt = useGeofenceStore((s) => s.backToOfficeAt);
   const fullDayAt = useGeofenceStore((s) => s.fullDayAt);
   const pressGo = useGeofenceStore((s) => s.pressGo);
@@ -49,7 +50,7 @@ export function LiveStopwatchCard() {
     return () => clearInterval(t);
   }, []);
 
-  const liveMs = goStarted && !fullDayAt && !backToOfficeAt ? Date.now() - sessionStart : 0;
+  const liveMs = goStarted && !fullDayAt && !backToOfficeAt && !atOffice ? Date.now() - sessionStart : 0;
 
   const modeMeta = {
     visit: { label: 'Kunjungan', color: '#16A34A', bg: '#F6FFF1', icon: <PackageIcon size={16} color="#16A34A" /> },
@@ -60,9 +61,11 @@ export function LiveStopwatchCard() {
     ? { label: 'Hari selesai', color: '#16A34A', bg: '#F6FFF1', icon: <ClockIcon size={16} color="#16A34A" /> }
     : backToOfficeAt && goStarted
       ? { label: 'Di Kantor', color: '#475569', bg: '#F1F5F9', icon: <ClockIcon size={16} color="#475569" /> }
-      : goStarted
-        ? modeMeta
-        : { label: 'Belum Mulai', color: '#475569', bg: '#F1F5F9', icon: <ClockIcon size={16} color="#475569" /> };
+      : atOffice && goStarted
+        ? { label: 'Di Kantor', color: '#475569', bg: '#F1F5F9', icon: <ClockIcon size={16} color="#475569" /> }
+        : goStarted
+          ? modeMeta
+          : { label: 'Belum Mulai', color: '#475569', bg: '#F1F5F9', icon: <ClockIcon size={16} color="#475569" /> };
 
   const perOutletList = Object.entries(perOutletToday)
     .sort((a, b) => b[1].ms - a[1].ms)

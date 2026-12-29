@@ -36,6 +36,7 @@ function LiveStrip({ onPress }: { onPress: () => void }) {
   const currentOutlet = useGeofenceStore((s) => s.currentOutlet);
   const sessionStart = useGeofenceStore((s) => s.sessionStart);
   const goStarted = useGeofenceStore((s) => s.goStarted);
+  const atOffice = useGeofenceStore((s) => s.atOffice);
   const backToOfficeAt = useGeofenceStore((s) => s.backToOfficeAt);
   const fullDayAt = useGeofenceStore((s) => s.fullDayAt);
   const [, forceTick] = useState(0);
@@ -44,10 +45,12 @@ function LiveStrip({ onPress }: { onPress: () => void }) {
     return () => clearInterval(t);
   }, []);
 
-  const liveMs = goStarted && !fullDayAt && !backToOfficeAt ? Date.now() - sessionStart : 0;
+  const liveMs = goStarted && !fullDayAt && !backToOfficeAt && !atOffice ? Date.now() - sessionStart : 0;
   const meta = fullDayAt
     ? { label: 'Hari selesai', color: '#16A34A' }
     : backToOfficeAt && goStarted
+      ? { label: 'Di Kantor', color: '#475569' }
+    : atOffice && goStarted
       ? { label: 'Di Kantor', color: '#475569' }
     : !goStarted
       ? { label: 'Belum mulai', color: '#475569' }

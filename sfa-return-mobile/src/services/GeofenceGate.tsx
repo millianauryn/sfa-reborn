@@ -4,7 +4,7 @@ import React, { useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useGeofenceStore } from './geofence';
 import { startBackgroundTracking, stopBackgroundTracking } from './backgroundLocation';
-import { registerBackgroundSync, disableBackgroundSync } from './backgroundSync';
+import { registerBackgroundSync } from './backgroundSync';
 
 export function GeofenceGate({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
@@ -26,8 +26,8 @@ export function GeofenceGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (isAuthenticated && !fullDayAt) {
       startBackgroundTracking();
-      // Sync is manual only: make sure no background job stays registered.
-      disableBackgroundSync();
+      // Auto-sync in background too: the queue drains without any manual tap.
+      void registerBackgroundSync();
     } else {
       stopBackgroundTracking();
     }

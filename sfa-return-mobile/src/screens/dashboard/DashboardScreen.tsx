@@ -56,6 +56,7 @@ export function DashboardScreen() {
   const geofenceMode = useGeofenceStore((s) => s.mode);
   const geofenceOutlet = useGeofenceStore((s) => s.currentOutlet);
   const goStarted = useGeofenceStore((s) => s.goStarted);
+  const atOffice = useGeofenceStore((s) => s.atOffice);
 
   useEffect(() => {
     let cancelled = false;
@@ -160,12 +161,14 @@ export function DashboardScreen() {
   const todayKey = new Date().toDateString();
   const geofenceLabel = !goStarted
     ? '⏱ Belum Mulai'
-    : geofenceMode === 'visit' && geofenceOutlet
-      ? `⏱ ${geofenceOutlet.name.slice(0, 18)}`
-      : geofenceMode === 'break'
-        ? '⏱ Istirahat'
-        : '⏱ Time Travel';
-  const geofenceColor = !goStarted
+    : atOffice
+      ? '⏱ Di Kantor'
+      : geofenceMode === 'visit' && geofenceOutlet
+        ? `⏱ ${geofenceOutlet.name.slice(0, 18)}`
+        : geofenceMode === 'break'
+          ? '⏱ Istirahat'
+          : '⏱ Time Travel';
+  const geofenceColor = !goStarted || atOffice
     ? '#475569'
     : geofenceMode === 'visit' ? '#16A34A' : geofenceMode === 'break' ? '#D97706' : '#1E40AF';
   const initials = (user?.username ?? 'S')

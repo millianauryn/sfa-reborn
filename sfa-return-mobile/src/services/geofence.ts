@@ -62,6 +62,7 @@ export interface GeofenceState {
   lastAccuracy: number | null;
   goStarted: boolean;           // work day started (Go pressed or first outlet)
   goAt: number | null;
+  atOffice: boolean;            // inside office radius, pre-first-visit: nothing bills
   startVisitAt: number | null;  // first outlet entry: GPS recording window opens
   backToOfficeAt: number | null;
   fullDayAt: number | null;
@@ -88,6 +89,9 @@ let outletsLoaded = false;
 // no valid coordinates configured (travel then bills from Go, fallback).
 let officeRef: OfficeRef | null = null;
 let officeExited = false;
+// Consecutive fixes estimated outside the office radius; exit is only
+// confirmed after 2 of them so one drifting indoor fix cannot start billing.
+let outsideOfficeCount = 0;
 
 // The work day starts on Go (or at the first outlet) and survives restarts.
 const GO_KEY = 'sfa_go_started';
@@ -180,6 +184,42 @@ async function flushUnsyncedSessions(): Promise<void> {
   } catch { /* non-critical */ }
 }
 
+let officeLoadInFlight = false;
+
+/** Office anchor: the signed-in user's branch (position -> branch). Retryable:
+ *  a transient failure at startup must not disable the office gate all day. */
+async function loadOffice(): Promise<void> {
+  if (officeRef || officeLoadInFlight) return;
+  officeLoadInFlight = true;
+  try {
+    const { useAuthStore } = await import('../stores');
+    const posId = useAuthStore.getState().user?.positionId;
+    const [masterRes, posRes, settingsRes] = await Promise.allSettled([
+      api.get<{ branches: Array<{ id: number; latitude: number | null; longitude: number | null; radiusM: number | null }> }>('/master-data'),
+      posId != null
+        ? api.get<{ positions: Array<{ id: number; branchId: number | null }> }>('/positions')
+        : Promise.reject(new Error('no position')),
+      api.get<{ officeRadiusDefault: number }>('/settings'),
+    ]);
+    if (masterRes.status !== 'fulfilled') return;
+    const officeDefault = settingsRes.status === 'fulfilled'
+      ? (settingsRes.value.officeRadiusDefault ?? OFFICE_RADIUS_M)
+      : OFFICE_RADIUS_M;
+    const positions = posRes.status === 'fulfilled' ? posRes.value.positions : undefined;
+    const branchId = positions?.find((p) => Number(p.id) === Number(posId))?.branchId ?? null;
+    const branch = branchId != null ? (masterRes.value.branches ?? []).find((b) => Number(b.id) === Number(branchId)) : undefined;
+    if (branch && branch.latitude != null && branch.longitude != null
+      && Math.abs(branch.latitude) > 0.0001 && Math.abs(branch.longitude) > 0.0001) {
+      officeRef = {
+        latitude: branch.latitude,
+        longitude: branch.longitude,
+        radiusM: branch.radiusM ?? officeDefault,
+      };
+    }
+  } catch { /* office unknown: travel bills from Go (fallback) */ }
+  finally { officeLoadInFlight = false; }
+}
+
 async function loadOutlets(): Promise<void> {
   try {
     const [res, settingsRes] = await Promise.allSettled([
@@ -188,7 +228,6 @@ async function loadOutlets(): Promise<void> {
     ]);
     const settings = settingsRes.status === 'fulfilled' ? settingsRes.value : null;
     const outletDefault = settings?.outletRadiusDefault ?? 100;
-    const officeDefault = settings?.officeRadiusDefault ?? OFFICE_RADIUS_M;
     if (res.status === 'fulfilled') {
       outlets = (res.value.outlets ?? [])
         // Outlets imported without coordinates (0,0) can never be entered;
@@ -201,25 +240,7 @@ async function loadOutlets(): Promise<void> {
         }));
       outletsLoaded = true;
     }
-    // Office anchor: the signed-in user's branch (position -> branch).
-    try {
-      const { useAuthStore } = await import('../stores');
-      const posId = useAuthStore.getState().user?.positionId;
-      const master = await api.get<{ branches: Array<{ id: number; latitude: number | null; longitude: number | null; radiusM: number | null }> }>('/master-data');
-      const posRes = posId != null
-        ? await api.get<{ positions: Array<{ id: number; branchId: number | null }> }>('/positions')
-        : null;
-      const branchId = posRes?.positions?.find((p) => Number(p.id) === Number(posId))?.branchId ?? null;
-      const branch = branchId != null ? (master.branches ?? []).find((b) => Number(b.id) === Number(branchId)) : undefined;
-      if (branch && branch.latitude != null && branch.longitude != null
-        && Math.abs(branch.latitude) > 0.0001 && Math.abs(branch.longitude) > 0.0001) {
-        officeRef = {
-          latitude: branch.latitude,
-          longitude: branch.longitude,
-          radiusM: branch.radiusM ?? officeDefault,
-        };
-      }
-    } catch { /* office unknown: travel bills from Go (fallback) */ }
+    void loadOffice();
   } catch {
     // offline: retry on next position tick
   }
@@ -258,6 +279,7 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
   lastAccuracy: null,
   goStarted: false,
   goAt: null,
+  atOffice: false,
   startVisitAt: null,
   backToOfficeAt: null,
   fullDayAt: null,
@@ -382,14 +404,20 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
         if (!s.watching) return;
         if (status === 'background') {
           const now = Date.now();
-          persistSession(s.mode, s.currentOutlet?.id ?? null, s.currentOutlet?.name ?? null, s.sessionStart, now);
+          // At the office pre-first-visit nothing bills: no segment to close.
+          const billable = !(s.atOffice && !s.startVisitAt);
+          if (billable) {
+            persistSession(s.mode, s.currentOutlet?.id ?? null, s.currentOutlet?.name ?? null, s.sessionStart, now);
+          }
           // Add the segment to the in-memory totals too, then reset: otherwise
           // the stopwatches under-count every backgrounded segment until the
           // next app start rebuilds from SQLite.
           set((st) => ({
             sessionStart: now,
-            todayTotals: { ...st.todayTotals, [st.mode]: st.todayTotals[st.mode] + (now - st.sessionStart) },
-            perOutletToday: st.mode === 'visit' && st.currentOutlet
+            todayTotals: billable
+              ? { ...st.todayTotals, [st.mode]: st.todayTotals[st.mode] + (now - st.sessionStart) }
+              : st.todayTotals,
+            perOutletToday: billable && st.mode === 'visit' && st.currentOutlet
               ? {
                   ...st.perOutletToday,
                   [st.currentOutlet.id]: {
@@ -479,9 +507,11 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
 
         // Before the first outlet (Start Visit): reaching the outlet opens
         // the visit, but travel is only billed once the office radius
-        // (default 200 m) has been exited. While still inside it, nothing
-        // bills; the session clock resets each fix so billing starts at exit.
+        // (default 200 m) has been exited — confirmed by 2 consecutive fixes
+        // outside it, so one drifting indoor fix cannot start the timer.
+        // While inside, atOffice=true and the session clock resets per fix.
         if (!state.startVisitAt && state.mode !== 'visit' && Object.keys(state.perOutletToday).length === 0) {
+          if (!officeRef) void loadOffice();
           const inOutlet = outletAt(latitude, longitude);
           if (inOutlet) {
             markStartVisit(now);
@@ -489,25 +519,35 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
               mode: 'visit',
               currentOutlet: inOutlet,
               sessionStart: now,
+              atOffice: false,
               lastAccuracy: accuracy ?? null,
             });
             return;
           }
-          if (!state.istirahat && officeRef
-            && haversineM(latitude, longitude, officeRef.latitude, officeRef.longitude) <= officeRef.radiusM) {
-            set({ sessionStart: now, lastAccuracy: accuracy ?? null });
-            return;
+          if (!state.istirahat && officeRef) {
+            const dOffice = haversineM(latitude, longitude, officeRef.latitude, officeRef.longitude);
+            if (dOffice <= officeRef.radiusM) {
+              outsideOfficeCount = 0;
+              set({ sessionStart: now, atOffice: true, lastAccuracy: accuracy ?? null });
+              return;
+            }
+            outsideOfficeCount += 1;
+            if (outsideOfficeCount < 2) {
+              set({ sessionStart: now, atOffice: false, lastAccuracy: accuracy ?? null });
+              return;
+            }
+            if (!officeExited) {
+              officeExited = true;
+              void saveStamp(TS_KEY, now);
+            }
+            set({ atOffice: false, lastAccuracy: accuracy ?? null });
+            // Outside the office: fall through to normal hysteresis/transition
+            // below so travel bills from this exit fix onward.
+          } else if (!state.istirahat && !officeRef) {
+            // No office configured: bill travel from Go (fallback); fall
+            // through with the session started at the first fix.
+            set({ atOffice: false, lastAccuracy: accuracy ?? null });
           }
-          if (!state.istirahat && officeRef && !officeExited) {
-            officeExited = true;
-            void saveStamp(TS_KEY, now);
-          }
-          if (!state.istirahat && !officeRef) {
-            // No office configured: bill travel from Go (fallback). Discard
-            // nothing; fall through with the session started at the first fix.
-          }
-          // Outside the office (or no office): fall through to normal
-          // hysteresis/transition below so travel bills from the exit fix.
         }
 
         // Hysteresis: require consecutive agreeing fixes before flipping
