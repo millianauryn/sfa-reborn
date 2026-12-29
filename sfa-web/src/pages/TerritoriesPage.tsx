@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import MasterList, { type MasterRow } from './MasterList';
 import Select from '../components/Select';
@@ -68,32 +68,52 @@ export default function TerritoriesPage() {
   const [mapBranchId, setMapBranchId] = useState('');
   const [radiusDraft, setRadiusDraft] = useState(200);
   const [radiusMsg, setRadiusMsg] = useState<string | null>(null);
+  // Point picked by clicking the map; null = use the branch's saved coords.
+  const [pendingPoint, setPendingPoint] = useState<{ latitude: number; longitude: number } | null>(null);
+  const mapRef = useRef<any>(null);
   const mapBranch = branches.find((b) => String(b.id) === mapBranchId) ?? branches[0];
-  const branchValid = mapBranch != null
-    && mapBranch.latitude != null && mapBranch.longitude != null
-    && Math.abs(Number(mapBranch.latitude)) > 0.0001 && Math.abs(Number(mapBranch.longitude)) > 0.0001;
+  const effectiveLat = pendingPoint?.latitude ?? (mapBranch?.latitude != null ? Number(mapBranch.latitude) : null);
+  const effectiveLng = pendingPoint?.longitude ?? (mapBranch?.longitude != null ? Number(mapBranch.longitude) : null);
+  const branchValid = effectiveLat != null && effectiveLng != null
+    && Math.abs(effectiveLat) > 0.0001 && Math.abs(effectiveLng) > 0.0001;
   useEffect(() => {
     if (mapBranch) setRadiusDraft(mapBranch.radiusM ?? officeDefault);
+    setPendingPoint(null);
     setRadiusMsg(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapBranch?.id, officeDefault]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const handler = (e: any) => {
+      if (!e?.lngLat) return;
+      setPendingPoint({ latitude: e.lngLat.lat, longitude: e.lngLat.lng });
+      setRadiusMsg(null);
+    };
+    map.on('click', handler);
+    return () => { map.off('click', handler); };
+  }, [mapBranch?.id]);
   const officeCircle = useMemo(() => {
-    if (!branchValid) return null;
+    if (!branchValid || effectiveLat == null || effectiveLng == null) return null;
     return {
       type: 'FeatureCollection' as const,
       features: [{
         type: 'Feature' as const,
-        geometry: { type: 'Polygon' as const, coordinates: [circleRing(Number(mapBranch.longitude), Number(mapBranch.latitude), radiusDraft)] },
+        geometry: { type: 'Polygon' as const, coordinates: [circleRing(effectiveLng, effectiveLat, radiusDraft)] },
         properties: {},
       }],
     };
-  }, [branchValid, mapBranch, radiusDraft]);
+  }, [branchValid, effectiveLat, effectiveLng, radiusDraft]);
   const saveBranchRadius = async () => {
     if (!mapBranch) return;
     setRadiusMsg(null);
     try {
-      await api.patch(`/api/master-data/branches/${mapBranch.id}`, { radiusM: radiusDraft });
-      setRadiusMsg('Radius kantor tersimpan.');
+      await api.patch(`/api/master-data/branches/${mapBranch.id}`, {
+        radiusM: radiusDraft,
+        ...(pendingPoint ? { latitude: pendingPoint.latitude, longitude: pendingPoint.longitude } : {}),
+      });
+      setPendingPoint(null);
+      setRadiusMsg(pendingPoint ? 'Titik kantor + radius tersimpan.' : 'Radius kantor tersimpan.');
       queryClient.invalidateQueries({ queryKey: ['master-data'] });
       queryClient.invalidateQueries({ queryKey: ['master-data-branches'] });
     } catch (e: any) {
@@ -194,7 +214,7 @@ export default function TerritoriesPage() {
         <section aria-label="Peta Radius Kantor Cabang" className="bg-pure-white border border-light-outline-variant rounded-md p-3 flex flex-col gap-2.5">
           <h2 className="font-headline text-headline-md text-light-on-surface">Peta Radius Kantor Cabang</h2>
           <p className="font-body text-body-sm text-light-on-surface-variant">
-            Klik cabang, geser slider — lingkaran radius kantor di peta langsung berubah. Time travel mulai terhitung setelah keluar lingkaran ini.
+            Klik cabang, klik di peta untuk menunjuk titik kantornya, geser slider — lingkaran radius kantor langsung berubah. Time travel mulai terhitung setelah keluar lingkaran ini.
           </p>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Pilih cabang">
             {branches.map((b: any) => {
@@ -216,8 +236,9 @@ export default function TerritoriesPage() {
 
           <div className="relative rounded-md overflow-hidden border border-light-outline-variant" style={{ height: 380 }}>
             <MapView
+              ref={mapRef}
               key={mapBranch?.id ?? 'none'}
-              center={branchValid ? [Number(mapBranch.longitude), Number(mapBranch.latitude)] : [114.5944, -3.3186]}
+              center={branchValid && effectiveLng != null && effectiveLat != null ? [effectiveLng, effectiveLat] : [114.5944, -3.3186]}
               zoom={branchValid ? 15 : 11}
               minZoom={3}
               maxZoom={19}
@@ -235,8 +256,8 @@ export default function TerritoriesPage() {
                   linePaint={{ 'line-color': '#111827', 'line-width': 2 }}
                 />
               )}
-              {branchValid && (
-                <MapMarker longitude={Number(mapBranch.longitude)} latitude={Number(mapBranch.latitude)}>
+              {branchValid && effectiveLng != null && effectiveLat != null && (
+                <MapMarker longitude={effectiveLng} latitude={effectiveLat}>
                   <MarkerContent>
                     <div style={{ width: 30, height: 30, borderRadius: '50%', backgroundColor: '#111827', border: '2.5px solid white', boxShadow: '0 3px 8px rgba(17,24,39,.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white' }}>
                       <Icon name="domain" size={16} />
@@ -245,6 +266,7 @@ export default function TerritoriesPage() {
                   <MarkerPopup closeButton>
                     <div style={{ fontFamily: 'Inter, sans-serif' }}>
                       <strong>Kantor {mapBranch.name}</strong><br />
+                      {effectiveLat.toFixed(6)}, {effectiveLng.toFixed(6)}<br />
                       Radius kantor: {radiusDraft} m<br />
                       Time travel dihitung setelah keluar radius ini.
                     </div>
@@ -254,7 +276,7 @@ export default function TerritoriesPage() {
               {!branchValid && mapBranch && (
                 <div className="absolute inset-0 flex items-center justify-center bg-pure-white/70 pointer-events-none">
                   <p className="font-body text-body-sm text-light-on-surface-variant px-6 text-center">
-                    Koordinat kantor {mapBranch.name} belum valid. Isi latitude/longitude kantor di form Tambah Cabang atau halaman Radius Geofence.
+                    Koordinat kantor {mapBranch.name} belum ada. Klik di peta untuk menunjuk titik kantornya, lalu Simpan.
                   </p>
                 </div>
               )}
@@ -278,11 +300,16 @@ export default function TerritoriesPage() {
             <button
               type="button"
               onClick={saveBranchRadius}
-              disabled={!mapBranch}
+              disabled={!mapBranch || (!branchValid && !pendingPoint)}
               className="min-h-10 px-3 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal font-label text-label-sm hover:bg-sidebar-hover disabled:opacity-60 cursor-pointer"
             >
-              Simpan Radius
+              {pendingPoint ? 'Simpan Titik + Radius' : 'Simpan Radius'}
             </button>
+            {pendingPoint && (
+              <span className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant" role="status">
+                Titik: {pendingPoint.latitude.toFixed(5)}, {pendingPoint.longitude.toFixed(5)} (belum tersimpan)
+              </span>
+            )}
             {radiusMsg && <span className="font-body text-body-sm text-light-on-surface-variant" role="status">{radiusMsg}</span>}
           </div>
           <p className="font-body text-body-sm text-light-on-surface-variant">
