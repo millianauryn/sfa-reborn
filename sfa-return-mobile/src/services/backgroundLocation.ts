@@ -15,6 +15,21 @@ const MIN_INTERVAL_MS = 60_000;
 if (!TaskManager.isTaskDefined(BACKGROUND_LOCATION_TASK)) {
   TaskManager.defineTask(BACKGROUND_LOCATION_TASK, async ({ data, error }) => {
     if (error) return;
+    const locations = (data as any)?.locations as Location.LocationObject[] | undefined;
+    if (!locations?.length) return;
+    const latest = locations[locations.length - 1];
+    // Geofence transitions keep running while backgrounded/killed: timers
+    // (minute-per-outlet, travel) stay correct without the app open.
+    // Runs before the recording-window guard because it is what opens the
+    // window (office exit / first outlet stamps) in the first place.
+    try {
+      const { processBackgroundFix } = await import('./geofence');
+      await processBackgroundFix({
+        latitude: latest.coords.latitude,
+        longitude: latest.coords.longitude,
+        accuracy: latest.coords.accuracy ?? null,
+      });
+    } catch { /* geofence state machine is best-effort in headless context */ }
     // Window guard: record only after today's office exit (first travel) or
     // Start Visit (first outlet), whichever came first, until End of Day.
     // Keys mirror geofence.ts (kept local here to avoid import cycles).
@@ -27,13 +42,10 @@ if (!TaskManager.isTaskDefined(BACKGROUND_LOCATION_TASK)) {
       const fd = Number(await AsyncStorage.getItem('sfa_full_day'));
       if (isTodayStamp(fd)) return;
     } catch { return; }
-    const locations = (data as any)?.locations as Location.LocationObject[] | undefined;
-    if (!locations?.length) return;
     const now = Date.now();
     const last = Number(await AsyncStorage.getItem(LAST_POINT_KEY)) || 0;
     if (now - last < MIN_INTERVAL_MS) return;
     await AsyncStorage.setItem(LAST_POINT_KEY, String(now));
-    const latest = locations[locations.length - 1];
     await enqueue({
       entity: 'checkin',
       operation: 'create',

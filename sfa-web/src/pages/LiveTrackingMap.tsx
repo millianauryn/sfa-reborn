@@ -138,7 +138,7 @@ export default function LiveTrackingMap() {
   const { data: sessionsData } = useQuery<{ sessions: TimeSessionLite[] }>({
     queryKey: ['time-sessions-live', todayStr],
     queryFn: () => api.get(`/api/tracking/time-sessions?date=${todayStr}`),
-    refetchInterval: 30_000,
+    refetchInterval: 10_000,
   });
   const { data: docsData } = useQuery<{ documents: DocumentRow[] }>({
     queryKey: ['documents'],
@@ -155,7 +155,7 @@ export default function LiveTrackingMap() {
   const { data: tracking } = useQuery<TrackingResponse>({
     queryKey: ['tracking', regionId, branchId, salesman],
     queryFn: () => api.get(`/api/tracking?${params.toString()}`),
-    refetchInterval: 30_000,
+    refetchInterval: 10_000,
     enabled: regionId !== '',
   });
 

@@ -85,6 +85,10 @@ let pendingCandidateKey: string | null = null;
 let pendingCandidateCount = 0;
 let outlets: OutletRef[] = [];
 let outletsLoaded = false;
+// Foreground GPS points for the live map: the OS background task only fires
+// while backgrounded, so an open app used to move the timers but never the
+// map marker. Throttled enqueue from the watch callback closes that gap.
+let lastForegroundPointAt = 0;
 // Office (branch) anchor for the travel-start gate; null when the branch has
 // no valid coordinates configured (travel then bills from Go, fallback).
 let officeRef: OfficeRef | null = null;
@@ -215,6 +219,7 @@ async function loadOffice(): Promise<void> {
         longitude: branch.longitude,
         radiusM: branch.radiusM ?? officeDefault,
       };
+      saveGeoCache();
     }
   } catch { /* office unknown: travel bills from Go (fallback) */ }
   finally { officeLoadInFlight = false; }
@@ -240,6 +245,7 @@ async function loadOutlets(): Promise<void> {
         }));
       outletsLoaded = true;
     }
+    saveGeoCache();
     void loadOffice();
   } catch {
     // offline: retry on next position tick
@@ -266,6 +272,202 @@ function outletAt(lat: number, lon: number): OutletRef | null {
     }
   }
   return best;
+}
+
+// ---- Background geofence processing -------------------------------------
+// The foreground watch only runs while the app is open. The OS background
+// location task keeps delivering fixes when backgrounded (and wakes a killed
+// app headlessly), so transitions must also run there. A snapshot in
+// AsyncStorage is the shared state between the two contexts.
+const SNAPSHOT_KEY = 'sfa_geo_snapshot';
+const GEO_CACHE_KEY = 'sfa_geo_cache';
+
+interface GeoSnapshot {
+  mode: GeofenceMode;
+  currentOutlet: OutletRef | null;
+  sessionStart: number;
+  todayTotals: Record<GeofenceMode, number>;
+  perOutletToday: Record<number, { name: string; ms: number }>;
+  istirahat: boolean;
+  goStarted: boolean;
+  startVisitAt: number | null;
+  backToOfficeAt: number | null;
+  fullDayAt: number | null;
+  atOffice: boolean;
+  pendingKey: string | null;
+  pendingCount: number;
+  outsideOfficeCount: number;
+  officeExited: boolean;
+  savedAt: number;
+}
+
+function saveGeoCache(): void {
+  void AsyncStorage.setItem(GEO_CACHE_KEY, JSON.stringify({ outlets, officeRef })).catch(() => {});
+}
+
+async function loadGeoCache(): Promise<void> {
+  try {
+    const raw = await AsyncStorage.getItem(GEO_CACHE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as { outlets?: OutletRef[]; officeRef?: OfficeRef | null };
+    if (!outletsLoaded && Array.isArray(parsed.outlets) && parsed.outlets.length > 0) {
+      outlets = parsed.outlets;
+      outletsLoaded = true;
+    }
+    if (!officeRef && parsed.officeRef) officeRef = parsed.officeRef;
+  } catch { /* cache is best-effort */ }
+}
+
+function saveGeoSnapshot(s: GeofenceState): void {
+  const snap: GeoSnapshot = {
+    mode: s.mode,
+    currentOutlet: s.currentOutlet,
+    sessionStart: s.sessionStart,
+    todayTotals: s.todayTotals,
+    perOutletToday: s.perOutletToday,
+    istirahat: s.istirahat,
+    goStarted: s.goStarted,
+    startVisitAt: s.startVisitAt,
+    backToOfficeAt: s.backToOfficeAt,
+    fullDayAt: s.fullDayAt,
+    atOffice: s.atOffice,
+    pendingKey: pendingCandidateKey,
+    pendingCount: pendingCandidateCount,
+    outsideOfficeCount,
+    officeExited,
+    savedAt: Date.now(),
+  };
+  void AsyncStorage.setItem(SNAPSHOT_KEY, JSON.stringify(snap)).catch(() => {});
+}
+
+async function loadGeoSnapshot(): Promise<GeoSnapshot | null> {
+  try {
+    const raw = await AsyncStorage.getItem(SNAPSHOT_KEY);
+    return raw ? (JSON.parse(raw) as GeoSnapshot) : null;
+  } catch { return null; }
+}
+
+async function saveSnapshotRecord(snap: GeoSnapshot): Promise<void> {
+  snap.savedAt = Date.now();
+  pendingCandidateKey = snap.pendingKey;
+  pendingCandidateCount = snap.pendingCount;
+  outsideOfficeCount = snap.outsideOfficeCount;
+  officeExited = snap.officeExited;
+  try { await AsyncStorage.setItem(SNAPSHOT_KEY, JSON.stringify(snap)); } catch { /* best-effort */ }
+}
+
+/**
+ * Run one background fix through the same state machine as the foreground
+ * watch, so visit/travel transitions and timer segments keep being recorded
+ * while the app is backgrounded or killed. No-ops while the app is active
+ * (the foreground watch owns the transitions then).
+ */
+export async function processBackgroundFix(fix: {
+  latitude: number; longitude: number; accuracy: number | null;
+}): Promise<void> {
+  if (AppState.currentState === 'active') return;
+  const { latitude, longitude, accuracy } = fix;
+  if (accuracy != null && accuracy > MAX_FIX_ACCURACY_M) return;
+  const snap = await loadGeoSnapshot();
+  if (!snap || !snap.goStarted || snap.fullDayAt || snap.backToOfficeAt) return;
+  if (!isToday(snap.savedAt)) return;
+  if (!outletsLoaded) await loadGeoCache();
+  if (!outletsLoaded) await loadOutlets();
+  if (!officeRef) void loadOffice();
+
+  const now = Date.now();
+  pendingCandidateKey = snap.pendingKey;
+  pendingCandidateCount = snap.pendingCount;
+  outsideOfficeCount = snap.outsideOfficeCount;
+  officeExited = snap.officeExited;
+
+  const inOutlet = outletAt(latitude, longitude);
+
+  // Pre-first-visit: office gate mirrors the foreground watch.
+  if (!snap.startVisitAt && snap.mode !== 'visit' && Object.keys(snap.perOutletToday).length === 0) {
+    if (inOutlet) {
+      snap.startVisitAt = now;
+      void saveStamp(SV_KEY, now);
+    } else if (!snap.istirahat && officeRef) {
+      const dOffice = haversineM(latitude, longitude, officeRef.latitude, officeRef.longitude);
+      if (dOffice <= officeRef.radiusM) {
+        snap.outsideOfficeCount = 0;
+        snap.sessionStart = now;
+        snap.atOffice = true;
+        await saveSnapshotRecord(snap);
+        useGeofenceStore.setState({ atOffice: true, sessionStart: now });
+        return;
+      }
+      snap.outsideOfficeCount += 1;
+      if (snap.outsideOfficeCount < 2) {
+        snap.sessionStart = now;
+        snap.atOffice = false;
+        await saveSnapshotRecord(snap);
+        return;
+      }
+      if (!snap.officeExited) {
+        snap.officeExited = true;
+        void saveStamp(TS_KEY, now);
+      }
+      snap.atOffice = false;
+    }
+  }
+
+  if (!snap.istirahat && snap.mode !== 'break') {
+    const desiredKey = inOutlet ? `outlet:${inOutlet.id}` : 'outside';
+    const verdict = evaluateGeofenceCandidate({
+      mode: snap.mode,
+      currentOutletId: snap.currentOutlet?.id ?? null,
+      desiredKey,
+      pendingKey: snap.pendingKey,
+      pendingCount: snap.pendingCount,
+    });
+    snap.pendingKey = verdict.pendingKey;
+    snap.pendingCount = verdict.pendingCount;
+    if (!verdict.allow) {
+      snap.sessionStart = snap.sessionStart; // keep billing into current mode
+      await saveSnapshotRecord(snap);
+      return;
+    }
+  }
+
+  const transition = nextGeofenceState(
+    {
+      mode: snap.mode,
+      currentOutlet: snap.currentOutlet,
+      sessionStart: snap.sessionStart,
+      istirahat: snap.istirahat,
+      todayTotals: snap.todayTotals,
+      perOutletToday: snap.perOutletToday,
+    },
+    { latitude, longitude },
+    outlets,
+    now,
+  );
+  if (transition.persist) {
+    const p = transition.persist;
+    // At the office pre-first-visit nothing bills, so nothing persists.
+    if (!(snap.atOffice && !snap.startVisitAt && p.type === 'travel')) {
+      persistSession(p.type, p.outletId, p.outletName, p.startedAt, p.endedAt);
+    }
+  }
+  snap.mode = transition.next.mode;
+  snap.currentOutlet = transition.next.currentOutlet;
+  snap.sessionStart = transition.next.sessionStart;
+  snap.todayTotals = transition.next.todayTotals;
+  snap.perOutletToday = transition.next.perOutletToday;
+  if (snap.mode === 'visit') snap.atOffice = false;
+  await saveSnapshotRecord(snap);
+  useGeofenceStore.setState({
+    mode: snap.mode,
+    currentOutlet: snap.currentOutlet,
+    sessionStart: snap.sessionStart,
+    todayTotals: snap.todayTotals,
+    perOutletToday: snap.perOutletToday,
+    atOffice: snap.atOffice,
+    startVisitAt: snap.startVisitAt,
+    lastAccuracy: accuracy ?? null,
+  });
 }
 
 export const useGeofenceStore = create<GeofenceState>((set, get) => ({
@@ -352,6 +554,7 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
     const granted = await Location.requestForegroundPermissionsAsync();
     if (!granted.granted) return;
 
+    if (!outletsLoaded) await loadGeoCache();
     if (!outletsLoaded) await loadOutlets();
     await flushUnsyncedSessions();
 
@@ -378,6 +581,12 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
       if (b && isToday(b)) btoAt = b;
       const f = Number(await AsyncStorage.getItem(FD_KEY));
       if (f && isToday(f)) fullDayAt = f;
+      const snap = await loadGeoSnapshot();
+      if (snap && isToday(snap.savedAt)) {
+        pendingCandidateKey = snap.pendingKey;
+        pendingCandidateCount = snap.pendingCount;
+        outsideOfficeCount = snap.outsideOfficeCount;
+      }
     } catch { /* non-critical */ }
 
     firstFixPending = true;
@@ -452,6 +661,25 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
         if (accuracy != null && accuracy > MAX_FIX_ACCURACY_M) {
           set({ lastAccuracy: accuracy });
           return;
+        }
+
+        // Live-map points from the foreground watch (window mirrors the
+        // background task guard: after Go, once travel/visit has begun,
+        // until End of Day). Throttled to one point per 30 s.
+        if (state.goStarted && !state.fullDayAt && (state.startVisitAt != null || officeExited)
+          && now - lastForegroundPointAt >= 30_000) {
+          lastForegroundPointAt = now;
+          void enqueue({
+            entity: 'checkin',
+            operation: 'create',
+            payload: {
+              latitude, longitude, accuracy: accuracy ?? null,
+              label: state.mode === 'visit' && state.currentOutlet
+                ? `Kunjungan ${state.currentOutlet.name}`
+                : 'GPS foreground',
+            },
+            label: 'Lokasi foreground',
+          }).catch(() => { /* offline: stays queued */ });
         }
 
         // First fix: adopt the real mode, bill nothing for the guessed prefix.
@@ -658,6 +886,10 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
     }
   },
 }));
+
+// Persist every state change so the background task can resume the same
+// machine after the app is backgrounded or killed.
+useGeofenceStore.subscribe((s) => saveGeoSnapshot(s));
 
 /** Live stopwatch display value for the current session (ms so far, uncommitted). */
 export function currentSessionMs(): number {
