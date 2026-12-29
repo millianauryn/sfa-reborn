@@ -2544,6 +2544,8 @@ export const app = new Elysia()
       set.status = 422;
       return { error: { code: 'VALIDATION_ERROR', message: 'salesman dan outlet_id wajib diisi' } };
     }
+    // Sales tokens may only read their own order/payment details.
+    if (user.role === 'sales' && salesman !== user.username) return forbidden(set);
     const docs = (await db.select().from(schema.incentiveDocuments))
       .filter((d: any) => d.docKind === 'sales' && d.salesman === salesman && d.outletId === Number(outletId))
       .filter((d: any) => !date || String(d.createdAt ?? '').slice(0, 10) === date)

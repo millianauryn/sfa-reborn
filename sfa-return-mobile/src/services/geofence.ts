@@ -365,7 +365,11 @@ async function saveSnapshotRecord(snap: GeoSnapshot): Promise<void> {
 export async function processBackgroundFix(fix: {
   latitude: number; longitude: number; accuracy: number | null;
 }): Promise<void> {
-  if (AppState.currentState === 'active') return;
+  // The foreground watch owns transitions while it runs (same process,
+  // foreground or merely backgrounded). This path is for the headless
+  // wake-up after the app was killed, where no watch is running — checking
+  // AppState instead would misfire in that context.
+  if (useGeofenceStore.getState().watching) return;
   const { latitude, longitude, accuracy } = fix;
   if (accuracy != null && accuracy > MAX_FIX_ACCURACY_M) return;
   const snap = await loadGeoSnapshot();
@@ -425,7 +429,6 @@ export async function processBackgroundFix(fix: {
     snap.pendingKey = verdict.pendingKey;
     snap.pendingCount = verdict.pendingCount;
     if (!verdict.allow) {
-      snap.sessionStart = snap.sessionStart; // keep billing into current mode
       await saveSnapshotRecord(snap);
       return;
     }

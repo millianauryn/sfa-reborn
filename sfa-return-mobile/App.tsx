@@ -21,9 +21,11 @@ const queryClient = new QueryClient({
       staleTime: 5 * 60 * 1000,
       // Network/5xx failures retry with backoff (a dropped USB link or a
       // backend restart should heal itself); 4xx are real errors, no retry.
+      // Network errors are already retried inside the API layer (GET x3),
+      // so React Query must not multiply them further.
       retry: (failureCount, error) => {
         const status = error instanceof ApiError ? error.status : -1;
-        if (status === 0) return failureCount < 3;
+        if (status === 0) return false;
         if (status >= 500) return failureCount < 2;
         return false;
       },

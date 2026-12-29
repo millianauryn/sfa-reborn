@@ -59,9 +59,11 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
   // ops queued while backgrounded (GPS points) must not wait for a manual tap.
   const drainLoop = useCallback(async () => {
     try {
-      let outcome = await drainQueue();
-      while (outcome && outcome.attempted > 0) {
-        outcome = await drainQueue();
+      // Stop when nothing more synced: a batch that fully failed must not
+      // spin here re-posting the same ops forever.
+      for (let i = 0; i < 20; i++) {
+        const outcome = await drainQueue();
+        if (!outcome || outcome.attempted === 0 || outcome.synced === 0) break;
       }
       await refreshQueue();
     } catch { /* keep the queue for the next attempt */ }

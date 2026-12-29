@@ -1579,6 +1579,15 @@ test('visit order detail endpoint validates params and returns documents', async
   const res = await call('GET', '/api/reports/visit-order-detail?salesman=sales1&outlet_id=1', { token: superToken });
   expect(res.status).toBe(200);
   expect(Array.isArray(res.json.documents)).toBe(true);
+
+  // A sales token may read its own detail but never another salesman's
+  // (payment tenders/references included).
+  const salesLogin = await call('POST', '/api/auth/login', { body: { username: 'salesdev', password: 'sales1234' } });
+  expect(salesLogin.status).toBe(200);
+  const own = await call('GET', '/api/reports/visit-order-detail?salesman=salesdev&outlet_id=1', { token: salesLogin.json.token });
+  expect(own.status).toBe(200);
+  const other = await call('GET', '/api/reports/visit-order-detail?salesman=sales1&outlet_id=1', { token: salesLogin.json.token });
+  expect(other.status).toBe(403);
 });
 
 test('sales-users endpoint returns active sales usernames', async () => {
