@@ -279,7 +279,7 @@ export default function Dashboard() {
                 <th className="py-2 px-4 font-label text-label-sm uppercase tracking-wider">Salesman</th>
                 <th className="py-2 px-4 font-label text-label-sm uppercase tracking-wider">Wilayah</th>
                 <th className="py-2 px-4 font-label text-label-sm uppercase tracking-wider">Status</th>
-                <th className="py-2 px-4 font-label text-label-sm uppercase tracking-wider">Produk</th>
+                <th className="py-2 px-4 font-label text-label-sm uppercase tracking-wider text-right">Qty</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-light-outline-variant">
@@ -307,8 +307,8 @@ export default function Dashboard() {
                       <span className="font-label text-label-sm text-light-on-surface">Order</span>
                     </span>
                   </td>
-                  <td className="py-2 px-4">
-                    <span className="font-body text-body-sm tabular-nums text-light-on-surface-variant">{d.product ?? '-'}</span>
+                  <td className="py-2 px-4 text-right">
+                    <span className="font-body text-body-sm tabular-nums text-light-on-surface-variant">{d.totalQty ? d.totalQty.toLocaleString('id-ID') : '-'}</span>
                   </td>
                 </tr>
               ))}

@@ -214,7 +214,7 @@ export default function Orders() {
                   <th className="py-2.5 px-1.5 font-label text-label-sm uppercase tracking-wider whitespace-nowrap">Sales Rep</th>
                   <th className="py-2.5 px-1.5 font-label text-label-sm uppercase tracking-wider whitespace-nowrap">Wilayah</th>
                   <th className="py-2.5 px-1.5 font-label text-label-sm uppercase tracking-wider whitespace-nowrap">Status</th>
-                  <th className="py-2.5 px-1.5 font-label text-label-sm uppercase tracking-wider whitespace-nowrap">Produk</th>
+                  <th className="py-2.5 px-1.5 font-label text-label-sm uppercase tracking-wider text-right whitespace-nowrap">Qty</th>
                   <th className="py-2.5 px-1.5 font-label text-label-sm uppercase tracking-wider text-right whitespace-nowrap">Total</th>
                   <th className="py-2.5 pl-1.5 font-label text-label-sm uppercase tracking-wider text-right whitespace-nowrap">Actions</th>
                 </tr>
@@ -247,8 +247,8 @@ export default function Orders() {
                         </span>
                       )}
                     </td>
-                    <td className="py-2 px-1.5">
-                      <span className="font-body text-body-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">{d.product ?? '-'}</span>
+                    <td className="py-2 px-1.5 text-right">
+                      <span className="font-body text-body-sm tabular-nums text-light-on-surface-variant whitespace-nowrap">{d.totalQty ? d.totalQty.toLocaleString('id-ID') : '-'}</span>
                     </td>
                     <td className="py-3 px-1.5 text-right">
                       <span className="font-mono text-mono-sm tabular-nums text-light-on-surface whitespace-nowrap">{formatIDR(d.grandTotal)}</span>
@@ -300,7 +300,7 @@ export default function Orders() {
 
         {/* Line-item drawer */}
         {selectedId !== null && doc && (
-          <article className="w-80 shrink-0 bg-pure-white rounded-xl p-4 hud-shadow border border-light-outline-variant flex flex-col gap-3 sticky top-4">
+          <article className="w-[480px] max-w-[94vw] shrink-0 bg-pure-white rounded-xl p-4 hud-shadow border border-light-outline-variant flex flex-col gap-3 sticky top-4">
             <header className="flex flex-col items-start gap-2">
               <div className="flex flex-col gap-0.5 w-full">
                 <h2 className="font-headline text-headline-md text-light-on-surface whitespace-nowrap">

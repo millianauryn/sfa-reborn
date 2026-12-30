@@ -31,6 +31,7 @@ export interface DocumentRow {
   taxTotal?: number | null;
   grandTotal?: number | null;
   photoUrl?: string | null;
+  totalQty?: number;
   divisi: string | null;
   createdAt: string;
   updatedAt: string;

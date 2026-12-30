@@ -39,7 +39,22 @@ export const documentsRoutes = new Elysia()
     const totalRows = await (docConditions.length ? countBase.where(and(...docConditions)) : countBase);
     const total = totalRows[0]?.count || 0;
 
-    return { documents: docs, total };
+    // Total ordered qty per document (excluding Bonus lines) for list tables.
+    const qtyByDoc = new Map<number, number>();
+    if (docs.length > 0) {
+      const lines = await db.select({
+        documentId: schema.orderLines.documentId,
+        qty: schema.orderLines.qty,
+        uom: schema.orderLines.uom,
+      }).from(schema.orderLines)
+        .where(inArray(schema.orderLines.documentId, docs.map((d: any) => d.id)));
+      for (const l of lines as any[]) {
+        if (l.uom === 'Bonus') continue;
+        qtyByDoc.set(l.documentId, (qtyByDoc.get(l.documentId) ?? 0) + (Number(l.qty) || 0));
+      }
+    }
+
+    return { documents: docs.map((d: any) => ({ ...d, totalQty: qtyByDoc.get(d.id) ?? 0 })), total };
   })
 
   .get('/api/documents/:id', async ({ params, set }) => {
