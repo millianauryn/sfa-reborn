@@ -29,6 +29,17 @@ function contentTypeFor(path: string): string {
 
 const rewrittenCache = new Map<string, string>();
 function proxyBase(request: Request): string {
+  // Preferred: the frontend states its own origin (?origin=...). Headers are
+  // unreliable here — MapLibre's worker sends no usable Referer, and behind
+  // the Vite dev proxy the Host header is the container service name, which
+  // a browser cannot resolve (http://backend:3004/... broke every map).
+  try {
+    const originParam = new URL(request.url).searchParams.get('origin');
+    if (originParam) {
+      const parsed = new URL(originParam);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return `${parsed.origin}/api/tiles`;
+    }
+  } catch { /* fall through to header-based derivation */ }
   const referer = request.headers.get('referer');
   if (referer) {
     try { return `${new URL(referer).origin}/api/tiles`; } catch { /* fall through */ }
