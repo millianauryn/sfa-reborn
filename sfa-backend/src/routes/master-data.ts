@@ -15,6 +15,56 @@ import { buildSupervisorDigest, upsertRouteAssignment, generateDailyPlans } from
 import { MASTER_ENTITIES, sanitizeMasterValues } from '../lib/master';
 import { recordSyncOp } from '../lib/sync';
 
+// Web page keys (route paths without the leading slash) whose access is
+// assigned per jabatan. Defaults mirror the access before this existed:
+// superadmin/admin full, supervisor/officer operational, direksi read-only,
+// sales has no web pages. 'none' hides the page from nav and the router.
+const PAGE_KEYS = [
+  'dashboard', 'live-map', 'orders', 'visits', 'call-plan', 'payments', 'approvals',
+  'invoice-verifications', 'returns', 'outlet-stocks', 'location-stocks', 'coverage-map',
+  'outlets', 'sales', 'products', 'principals', 'territories', 'trade-promo',
+  'sales-reports', 'scorecard', 'ar-aging', 'targets', 'report-builder', 'reports-p1',
+  'territory-reports', 'export-center', 'users-rbac', 'radius-settings', 'audit-logs',
+];
+const ADMIN_ONLY_PAGES = ['users-rbac', 'radius-settings', 'audit-logs'];
+function defaultPagePermissions(): Record<string, Record<string, string>> {
+  const all = (level: string) => Object.fromEntries(PAGE_KEYS.map((p) => [p, level]));
+  const sup = all('read');
+  for (const p of ['orders', 'call-plan', 'payments', 'approvals', 'invoice-verifications', 'returns', 'outlet-stocks', 'location-stocks', 'trade-promo']) sup[p] = 'full';
+  for (const p of ADMIN_ONLY_PAGES) sup[p] = 'none';
+  const readOnly = all('read');
+  for (const p of ADMIN_ONLY_PAGES) readOnly[p] = 'none';
+  const admin = all('full');
+  for (const p of ADMIN_ONLY_PAGES) admin[p] = 'none';
+  return {
+    superadmin: all('full'),
+    admin,
+    supervisor: { ...sup },
+    officer: { ...sup },
+    direksi: { ...readOnly },
+    observer: { ...readOnly },
+    sales: { ...Object.fromEntries(PAGE_KEYS.map((p) => [p, p === 'dashboard' ? 'read' : 'none'])) },
+  };
+}
+async function loadPagePermissions(): Promise<Record<string, Record<string, string>>> {
+  const merged = defaultPagePermissions();
+  const rows = await db.select().from(schema.appSettings).where(eq(schema.appSettings.key, 'page_permissions'));
+  if (rows[0]) {
+    try {
+      const saved = JSON.parse(rows[0].value) as Record<string, Record<string, string>>;
+      for (const role of Object.keys(merged)) {
+        for (const page of PAGE_KEYS) {
+          const lvl = saved?.[role]?.[page];
+          const target = merged[role];
+          if (target && (lvl === 'full' || lvl === 'read' || lvl === 'none')) target[page] = lvl;
+        }
+      }
+    } catch { /* corrupt stored JSON falls back to defaults */ }
+  }
+  merged.superadmin = Object.fromEntries(PAGE_KEYS.map((p) => [p, 'full']));
+  return merged;
+}
+
 export const masterDataRoutes = new Elysia()
   // ============ Master Data ============
   .get('/api/master-data', async ({ request }) => {
@@ -179,6 +229,43 @@ export const masterDataRoutes = new Elysia()
       outletRadiusDefault: get('outlet_radius_default', 100),
       officeRadiusDefault: get('office_radius_default', 200),
     };
+  })
+
+  // Page access per jabatan (role), edited from the matrix dropdowns on the
+  // Users & RBAC page. Stored as JSON in app_settings; GET merges the saved
+  // values over the defaults below so a fresh install behaves as before.
+  // Superadmin is always 'full' (nobody can lock themselves out).
+  .get('/api/permissions', async ({ set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    return { permissions: await loadPagePermissions() };
+  })
+
+  .put('/api/permissions', async ({ body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, ['superadmin'] as Role[])) return forbidden(set);
+    const input = body as Record<string, any>;
+    const role = String(input.role ?? '');
+    const page = String(input.page ?? '');
+    const level = String(input.level ?? '');
+    const VALID_PAGE_ROLES = ['admin', 'supervisor', 'direksi', 'sales', 'officer', 'observer'];
+    if (!VALID_PAGE_ROLES.includes(role) || !PAGE_KEYS.includes(page) || !['full', 'read', 'none'].includes(level)) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'role, page, atau level tidak valid' } };
+    }
+    const current = await loadPagePermissions();
+    current[role] = { ...(current[role] ?? {}), [page]: level };
+    current.superadmin = Object.fromEntries(PAGE_KEYS.map((p) => [p, 'full']));
+    const json = JSON.stringify(current);
+    const existing = await db.select().from(schema.appSettings).where(eq(schema.appSettings.key, 'page_permissions')).limit(1);
+    if (existing[0]) {
+      await db.update(schema.appSettings).set({ value: json }).where(eq(schema.appSettings.key, 'page_permissions'));
+    } else {
+      await db.insert(schema.appSettings).values({ key: 'page_permissions', value: json });
+    }
+    await audit(user.id, 'permissions.update', 'role_page', page, null, { role, page, level });
+    return { permissions: current };
   })
 
   .post('/api/settings', async ({ body, set, request }) => {

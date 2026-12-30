@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Routes, Route, Navigate } from 'react-router-dom'
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { usePagePermissions } from './hooks/usePermissions'
 import { Icon } from './components/Icon'
 import { useAuthStore, hasSessionFlag, clearSessionFlag } from './stores/auth'
 import { api } from './api'
@@ -50,6 +51,8 @@ function Splash() {
 export default function App() {
   const { isAuthenticated, user, login } = useAuthStore()
   const [restoring, setRestoring] = useState(hasSessionFlag())
+  const location = useLocation()
+  const { canAccess } = usePagePermissions()
 
   // Restore the session on boot: the cookie is HttpOnly, so we ask the backend who we are.
   useEffect(() => {
@@ -70,6 +73,12 @@ export default function App() {
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     )
+  }
+
+  // Halaman yang izinnya "Tidak ada" untuk jabatan akun ini tidak bisa dibuka
+  // dari URL langsung; dashboard selalu boleh (hindari loop redirect).
+  if (location.pathname !== '/dashboard' && !canAccess(location.pathname)) {
+    return <Navigate to="/dashboard" replace />
   }
 
   return (

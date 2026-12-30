@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { useQueries, useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Map as MapView, MapControls, MapMarker, MarkerContent, MarkerPopup, MapGeoJSON, useMap,
 } from '@/components/ui/map';
@@ -169,6 +169,42 @@ export default function VisitsMap() {
   const [gpsRow, setGpsRow] = useState<VisitRow | null>(null);
   const [ecPop, setEcPop] = useState<VisitRow | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const queryClient = useQueryClient();
+  const [showBranchForm, setShowBranchForm] = useState(false);
+  const [nbName, setNbName] = useState('');
+  const [nbCode, setNbCode] = useState('');
+  const [nbCity, setNbCity] = useState('');
+  const [nbRegion, setNbRegion] = useState('');
+  const [nbLat, setNbLat] = useState('');
+  const [nbLng, setNbLng] = useState('');
+  const [nbError, setNbError] = useState<string | null>(null);
+  const [nbSaving, setNbSaving] = useState(false);
+  const saveNewBranch = async () => {
+    setNbError(null);
+    if (!nbName.trim()) { setNbError('Nama cabang wajib diisi.'); return; }
+    setNbSaving(true);
+    try {
+      const res = await api.post<{ id: number }>('/api/master-data/branches', {
+        name: nbName.trim(),
+        code: nbCode.trim() || null,
+        city: nbCity.trim() || null,
+        regionId: nbRegion ? Number(nbRegion) : null,
+        latitude: nbLat.trim() ? Number(nbLat) : null,
+        longitude: nbLng.trim() ? Number(nbLng) : null,
+        isActive: 1,
+      });
+      await queryClient.invalidateQueries({ queryKey: ['master-data'] });
+      setShowBranchForm(false);
+      setNbName(''); setNbCode(''); setNbCity(''); setNbRegion(''); setNbLat(''); setNbLng('');
+      if (nbRegion) setRegionId(nbRegion);
+      setBranchId(String(res.id));
+      setSalesman('all');
+    } catch (e: any) {
+      setNbError(e?.message ?? 'Cabang gagal disimpan.');
+    } finally {
+      setNbSaving(false);
+    }
+  };
 
   const { data: sessionsData } = useQuery<TimeSessionsResponse>({
     queryKey: ['time-sessions', salesman],
@@ -576,7 +612,7 @@ export default function VisitsMap() {
         nonPjpVisited: new Set(asc.filter((v) => !v.isPjpRoute).map((v) => v.session.outletId)).size,
         km1: kmMap.get(`${salesmanName}|${date}`) ?? 0,
       };
-    }).sort((a, b) => (a.date === b.date ? a.salesman.localeCompare(b.salesman) : b.date.localeCompare(a.date)));
+    }).sort((a, b) => (a.date === b.date ? a.salesman.localeCompare(b.salesman) : a.date.localeCompare(b.date)));
   }, [filtered, sessionsData, plansQueries, rangeDates, allPointsData, positions, startDate, endDate]);
 
   const toggleGroup = (key: string) => setExpanded((prev) => {
@@ -644,6 +680,13 @@ export default function VisitsMap() {
                     ...branchOptions.map((b) => ({ value: String(b.id), label: b.name })),
                   ]}
             />
+            <button
+              type="button"
+              onClick={() => { setShowBranchForm((v) => !v); setNbError(null); }}
+              className="text-left font-label text-label-sm text-obsidian-charcoal hover:underline cursor-pointer"
+            >
+              + Buat Cabang Baru
+            </button>
           </div>
           <div className="flex flex-col gap-1">
             <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Sales Rep</span>
@@ -683,6 +726,49 @@ export default function VisitsMap() {
           </div>
         </div>
 
+        {showBranchForm && (
+          <section aria-label="Buat Cabang Baru" className="rounded-md border border-light-outline-variant bg-map-ground p-3 flex flex-col gap-2.5">
+            <span className="font-headline text-headline-md text-light-on-surface">Buat Cabang Baru</span>
+            <div className="grid gap-2.5 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-label-sm text-light-on-surface-variant">Nama Cabang *</span>
+                <input value={nbName} onChange={(e) => setNbName(e.target.value)} placeholder="PT. Cabang Baru" className="h-8 rounded-DEFAULT border border-light-outline-variant px-2.5 font-body text-body-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal bg-pure-white" />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-label-sm text-light-on-surface-variant">Kode</span>
+                <input value={nbCode} onChange={(e) => setNbCode(e.target.value)} placeholder="BJM" className="h-8 rounded-DEFAULT border border-light-outline-variant px-2.5 font-body text-body-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal bg-pure-white" />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-label-sm text-light-on-surface-variant">Kota / Area</span>
+                <input value={nbCity} onChange={(e) => setNbCity(e.target.value)} placeholder="Banjarmasin" className="h-8 rounded-DEFAULT border border-light-outline-variant px-2.5 font-body text-body-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal bg-pure-white" />
+              </label>
+              <div className="flex flex-col gap-1">
+                <span className="font-label text-label-sm text-light-on-surface-variant">Region</span>
+                <Select ariaLabel="Region cabang baru" value={nbRegion} onChange={setNbRegion} options={[
+                  { value: '', label: 'Tanpa region' },
+                  ...regionOptions.map((r) => ({ value: String(r.id), label: r.name })),
+                ]} />
+              </div>
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-label-sm text-light-on-surface-variant">Latitude Kantor</span>
+                <input value={nbLat} onChange={(e) => setNbLat(e.target.value)} inputMode="decimal" placeholder="-3.3186" className="h-8 rounded-DEFAULT border border-light-outline-variant px-2.5 font-body text-body-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal bg-pure-white" />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-label-sm text-light-on-surface-variant">Longitude Kantor</span>
+                <input value={nbLng} onChange={(e) => setNbLng(e.target.value)} inputMode="decimal" placeholder="114.5944" className="h-8 rounded-DEFAULT border border-light-outline-variant px-2.5 font-body text-body-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal bg-pure-white" />
+              </label>
+            </div>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={saveNewBranch} disabled={nbSaving} className="h-8 px-3.5 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal font-label text-label-lg hover:bg-sidebar-hover disabled:opacity-60 cursor-pointer">
+                {nbSaving ? 'Menyimpan...' : 'Simpan Cabang'}
+              </button>
+              <button type="button" onClick={() => setShowBranchForm(false)} className="h-8 px-3.5 rounded-full border border-light-outline-variant bg-pure-white font-label text-label-lg text-light-on-surface hover:bg-map-ground cursor-pointer">
+                Batal
+              </button>
+              {nbError && <p className="font-body text-body-sm text-crimson-red" role="alert">{nbError}</p>}
+            </div>
+          </section>
+        )}
       </section>
 
       {/* ESKA format: summary per salesman-day, expandable to per-outlet detail */}

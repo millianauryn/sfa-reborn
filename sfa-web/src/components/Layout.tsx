@@ -13,6 +13,7 @@ import ChangePasswordModal from './ChangePasswordModal';
 import AccountMenu from './AccountMenu';
 import { api } from '../api';
 import { useAuthStore } from '../stores/auth';
+import { usePagePermissions } from '../hooks/usePermissions';
 
 interface NavItem {
   to: string;
@@ -88,6 +89,7 @@ const DEFAULT_PINNED = ['/live-map', '/visits', '/orders'];
 
 export default function Layout() {
   const { user, logout } = useAuthStore();
+  const { canAccess } = usePagePermissions();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -117,8 +119,12 @@ export default function Layout() {
     () => ALL_ITEMS.find((i) => i.to === location.pathname),
     [location.pathname],
   );
+  // Pages whose per-jabatan permission is "Tidak ada" never enter the nav.
+  const allowedGroups = GROUPS
+    .map((g) => ({ ...g, items: g.items.filter((i) => canAccess(i.to)) }))
+    .filter((g) => g.items.length > 0);
   // The drawer follows the clicked category; the breadcrumb follows the page.
-  const activeGroup = GROUPS.find((g) => g.key === selectedGroup) ?? GROUPS[0];
+  const activeGroup = allowedGroups.find((g) => g.key === selectedGroup) ?? allowedGroups[0] ?? GROUPS[0];
   const currentGroup = current?.group ?? activeGroup;
 
   useEffect(() => {
@@ -220,9 +226,10 @@ export default function Layout() {
 
   const pinnedItems = pinned
     .map((to) => ALL_ITEMS.find((i) => i.to === to))
-    .filter(Boolean) as Array<NavItem & { group: NavGroup }>;
+    .filter(Boolean)
+    .filter((i) => canAccess((i as NavItem).to)) as Array<NavItem & { group: NavGroup }>;
 
-  const filteredGroups = GROUPS
+  const filteredGroups = allowedGroups
     .map((g) => ({
       ...g,
       items: g.items.filter((i) => i.label.toLowerCase().includes(filter.trim().toLowerCase())),
@@ -267,7 +274,7 @@ export default function Layout() {
         </button>
 
         <nav aria-label="Module categories" className="flex flex-col items-center gap-1">
-          {GROUPS.map((group) => {
+          {allowedGroups.map((group) => {
             const GroupIcon = group.icon;
             const active = drawerOpen && activeGroup.key === group.key && !showPinnedView;
             return (

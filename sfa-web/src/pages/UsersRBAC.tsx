@@ -26,21 +26,44 @@ const ROLES = [
   { value: 'observer', label: 'Observer', desc: 'Hanya baca (read-only)' },
 ];
 
-const MODULES: Array<{ module: string; icon: string; perRole: Record<string, string> }> = [
-  { module: 'Dashboard & Analytics', icon: 'space_dashboard',
-    perRole: { superadmin: 'Full', admin: 'Full', supervisor: 'Read', sales: 'Read', direksi: 'Read', officer: 'Read', observer: 'Read' } },
-  { module: 'Documents: Create/Update', icon: 'receipt_long',
-    perRole: { superadmin: 'Full', admin: 'Full', supervisor: 'Full', sales: 'Create', direksi: '-', officer: 'Full', observer: '-' } },
-  { module: 'Documents: Finalize/Delete', icon: 'verified',
-    perRole: { superadmin: 'Full', admin: 'Full', supervisor: 'Full', sales: '-', direksi: '-', officer: 'Full', observer: '-' } },
-  { module: 'Mobile Sync Batch', icon: 'cloud_sync',
-    perRole: { superadmin: 'Full', admin: 'Full', supervisor: 'Full', sales: 'Full', direksi: '-', officer: 'Full', observer: '-' } },
-  { module: 'Users & Audit Logs', icon: 'admin_panel_settings',
-    perRole: { superadmin: 'Full', admin: 'Full', supervisor: '-', sales: '-', direksi: '-', officer: '-', observer: '-' } },
-  { module: 'Master Data (CRUD)', icon: 'inventory_2',
-    perRole: { superadmin: 'Full', admin: 'Full', supervisor: 'Read', sales: '-', direksi: 'Read', officer: 'Read', observer: 'Read' } },
-  { module: 'Reports & Export', icon: 'bar_chart',
-    perRole: { superadmin: 'Full', admin: 'Full', supervisor: 'Read', sales: '-', direksi: 'Read', officer: 'Read', observer: 'Read' } },
+// Web pages whose access is assigned per jabatan from the dropdown matrix.
+// Keys match the backend PAGE_KEYS (src/routes/master-data.ts); defaults come
+// from GET /api/permissions, this list only carries the labels/icons.
+const PAGES: Array<{ page: string; label: string; icon: string }> = [
+  { page: 'dashboard', label: 'Dashboard', icon: 'space_dashboard' },
+  { page: 'live-map', label: 'Live Tracking Map', icon: 'map' },
+  { page: 'orders', label: 'Orders', icon: 'receipt_long' },
+  { page: 'visits', label: 'Visits', icon: 'verified' },
+  { page: 'call-plan', label: 'Call Plan', icon: 'cloud_sync' },
+  { page: 'payments', label: 'Payments & AR', icon: 'receipt_long' },
+  { page: 'approvals', label: 'Approval Center', icon: 'verified' },
+  { page: 'invoice-verifications', label: 'Verifikasi Invoice', icon: 'verified' },
+  { page: 'returns', label: 'Returns', icon: 'receipt_long' },
+  { page: 'outlet-stocks', label: 'Stock Outlet', icon: 'inventory_2' },
+  { page: 'location-stocks', label: 'Stock Gudang & Van', icon: 'inventory_2' },
+  { page: 'coverage-map', label: 'Peta Coverage', icon: 'map' },
+  { page: 'outlets', label: 'Outlets', icon: 'inventory_2' },
+  { page: 'sales', label: 'Sales', icon: 'inventory_2' },
+  { page: 'products', label: 'Products', icon: 'inventory_2' },
+  { page: 'principals', label: 'Principals', icon: 'inventory_2' },
+  { page: 'territories', label: 'Territories', icon: 'map' },
+  { page: 'trade-promo', label: 'Trade Promo & Bonus', icon: 'verified' },
+  { page: 'sales-reports', label: 'Sales Reports', icon: 'bar_chart' },
+  { page: 'scorecard', label: 'Scorecard Salesman', icon: 'bar_chart' },
+  { page: 'ar-aging', label: 'AR Aging', icon: 'bar_chart' },
+  { page: 'targets', label: 'Target Bulanan', icon: 'bar_chart' },
+  { page: 'report-builder', label: 'Report Builder', icon: 'bar_chart' },
+  { page: 'reports-p1', label: 'Reports P1', icon: 'bar_chart' },
+  { page: 'territory-reports', label: 'Territory Reports', icon: 'bar_chart' },
+  { page: 'export-center', label: 'Export Center', icon: 'bar_chart' },
+  { page: 'users-rbac', label: 'Users & RBAC', icon: 'admin_panel_settings' },
+  { page: 'radius-settings', label: 'Radius Geofence', icon: 'admin_panel_settings' },
+  { page: 'audit-logs', label: 'Audit Logs', icon: 'admin_panel_settings' },
+];
+const LEVEL_OPTIONS = [
+  { value: 'full', label: 'Penuh' },
+  { value: 'read', label: 'Baca' },
+  { value: 'none', label: 'Tidak ada' },
 ];
 
 interface NewUserForm {
@@ -66,6 +89,21 @@ export default function UsersRBAC() {
   const { data } = useQuery<{ users: UserRow[] }>({
     queryKey: ['users'],
     queryFn: () => api.get('/api/users'),
+  });
+
+  const { data: permData } = useQuery<{ permissions: Record<string, Record<string, string>> }>({
+    queryKey: ['page-permissions'],
+    queryFn: () => api.get('/api/permissions'),
+    staleTime: 60_000,
+  });
+  const [permError, setPermError] = useState<string | null>(null);
+  const permMutation = useMutation({
+    mutationFn: (v: { role: string; page: string; level: string }) => api.put('/api/permissions', v),
+    onSuccess: () => {
+      setPermError(null);
+      queryClient.invalidateQueries({ queryKey: ['page-permissions'] });
+    },
+    onError: (err: any) => setPermError(err?.message ?? 'Izin gagal disimpan'),
   });
 
   const createMutation = useMutation({
@@ -234,8 +272,9 @@ export default function UsersRBAC() {
                 Matriks Permission{selectedUser ? `: ${selectedUser.username}` : ''}
               </h2>
               <p className="font-body text-body-sm text-light-on-surface-variant">
-                Di-enforce langsung oleh role guard di backend (src/app.ts)
+                Pilih izin per halaman untuk tiap jabatan. "Tidak ada" menyembunyikan halaman dari menu dan menolak URL-nya; superadmin selalu penuh.
               </p>
+              {permError && <p className="font-body text-body-sm text-crimson-red" role="alert">{permError}</p>}
             </div>
             {selectedUser && (
               <button
@@ -253,35 +292,44 @@ export default function UsersRBAC() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-light-outline-variant text-light-on-surface-variant">
-                  <th className="py-2.5 pr-4 font-label text-label-sm uppercase tracking-wider">Modul</th>
+                  <th className="py-2.5 pr-4 font-label text-label-sm uppercase tracking-wider">Halaman</th>
                   {ROLES.map((r) => (
-                    <th key={r.value} className="py-2.5 px-4 font-label text-label-sm uppercase tracking-wider">{r.label}</th>
+                    <th key={r.value} className={`py-2.5 px-2 font-label text-label-sm uppercase tracking-wider ${selectedUser?.role === r.value ? 'text-light-on-surface bg-map-ground rounded-t-md' : ''}`}>
+                      {r.label}{selectedUser?.role === r.value ? ' • akun terpilih' : ''}
+                    </th>
                   ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-light-outline-variant">
-                {MODULES.map((m) => (
-                  <tr key={m.module}>
+                {PAGES.map((p) => (
+                  <tr key={p.page}>
                     <td className="py-2 pr-4">
                       <span className="flex items-center gap-2 font-body text-body-sm text-light-on-surface whitespace-nowrap">
-                        <Icon name={m.icon} size={16} className="text-light-on-surface-variant" />
-                        {m.module}
+                        <Icon name={p.icon} size={16} className="text-light-on-surface-variant" />
+                        {p.label}
                       </span>
                     </td>
                     {ROLES.map((r) => {
-                      const perm = m.perRole[r.value] ?? '-';
-                      const permClass =
-                        perm === 'Full' ? 'bg-gps-verified-soft text-on-gps-verified border border-gps-verified'
-                        : perm === 'Read' ? 'bg-map-ground text-light-on-surface-variant border border-light-outline-variant'
-                        : perm === 'Create' ? 'bg-electric-lime-soft text-on-electric-lime border border-electric-lime'
-                        : 'bg-crimson-red-soft text-crimson-red-deep border border-crimson-red';
+                      const level = permData?.permissions?.[r.value]?.[p.page] ?? 'full';
+                      const highlighted = selectedUser?.role === r.value;
+                      if (r.value === 'superadmin') {
+                        return (
+                          <td key={r.value} className="py-2 px-2">
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full font-label text-label-sm whitespace-nowrap bg-gps-verified-soft text-on-gps-verified border border-gps-verified">Penuh</span>
+                          </td>
+                        );
+                      }
                       return (
-                        <td key={r.value} className="py-2 px-4">
-                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full font-label text-label-sm whitespace-nowrap ${permClass}`}>
-                            {perm}
-                          </span>
+                        <td key={r.value} className={`py-2 px-2 ${highlighted ? 'bg-map-ground/60' : ''}`}>
+                          <Select
+                            ariaLabel={`Izin ${p.label} untuk ${r.label}`}
+                            value={level}
+                            onChange={(v) => permMutation.mutate({ role: r.value, page: p.page, level: v })}
+                            options={LEVEL_OPTIONS}
+                            className="w-28"
+                          />
                         </td>
-                      )
+                      );
                     })}
                   </tr>
                 ))}
@@ -290,7 +338,7 @@ export default function UsersRBAC() {
           </div>
 
           <p className="font-body text-body-sm text-light-on-surface-variant">
-            Buat &amp; edit akun via tombol di atas. Role sales = user mobile; direksi = read-only.
+            Perubahan langsung tersimpan per jabatan. Aksi tulis tetap mengikuti role guard backend; izin ini mengatur halaman mana yang bisa dibuka jabatan tersebut. Role sales = user mobile.
           </p>
         </div>
       </section>
