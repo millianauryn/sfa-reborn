@@ -3,4 +3,4 @@
 // map legend. Served through the backend tile proxy (/api/tiles), which
 // caches OpenFreeMap tiles on disk: each tile crosses the internet once,
 // then every browser on this server reuses the cached copy.
-export const LIGHT_POI_STYLE = `${window.location.origin}/api/tiles/styles/liberty`;
+export const LIGHT_POI_STYLE = `${window.location.origin}/api/tiles/styles/liberty?v=2`;

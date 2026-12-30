@@ -64,8 +64,10 @@ export const tilesRoutes = new Elysia()
         set.status = 502;
         return { error: { code: 'UPSTREAM_ERROR', message: 'Basemap gagal diambil' } };
       }
+      // Short cache: browsers must re-check the rewritten style/tilejson
+      // quickly, or a bad rewrite stays pinned in HTTP cache for an hour.
       return new Response(text, {
-        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' },
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' },
       });
     }
 
