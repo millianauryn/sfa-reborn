@@ -7,11 +7,14 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 // internet traffic for maps is paid once per tile, not once per computer.
 // Tiles are immutable by z/x/y for practical purposes and get a 1-year
 // Cache-Control; the style JSON is rewritten to point back at this proxy and
-// cached in memory only. Like every /api route this sits behind the global
-// session gate, so it cannot be abused as an open proxy.
+// cached in memory only. The route is exempt from the session gate (public
+// tiles behind a strict path whitelist — MapLibre fetches them from its Web
+// Worker, which does not reliably carry the session cookie), and rewritten
+// URLs are ABSOLUTE page-origin URLs: a Web Worker resolves relative URLs
+// against its blob script URL, which silently breaks every tile fetch.
 const UPSTREAM = 'https://tiles.openfreemap.org';
 const CACHE_DIR = './data/tile-cache';
-const ALLOWED_PREFIXES = ['planet/', 'fonts/', 'sprites/', 'ne2/', 'styles/'];
+const ALLOWED_PREFIXES = ['planet/', 'fonts/', 'sprites/', 'natural_earth/', 'styles/'];
 
 const CONTENT_TYPES: Record<string, string> = {
   '.pbf': 'application/x-protobuf',
@@ -24,11 +27,29 @@ function contentTypeFor(path: string): string {
   return CONTENT_TYPES[ext] ?? 'application/octet-stream';
 }
 
-let styleCache: string | null = null;
-let tilejsonCache: string | null = null;
+const rewrittenCache = new Map<string, string>();
+function proxyBase(request: Request): string {
+  const referer = request.headers.get('referer');
+  if (referer) {
+    try { return `${new URL(referer).origin}/api/tiles`; } catch { /* fall through */ }
+  }
+  const proto = request.headers.get('x-forwarded-proto') ?? 'http';
+  const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host') ?? 'localhost:3004';
+  return `${proto}://${host}/api/tiles`;
+}
+async function rewrittenUpstream(path: string, base: string): Promise<string | null> {
+  const key = `${base}|${path}`;
+  const cached = rewrittenCache.get(key);
+  if (cached) return cached;
+  const res = await fetch(`${UPSTREAM}/${path}`);
+  if (!res.ok) return null;
+  const text = (await res.text()).split(UPSTREAM).join(base);
+  rewrittenCache.set(key, text);
+  return text;
+}
 
 export const tilesRoutes = new Elysia()
-  .get('/api/tiles/*', async ({ params, set }) => {
+  .get('/api/tiles/*', async ({ params, set, request }) => {
     const path = String((params as Record<string, string>)['*'] ?? '');
     if (!path || path.includes('..') || path.includes('\\')
       || !(path === 'planet' || ALLOWED_PREFIXES.some((p) => path.startsWith(p)))
@@ -37,26 +58,13 @@ export const tilesRoutes = new Elysia()
       return { error: { code: 'NOT_FOUND', message: 'Tile tidak ditemukan' } };
     }
 
-    if (path === 'styles/liberty') {
-      if (!styleCache) {
-        const res = await fetch(`${UPSTREAM}/styles/liberty`);
-        if (!res.ok) { set.status = 502; return { error: { code: 'UPSTREAM_ERROR', message: 'Style basemap gagal diambil' } }; }
-        styleCache = (await res.text()).split(UPSTREAM).join('/api/tiles');
+    if (path === 'styles/liberty' || path === 'planet') {
+      const text = await rewrittenUpstream(path, proxyBase(request));
+      if (text == null) {
+        set.status = 502;
+        return { error: { code: 'UPSTREAM_ERROR', message: 'Basemap gagal diambil' } };
       }
-      return new Response(styleCache, {
-        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' },
-      });
-    }
-
-    // TileJSON: its tile URL template points upstream too, so rewrite it back
-    // at this proxy (in memory only; the .pbf tiles under it disk-cache).
-    if (path === 'planet') {
-      if (!tilejsonCache) {
-        const res = await fetch(`${UPSTREAM}/planet`);
-        if (!res.ok) { set.status = 502; return { error: { code: 'UPSTREAM_ERROR', message: 'TileJSON gagal diambil' } }; }
-        tilejsonCache = (await res.text()).split(UPSTREAM).join('/api/tiles');
-      }
-      return new Response(tilejsonCache, {
+      return new Response(text, {
         headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' },
       });
     }

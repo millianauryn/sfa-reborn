@@ -51,6 +51,10 @@ export const app = new Elysia()
     // Uploaded visit photos: random UUID names are the access key, and the
     // web app renders them in an <img> (no bearer header possible).
     if (path.startsWith('/api/uploads/') && request.method === 'GET') return;
+    // Basemap tiles: public OpenFreeMap assets behind a path whitelist.
+    // MapLibre fetches them from its Web Worker, which does not reliably
+    // carry the session cookie — gating them blanks every map.
+    if (path.startsWith('/api/tiles/') && request.method === 'GET') return;
     // me/logout validate the token themselves (logout needs it to delete the session row)
     if (path === '/api/auth/me' || path === '/api/auth/logout') return;
     // Seed: the handler enforces its own rules (anonymous only in dev, or on
