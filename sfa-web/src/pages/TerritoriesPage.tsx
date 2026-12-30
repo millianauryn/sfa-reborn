@@ -4,6 +4,7 @@ import MasterList, { type MasterRow } from './MasterList';
 import Select from '../components/Select';
 import { Map as MapView, MapControls, MapGeoJSON, MapMarker, MarkerContent, MarkerPopup } from '../components/ui/map';
 import { Icon } from '../components/Icon';
+import { GlobalRadiusCard, OutletRadiusSection } from '../components/RadiusPanels';
 import { api } from '../api';
 import { LIGHT_POI_STYLE } from '../lib/basemap';
 
@@ -344,9 +345,12 @@ export default function TerritoriesPage() {
             {radiusMsg && <span className="font-body text-body-sm text-light-on-surface-variant" role="status">{radiusMsg}</span>}
           </div>
           <p className="font-body text-body-sm text-light-on-surface-variant">
-            Default global {officeDefault} m. Nilai slider menimpa default hanya untuk cabang terpilih; halaman Radius Geofence mengatur radius per outlet.
+            Default global {officeDefault} m. Nilai slider menimpa default hanya untuk cabang terpilih; radius per outlet diatur di bagian Radius Kunjungan Outlet di bawah.
           </p>
         </section>
+
+        <GlobalRadiusCard />
+        <OutletRadiusSection />
 
         <section aria-label="Nama Area" className="bg-pure-white border border-light-outline-variant rounded-md p-3 flex flex-col gap-2.5">
           <h2 className="font-headline text-headline-md text-light-on-surface">Nama Area (Klasifikasi Outlet)</h2>

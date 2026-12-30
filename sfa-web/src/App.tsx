@@ -33,7 +33,6 @@ import TradePromoPage from './pages/TradePromoPage'
 import ScorecardPage from './pages/ScorecardPage'
 import ArAgingPage from './pages/ArAgingPage'
 import TargetsPage from './pages/TargetsPage'
-import RadiusSettingsPage from './pages/RadiusSettingsPage'
 import CoverageMapPage from './pages/CoverageMapPage'
 import ReportBuilderPage from './pages/ReportBuilderPage'
 
@@ -118,10 +117,8 @@ export default function App() {
         <Route path="/scorecard" element={<ScorecardPage />} />
         <Route path="/ar-aging" element={<ArAgingPage />} />
         <Route path="/targets" element={<TargetsPage />} />
-        <Route
-          path="/radius-settings"
-          element={user?.role === 'superadmin' ? <RadiusSettingsPage /> : <Navigate to="/dashboard" replace />}
-        />
+        {/* Radius Geofence merged into Territories (Master Data). */}
+        <Route path="/radius-settings" element={<Navigate to="/territories" replace />} />
         <Route path="/coverage-map" element={<CoverageMapPage />} />
         <Route path="/report-builder" element={<ReportBuilderPage />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />

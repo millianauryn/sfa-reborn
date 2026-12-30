@@ -24,9 +24,9 @@ const PAGE_KEYS = [
   'invoice-verifications', 'returns', 'outlet-stocks', 'location-stocks', 'coverage-map',
   'outlets', 'sales', 'products', 'principals', 'territories', 'trade-promo',
   'sales-reports', 'scorecard', 'ar-aging', 'targets', 'report-builder', 'reports-p1',
-  'territory-reports', 'export-center', 'users-rbac', 'radius-settings', 'audit-logs',
+  'territory-reports', 'export-center', 'users-rbac', 'audit-logs',
 ];
-const ADMIN_ONLY_PAGES = ['users-rbac', 'radius-settings', 'audit-logs'];
+const ADMIN_ONLY_PAGES = ['users-rbac', 'audit-logs'];
 function defaultPagePermissions(): Record<string, Record<string, string>> {
   const all = (level: string) => Object.fromEntries(PAGE_KEYS.map((p) => [p, level]));
   const sup = all('read');

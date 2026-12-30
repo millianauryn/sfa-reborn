@@ -57,7 +57,6 @@ const PAGES: Array<{ page: string; label: string; icon: string }> = [
   { page: 'territory-reports', label: 'Territory Reports', icon: 'bar_chart' },
   { page: 'export-center', label: 'Export Center', icon: 'bar_chart' },
   { page: 'users-rbac', label: 'Users & RBAC', icon: 'admin_panel_settings' },
-  { page: 'radius-settings', label: 'Radius Geofence', icon: 'admin_panel_settings' },
   { page: 'audit-logs', label: 'Audit Logs', icon: 'admin_panel_settings' },
 ];
 const LEVEL_OPTIONS = [
@@ -179,6 +178,12 @@ export default function UsersRBAC() {
   };
 
   const users = data?.users ?? [];
+  const [acctSearch, setAcctSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState('');
+  const acctQuery = acctSearch.trim().toLowerCase();
+  const filteredUsers = users.filter((u) =>
+    (!roleFilter || u.role === roleFilter)
+    && (!acctQuery || u.username.toLowerCase().includes(acctQuery) || (u.salesCode ?? '').toLowerCase().includes(acctQuery)));
   const selectedUser = users.find((u) => u.id === selected);
 
   return (
@@ -199,17 +204,38 @@ export default function UsersRBAC() {
       />
 
       <section aria-label="User Accounts and Permission Matrix" className="grid grid-cols-1 lg:grid-cols-[45fr_55fr] gap-4 items-start">
-        {/* Left: account cards */}
-        <div className="bg-pure-white rounded-lg border border-light-outline-variant p-4 flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex flex-col gap-0.5">
-              <h2 className="font-headline text-headline-md text-light-on-surface">Admin &amp; Officer Accounts</h2>
-              <p className="font-body text-body-sm text-light-on-surface-variant">{users.length} akun terdaftar</p>
+        {/* Left: account cards — own scroll area so the matrix never moves */}
+        <div className="bg-pure-white rounded-lg border border-light-outline-variant p-4 flex flex-col gap-3 max-h-[calc(100vh-176px)] overflow-y-auto">
+          <div className="flex flex-col gap-0.5">
+            <h2 className="font-headline text-headline-md text-light-on-surface">Admin &amp; Officer Accounts</h2>
+            <p className="font-body text-body-sm text-light-on-surface-variant">{users.length} akun terdaftar</p>
+          </div>
+
+          <div className="flex flex-col gap-2 shrink-0">
+            <div className="relative flex items-center">
+              <Icon name="search" size={16} className="text-light-on-surface-variant absolute left-2.5 pointer-events-none" />
+              <input
+                type="search"
+                aria-label="Cari akun"
+                placeholder="Cari username / sales code..."
+                value={acctSearch}
+                onChange={(e) => setAcctSearch(e.target.value)}
+                className="w-full pl-8 pr-3 py-1.5 rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:bg-pure-white focus:border-obsidian-charcoal focus:ring-0"
+              />
             </div>
+            <Select
+              ariaLabel="Filter jabatan akun"
+              value={roleFilter}
+              onChange={setRoleFilter}
+              options={[
+                { value: '', label: 'Semua Jabatan' },
+                ...ROLES.map((r) => ({ value: r.value, label: r.label })),
+              ]}
+            />
           </div>
 
           <div className="flex flex-col gap-3" role="listbox" aria-label="Admin and Officer Accounts">
-            {users.map((u) => (
+            {filteredUsers.map((u) => (
               <button
                 key={u.id}
                 type="button"
@@ -256,16 +282,16 @@ export default function UsersRBAC() {
                 </div>
               </button>
             ))}
-            {users.length === 0 && (
+            {filteredUsers.length === 0 && (
               <p className="font-body text-body-sm text-light-on-surface-variant py-6 text-center">
-                Belum ada akun.
+                {users.length === 0 ? 'Belum ada akun.' : 'Tidak ada akun yang cocok.'}
               </p>
             )}
           </div>
         </div>
 
-        {/* Right: permission matrix */}
-        <div className="bg-pure-white rounded-lg border border-light-outline-variant p-4 flex flex-col gap-3">
+        {/* Right: permission matrix — own scroll area, stays put while the account list scrolls */}
+        <div className="bg-pure-white rounded-lg border border-light-outline-variant p-4 flex flex-col gap-3 max-h-[calc(100vh-176px)] overflow-y-auto">
           <div className="flex items-start justify-between gap-3">
             <div className="flex flex-col gap-0.5 min-w-0">
               <h2 className="font-headline text-headline-md text-light-on-surface truncate">
@@ -326,6 +352,7 @@ export default function UsersRBAC() {
                             value={level}
                             onChange={(v) => permMutation.mutate({ role: r.value, page: p.page, level: v })}
                             options={LEVEL_OPTIONS}
+                            tone={level as 'full' | 'read' | 'none'}
                             className="w-28"
                           />
                         </td>

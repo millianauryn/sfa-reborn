@@ -22,6 +22,8 @@ interface SelectProps {
   className?: string;
   align?: 'left' | 'right';
   placeholder?: string;
+  /** Colored trigger for status values (permission matrix): full / read / none. */
+  tone?: 'full' | 'read' | 'none';
 }
 
 interface ListPosition {
@@ -34,7 +36,7 @@ interface ListPosition {
 }
 
 export default function Select({
-  value, onChange, options, ariaLabel, className = '', align = 'left', placeholder = 'Pilih...',
+  value, onChange, options, ariaLabel, className = '', align = 'left', placeholder = 'Pilih...', tone,
 }: SelectProps) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -173,10 +175,18 @@ export default function Select({
         aria-label={ariaLabel}
         onClick={() => (open ? setOpen(false) : openList(1))}
         onKeyDown={onTriggerKeyDown}
-        className={`w-full h-8 inline-flex items-center justify-between gap-2 rounded-DEFAULT border bg-cool-alabaster px-2.5 font-body text-body-sm text-light-on-surface transition-colors duration-state-change ease-state-change ${
-          open
-            ? 'border-obsidian-charcoal bg-pure-white'
-            : 'border-light-outline-variant hover:bg-pure-white hover:border-obsidian-charcoal'
+        className={`w-full h-8 inline-flex items-center justify-between gap-2 rounded-DEFAULT border px-2.5 font-body text-body-sm transition-colors duration-state-change ease-state-change ${
+          tone === 'full'
+            ? 'border-gps-verified bg-gps-verified-soft text-on-gps-verified hover:bg-gps-verified-soft'
+            : tone === 'read'
+              ? 'border-enterprise-blue bg-enterprise-blue/10 text-enterprise-blue hover:bg-enterprise-blue/10'
+              : tone === 'none'
+                ? 'border-crimson-red bg-crimson-red-soft text-crimson-red-deep hover:bg-crimson-red-soft'
+                : `bg-cool-alabaster text-light-on-surface ${
+                    open
+                      ? 'border-obsidian-charcoal bg-pure-white'
+                      : 'border-light-outline-variant hover:bg-pure-white hover:border-obsidian-charcoal'
+                  }`
         }`}
       >
         <span className={`truncate text-left ${selected ? '' : 'text-light-on-surface-variant'}`}>

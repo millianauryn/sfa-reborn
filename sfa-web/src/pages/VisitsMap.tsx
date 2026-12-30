@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import {
   Map as MapView, MapControls, MapMarker, MarkerContent, MarkerPopup, MapGeoJSON, useMap,
 } from '@/components/ui/map';
@@ -65,8 +65,6 @@ interface EcDocument {
   kwitansi: { noOrderReason?: string } | null; lines: EcLine[]; payments: EcPayment[];
 }
 interface EcDetailResponse { documents: EcDocument[] }
-
-const OUTLET_RADIUS_M = 100;
 
 function haversineM(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371000;
@@ -169,42 +167,6 @@ export default function VisitsMap() {
   const [gpsRow, setGpsRow] = useState<VisitRow | null>(null);
   const [ecPop, setEcPop] = useState<VisitRow | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const queryClient = useQueryClient();
-  const [showBranchForm, setShowBranchForm] = useState(false);
-  const [nbName, setNbName] = useState('');
-  const [nbCode, setNbCode] = useState('');
-  const [nbCity, setNbCity] = useState('');
-  const [nbRegion, setNbRegion] = useState('');
-  const [nbLat, setNbLat] = useState('');
-  const [nbLng, setNbLng] = useState('');
-  const [nbError, setNbError] = useState<string | null>(null);
-  const [nbSaving, setNbSaving] = useState(false);
-  const saveNewBranch = async () => {
-    setNbError(null);
-    if (!nbName.trim()) { setNbError('Nama cabang wajib diisi.'); return; }
-    setNbSaving(true);
-    try {
-      const res = await api.post<{ id: number }>('/api/master-data/branches', {
-        name: nbName.trim(),
-        code: nbCode.trim() || null,
-        city: nbCity.trim() || null,
-        regionId: nbRegion ? Number(nbRegion) : null,
-        latitude: nbLat.trim() ? Number(nbLat) : null,
-        longitude: nbLng.trim() ? Number(nbLng) : null,
-        isActive: 1,
-      });
-      await queryClient.invalidateQueries({ queryKey: ['master-data'] });
-      setShowBranchForm(false);
-      setNbName(''); setNbCode(''); setNbCity(''); setNbRegion(''); setNbLat(''); setNbLng('');
-      if (nbRegion) setRegionId(nbRegion);
-      setBranchId(String(res.id));
-      setSalesman('all');
-    } catch (e: any) {
-      setNbError(e?.message ?? 'Cabang gagal disimpan.');
-    } finally {
-      setNbSaving(false);
-    }
-  };
 
   const { data: sessionsData } = useQuery<TimeSessionsResponse>({
     queryKey: ['time-sessions', salesman],
@@ -680,13 +642,6 @@ export default function VisitsMap() {
                     ...branchOptions.map((b) => ({ value: String(b.id), label: b.name })),
                   ]}
             />
-            <button
-              type="button"
-              onClick={() => { setShowBranchForm((v) => !v); setNbError(null); }}
-              className="text-left font-label text-label-sm text-obsidian-charcoal hover:underline cursor-pointer"
-            >
-              + Buat Cabang Baru
-            </button>
           </div>
           <div className="flex flex-col gap-1">
             <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Sales Rep</span>
@@ -725,50 +680,6 @@ export default function VisitsMap() {
             </div>
           </div>
         </div>
-
-        {showBranchForm && (
-          <section aria-label="Buat Cabang Baru" className="rounded-md border border-light-outline-variant bg-map-ground p-3 flex flex-col gap-2.5">
-            <span className="font-headline text-headline-md text-light-on-surface">Buat Cabang Baru</span>
-            <div className="grid gap-2.5 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
-              <label className="flex flex-col gap-1">
-                <span className="font-label text-label-sm text-light-on-surface-variant">Nama Cabang *</span>
-                <input value={nbName} onChange={(e) => setNbName(e.target.value)} placeholder="PT. Cabang Baru" className="h-8 rounded-DEFAULT border border-light-outline-variant px-2.5 font-body text-body-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal bg-pure-white" />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="font-label text-label-sm text-light-on-surface-variant">Kode</span>
-                <input value={nbCode} onChange={(e) => setNbCode(e.target.value)} placeholder="BJM" className="h-8 rounded-DEFAULT border border-light-outline-variant px-2.5 font-body text-body-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal bg-pure-white" />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="font-label text-label-sm text-light-on-surface-variant">Kota / Area</span>
-                <input value={nbCity} onChange={(e) => setNbCity(e.target.value)} placeholder="Banjarmasin" className="h-8 rounded-DEFAULT border border-light-outline-variant px-2.5 font-body text-body-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal bg-pure-white" />
-              </label>
-              <div className="flex flex-col gap-1">
-                <span className="font-label text-label-sm text-light-on-surface-variant">Region</span>
-                <Select ariaLabel="Region cabang baru" value={nbRegion} onChange={setNbRegion} options={[
-                  { value: '', label: 'Tanpa region' },
-                  ...regionOptions.map((r) => ({ value: String(r.id), label: r.name })),
-                ]} />
-              </div>
-              <label className="flex flex-col gap-1">
-                <span className="font-label text-label-sm text-light-on-surface-variant">Latitude Kantor</span>
-                <input value={nbLat} onChange={(e) => setNbLat(e.target.value)} inputMode="decimal" placeholder="-3.3186" className="h-8 rounded-DEFAULT border border-light-outline-variant px-2.5 font-body text-body-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal bg-pure-white" />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="font-label text-label-sm text-light-on-surface-variant">Longitude Kantor</span>
-                <input value={nbLng} onChange={(e) => setNbLng(e.target.value)} inputMode="decimal" placeholder="114.5944" className="h-8 rounded-DEFAULT border border-light-outline-variant px-2.5 font-body text-body-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal bg-pure-white" />
-              </label>
-            </div>
-            <div className="flex items-center gap-2">
-              <button type="button" onClick={saveNewBranch} disabled={nbSaving} className="h-8 px-3.5 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal font-label text-label-lg hover:bg-sidebar-hover disabled:opacity-60 cursor-pointer">
-                {nbSaving ? 'Menyimpan...' : 'Simpan Cabang'}
-              </button>
-              <button type="button" onClick={() => setShowBranchForm(false)} className="h-8 px-3.5 rounded-full border border-light-outline-variant bg-pure-white font-label text-label-lg text-light-on-surface hover:bg-map-ground cursor-pointer">
-                Batal
-              </button>
-              {nbError && <p className="font-body text-body-sm text-crimson-red" role="alert">{nbError}</p>}
-            </div>
-          </section>
-        )}
       </section>
 
       {/* ESKA format: summary per salesman-day, expandable to per-outlet detail */}
@@ -956,11 +867,6 @@ export default function VisitsMap() {
                 Math.abs(new Date(p.createdAt).getTime() - startMs) < Math.abs(new Date(best.createdAt).getTime() - startMs) ? p : best,
                 pool[0])
             : undefined;
-          const distM = outlet && inputPoint
-            ? haversineM(outlet.latitude ?? 0, outlet.longitude ?? 0, inputPoint.latitude, inputPoint.longitude)
-            : null;
-          const outletRadius = outlet?.radiusM ?? OUTLET_RADIUS_M;
-          const inRadius = distM != null && distM <= outletRadius;
           // Every input point the salesman recorded that day, matched or not:
           // the popup map shows the full trail, with the matched input marked.
           const dayPoints = points.filter((p) => String(p.createdAt).slice(0, 10) === gpsRow.session.date);
@@ -974,7 +880,6 @@ export default function VisitsMap() {
             })),
           };
           const coords: [number, number][] = [];
-          if (outlet?.latitude != null && outlet?.longitude != null) coords.push([outlet.longitude, outlet.latitude]);
           if (inputPoint) coords.push([inputPoint.longitude, inputPoint.latitude]);
           for (const p of allDayPoints) coords.push([p.longitude, p.latitude]);
           const outletName = gpsRow.session.outletName ?? outlet?.name ?? 'Outlet';
@@ -994,16 +899,7 @@ export default function VisitsMap() {
                       {inputPoint ? ` • Input ${formatDate(inputPoint.createdAt)}` : ''}
                       {` • ${allDayPoints.length} titik inputan hari ini`}
                     </p>
-                    {distM != null ? (
-                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-label text-label-sm w-fit tabular-nums ${
-                        inRadius ? 'bg-gps-verified text-on-gps-verified' : 'bg-crimson-red text-on-crimson-red'
-                      }`}>
-                        <Icon name={inRadius ? 'verified' : 'error'} size={14} />
-                        {inRadius
-                          ? `Dalam radius outlet • ${distM} m`
-                          : `Di luar radius outlet • ${distM} m > ${outletRadius} m`}
-                      </span>
-                    ) : (
+                    {!inputPoint && (
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-label text-label-sm w-fit bg-warm-amber-soft text-on-warm-amber">
                         <Icon name="location_off" size={14} />
                         Titik input GPS tidak ditemukan untuk kunjungan ini
@@ -1033,20 +929,6 @@ export default function VisitsMap() {
                   >
                     <MapControls position="bottom-right" showZoom showCompass showLocate showFullscreen />
 
-                    {/* Radius circle around outlet */}
-                    {outlet?.latitude != null && outlet?.longitude != null && (
-                      <MapGeoJSON
-                        id="outlet-radius"
-                        data={{
-                          type: 'Feature',
-                          geometry: { type: 'Polygon', coordinates: [circleRing(outlet.longitude, outlet.latitude, outletRadius)] },
-                          properties: {},
-                        }}
-                        fillPaint={{ 'fill-color': '#16A34A', 'fill-opacity': 0.10 }}
-                        linePaint={{ 'line-color': '#16A34A', 'line-width': 1.5, 'line-dasharray': [4, 3] }}
-                      />
-                    )}
-
                     {/* All of today's sales input points (matched highlighted) */}
                     {pointsGeo.features.length > 0 && (
                       <MapGeoJSON
@@ -1063,26 +945,6 @@ export default function VisitsMap() {
                       />
                     )}
 
-                    {/* Deviation line: input point -> outlet (only when outside radius) */}
-                    {inputPoint && outlet?.latitude != null && outlet?.longitude != null && distM != null && !inRadius && (
-                      <MapGeoJSON
-                        id="deviation-line"
-                        data={{
-                          type: 'Feature',
-                          geometry: {
-                            type: 'LineString',
-                            coordinates: [
-                              [inputPoint.longitude, inputPoint.latitude],
-                              [outlet.longitude, outlet.latitude],
-                            ],
-                          },
-                          properties: {},
-                        }}
-                        linePaint={{ 'line-color': '#DC2626', 'line-width': 2.5, 'line-dasharray': [6, 8], 'line-opacity': 0.9 }}
-                        fillPaint={false}
-                      />
-                    )}
-
                     {/* Accuracy circle on input point */}
                     {inputPoint && inputPoint.accuracy != null && inputPoint.accuracy > 0 && (
                       <MapGeoJSON
@@ -1092,45 +954,26 @@ export default function VisitsMap() {
                           geometry: { type: 'Polygon', coordinates: [circleRing(inputPoint.longitude, inputPoint.latitude, inputPoint.accuracy)] },
                           properties: {},
                         }}
-                        fillPaint={{ 'fill-color': inRadius ? '#16A34A' : '#DC2626', 'fill-opacity': 0.08 }}
+                        fillPaint={{ 'fill-color': '#2563EB', 'fill-opacity': 0.08 }}
                         linePaint={false}
                       />
-                    )}
-
-                    {/* Outlet marker (fixed) */}
-                    {outlet?.latitude != null && outlet?.longitude != null && (
-                      <MapMarker longitude={outlet.longitude} latitude={outlet.latitude}>
-                        <MarkerContent>
-                          <div style={{ width: 30, height: 30, borderRadius: '50%', backgroundColor: '#16A34A', border: '2.5px solid white', boxShadow: '0 3px 8px rgba(17,24,39,.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white' }}>
-                            <Icon name="storefront" size={16} />
-                          </div>
-                        </MarkerContent>
-                        <MarkerPopup closeButton>
-                          <div style={{ fontFamily: 'Inter, sans-serif' }}>
-                            <strong style={{ color: '#16A34A' }}>{outletName}</strong><br />
-                            Lokasi outlet (tetap) • radius {OUTLET_RADIUS_M} m<br />
-                            <span style={{ color: '#475569' }}>{outlet.address ?? ''}{outlet.city ? `, ${outlet.city}` : ''}</span>
-                          </div>
-                        </MarkerPopup>
-                      </MapMarker>
                     )}
 
                     {/* Sales input marker */}
                     {inputPoint && (
                       <MapMarker longitude={inputPoint.longitude} latitude={inputPoint.latitude}>
                         <MarkerContent>
-                          <div style={{ width: 30, height: 30, borderRadius: '50%', backgroundColor: inRadius ? '#111827' : '#DC2626', border: '2.5px solid white', boxShadow: '0 3px 8px rgba(17,24,39,.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white' }}>
-                            <Icon name={inRadius ? 'person_pin_circle' : 'flag'} size={16} />
+                          <div style={{ width: 30, height: 30, borderRadius: '50%', backgroundColor: '#111827', border: '2.5px solid white', boxShadow: '0 3px 8px rgba(17,24,39,.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white' }}>
+                            <Icon name="person_pin_circle" size={16} />
                           </div>
                         </MarkerContent>
                         <MarkerPopup closeButton>
                           <div style={{ fontFamily: 'Inter, sans-serif' }}>
-                            <strong style={{ color: inRadius ? '#16A34A' : '#DC2626' }}>
+                            <strong style={{ color: '#111827' }}>
                               Input {gpsRow.session.salesman ?? '-'}
                             </strong><br />
                             {inputPoint.label ?? inputPoint.source} • {formatDate(inputPoint.createdAt)}<br />
                             GPS ±{Math.round(inputPoint.accuracy ?? 0)}m
-                            {distM != null ? ` • ${distM} m dari outlet` : ''}
                           </div>
                         </MarkerPopup>
                       </MapMarker>
@@ -1142,22 +985,10 @@ export default function VisitsMap() {
 
                 <div className="flex flex-wrap items-center gap-4 px-5 py-3 border-t border-light-outline-variant">
                   <span className="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface-variant">
-                    <span className="w-3 h-3 rounded-full bg-gps-verified border border-white shadow" /> Outlet (tetap)
+                    <span className="w-3 h-3 rounded-full bg-enterprise-blue border border-white shadow" /> Titik inputan sales hari ini ({allDayPoints.length})
                   </span>
                   <span className="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface-variant">
-                    <span className="w-3 h-3 rounded-full bg-obsidian-charcoal border border-white shadow" /> Input sales, dalam radius
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface-variant">
-                    <span className="w-3 h-3 rounded-full bg-crimson-red border border-white shadow" /> Input sales, di luar radius
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface-variant">
-                    <span className="w-3 h-3 rounded-full bg-enterprise-blue border border-white shadow" /> Titik inputan hari ini ({allDayPoints.length})
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface-variant">
-                    <span className="w-3 h-3 rounded-full bg-obsidian-charcoal border border-white shadow" /> Terdekat ke kunjungan ini
-                  </span>
-                  <span className="ml-auto font-mono text-mono-sm tabular-nums text-light-on-surface-variant">
-                    {distM != null ? `Jarak input→outlet: ${distM} m` : ''}
+                    <span className="w-3 h-3 rounded-full bg-obsidian-charcoal border border-white shadow" /> Titik input terdekat ke kunjungan ini
                   </span>
                 </div>
               </div>

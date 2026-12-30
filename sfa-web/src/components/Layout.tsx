@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   BadgePercent, BarChart3, Box, CalendarCheck, ChartLine, CheckCircle2,
   ClipboardList, Database, Download, Factory, LayoutDashboard, Map, MapPin,
-  Package, Pin, PinOff, Radar, ReceiptText, ScrollText, FileCheck2,
+  Package, Pin, PinOff, ReceiptText, ScrollText, FileCheck2,
   Search, ShieldCheck, Star, Store, Tag, Target, Undo2, UserRound, Users, Wallet, Warehouse, X,
   type LucideIcon,
 } from 'lucide-react';
@@ -75,7 +75,6 @@ const GROUPS: NavGroup[] = [
     key: 'admin', label: 'Administration', icon: ShieldCheck,
     items: [
       { to: '/users-rbac', label: 'Users & RBAC', icon: Users },
-      { to: '/radius-settings', label: 'Radius Geofence', icon: Radar },
       { to: '/audit-logs', label: 'Audit Logs', icon: ScrollText },
     ],
   },
