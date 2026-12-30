@@ -24,6 +24,8 @@ interface SelectProps {
   placeholder?: string;
   /** Colored trigger for status values (permission matrix): full / read / none. */
   tone?: 'full' | 'read' | 'none';
+  /** Notified whenever the internal search text changes (server-backed options). */
+  onSearchChange?: (query: string) => void;
 }
 
 interface ListPosition {
@@ -36,7 +38,7 @@ interface ListPosition {
 }
 
 export default function Select({
-  value, onChange, options, ariaLabel, className = '', align = 'left', placeholder = 'Pilih...', tone,
+  value, onChange, options, ariaLabel, className = '', align = 'left', placeholder = 'Pilih...', tone, onSearchChange,
 }: SelectProps) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -90,6 +92,11 @@ export default function Select({
   useEffect(() => {
     if (open) searchRef.current?.focus();
   }, [open]);
+
+  // Server-backed option lists: report search text upward as it changes.
+  useEffect(() => {
+    if (open) onSearchChange?.(search);
+  }, [search, open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keep the active index inside the filtered list.
   useEffect(() => {

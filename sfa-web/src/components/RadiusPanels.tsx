@@ -99,7 +99,12 @@ export function GlobalRadiusCard() {
 export function OutletRadiusSection() {
   const queryClient = useQueryClient();
   const [branchId, setBranchId] = useState('');
-  const [search, setSearch] = useState('');
+  const [serverQ, setServerQ] = useState('');
+  const [debouncedQ, setDebouncedQ] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQ(serverQ.trim()), 250);
+    return () => clearTimeout(t);
+  }, [serverQ]);
   const [selectedOutletId, setSelectedOutletId] = useState<number | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -126,12 +131,12 @@ export function OutletRadiusSection() {
   const outletParams = useMemo(() => {
     const p = new URLSearchParams();
     if (branchId) p.set('branch_id', branchId);
-    if (search.trim()) p.set('q', search.trim());
+    if (debouncedQ) p.set('q', debouncedQ);
     p.set('limit', '200');
     return p.toString();
-  }, [branchId, search]);
+  }, [branchId, debouncedQ]);
   const { data: outletsData, isError, refetch } = useQuery<OutletsResponse>({
-    queryKey: ['outlets-radius', branchId, search, outletDefault],
+    queryKey: ['outlets-radius', branchId, debouncedQ, outletDefault],
     queryFn: () => api.get(`/api/outlets?${outletParams}`),
     enabled: branchId !== '',
     staleTime: 60_000,
@@ -207,14 +212,31 @@ export function OutletRadiusSection() {
           />
         </label>
         <label className="flex flex-col gap-1">
-          <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Cari Outlet</span>
-          <input
-            aria-label="Cari outlet radius"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Nama / alamat / kode outlet..."
-            disabled={!branchId}
-            className={`${inputCls} disabled:opacity-50`}
+          <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant">Nama Outlet</span>
+          <Select
+            ariaLabel="Pilih nama outlet"
+            value={selectedOutletId != null ? String(selectedOutletId) : ''}
+            onChange={(v) => setSelectedOutletId(v ? Number(v) : null)}
+            onSearchChange={setServerQ}
+            placeholder={branchId ? 'Ketik untuk mencari outlet...' : 'Pilih Cabang dulu'}
+            options={
+              branchId
+                ? [
+                    ...outlets.map((o) => ({
+                      value: String(o.id),
+                      label: o.name,
+                      hint: `${o.externalCode ?? '-'} • ${o.city ?? '-'} • ${o.radiusM != null ? `radius ${o.radiusM} m` : 'radius default'}`,
+                    })),
+                    // Keep the picked outlet in the list even while a search
+                    // filters the server results down to other outlets.
+                    ...(selectedOutlet && !outlets.some((o) => o.id === selectedOutlet.id) ? [{
+                      value: String(selectedOutlet.id),
+                      label: selectedOutlet.name,
+                      hint: `${selectedOutlet.externalCode ?? '-'} • ${selectedOutlet.city ?? '-'}`,
+                    }] : []),
+                  ]
+                : []
+            }
           />
         </label>
         <p className="font-body text-body-sm text-light-on-surface-variant self-end">
