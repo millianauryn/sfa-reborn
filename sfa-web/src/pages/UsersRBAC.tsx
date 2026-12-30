@@ -39,8 +39,6 @@ const PAGES: Array<{ page: string; label: string; icon: string }> = [
   { page: 'approvals', label: 'Approval Center', icon: 'verified' },
   { page: 'invoice-verifications', label: 'Verifikasi Invoice', icon: 'verified' },
   { page: 'returns', label: 'Returns', icon: 'receipt_long' },
-  { page: 'outlet-stocks', label: 'Stock Outlet', icon: 'inventory_2' },
-  { page: 'location-stocks', label: 'Stock Gudang & Van', icon: 'inventory_2' },
   { page: 'coverage-map', label: 'Peta Coverage', icon: 'map' },
   { page: 'outlets', label: 'Outlets', icon: 'inventory_2' },
   { page: 'sales', label: 'Sales', icon: 'inventory_2' },

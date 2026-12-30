@@ -21,7 +21,7 @@ import { recordSyncOp } from '../lib/sync';
 // sales has no web pages. 'none' hides the page from nav and the router.
 const PAGE_KEYS = [
   'dashboard', 'live-map', 'orders', 'visits', 'call-plan', 'payments', 'approvals',
-  'invoice-verifications', 'returns', 'outlet-stocks', 'location-stocks', 'coverage-map',
+  'invoice-verifications', 'returns', 'coverage-map',
   'outlets', 'sales', 'products', 'principals', 'territories', 'trade-promo',
   'sales-reports', 'scorecard', 'ar-aging', 'targets', 'report-builder', 'reports-p1',
   'territory-reports', 'export-center', 'users-rbac', 'audit-logs',

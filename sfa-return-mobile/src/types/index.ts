@@ -263,8 +263,6 @@ export type RootStackParamList = {
   RegisterOutlet: undefined;
   Approvals: undefined;
   Returns: undefined;
-  OutletStock: undefined;
-  StockLocation: undefined;
   Inbox: undefined;
   NoOrder: undefined;
 };

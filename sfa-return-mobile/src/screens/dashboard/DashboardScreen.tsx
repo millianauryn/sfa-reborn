@@ -186,8 +186,6 @@ export function DashboardScreen() {
     { label: 'Product Catalog', screen: 'ProductCatalog', icon: <PackageIcon size={20} color="#111827" /> },
     { label: 'Approvals', screen: 'Approvals', icon: <SuccessIcon size={20} color="#111827" /> },
     { label: 'Returns', screen: 'Returns', icon: <ReturnIcon size={20} color="#111827" /> },
-    { label: 'Outlet Stock', screen: 'OutletStock', icon: <PackageIcon size={20} color="#111827" /> },
-    { label: 'Stock Gudang/Van', screen: 'StockLocation', icon: <BuildingIcon size={20} color="#111827" /> },
     { label: 'Inbox', screen: 'Inbox', icon: <BellIcon size={20} color="#111827" /> },
     { label: 'Register Outlet', screen: 'RegisterOutlet', icon: <MapPinIcon size={20} color="#111827" /> },
   ];

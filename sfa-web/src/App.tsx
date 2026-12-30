@@ -24,8 +24,6 @@ import OutletsPage from './pages/OutletsPage'
 import PaymentsPage from './pages/PaymentsPage'
 import ApprovalsPage from './pages/ApprovalsPage'
 import ReturnsPage from './pages/ReturnsPage'
-import OutletStocksPage from './pages/OutletStocksPage'
-import LocationStocksPage from './pages/LocationStocksPage'
 import CallPlanPage from './pages/CallPlanPage'
 import ReportsP1Page from './pages/ReportsP1Page'
 import InvoiceVerificationsPage from './pages/InvoiceVerificationsPage'
@@ -108,8 +106,8 @@ export default function App() {
         <Route path="/call-plan" element={<CallPlanPage />} />
         <Route path="/approvals" element={<ApprovalsPage />} />
         <Route path="/returns" element={<ReturnsPage />} />
-        <Route path="/outlet-stocks" element={<OutletStocksPage />} />
-        <Route path="/location-stocks" element={<LocationStocksPage />} />
+        <Route path="/outlet-stocks" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/location-stocks" element={<Navigate to="/dashboard" replace />} />
         <Route path="/reports-p1" element={<ReportsP1Page />} />
         <Route path="/invoice-verifications" element={<InvoiceVerificationsPage />} />
         <Route path="/trade-promo" element={<TradePromoPage />} />
