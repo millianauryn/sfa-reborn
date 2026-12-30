@@ -27,6 +27,7 @@ import { reportsRoutes } from './routes/reports';
 import { trackingRoutes } from './routes/tracking';
 import { syncRoutes } from './routes/sync';
 import { seedRoutes } from './routes/seed';
+import { tilesRoutes } from './routes/tiles';
 
 // CORS allowlist: dev web servers plus anything named in CORS_ORIGINS.
 const ALLOWED_ORIGINS = new Set(
@@ -79,4 +80,5 @@ export const app = new Elysia()
   .use(reportsRoutes)
   .use(trackingRoutes)
   .use(syncRoutes)
+  .use(tilesRoutes)
   .use(seedRoutes);

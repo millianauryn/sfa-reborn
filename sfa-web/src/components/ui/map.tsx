@@ -353,6 +353,9 @@ const Map = forwardRef<MapRef, MapProps>(function Map(
           // Tile hemat kuota: area yang sudah dilihat tidak diunduh ulang
           // hanya karena cache tile-nya kedaluwarsa di tengah sesi.
           refreshExpiredTiles: false,
+          // Zoom/pan bolak-balik tetap dari cache memori (default 200 tile):
+          // menukar sedikit RAM dengan nol unduhan ulang di sesi yang sama.
+          maxTileCacheSize: 512,
           attributionControl: {
             compact: true,
           },
