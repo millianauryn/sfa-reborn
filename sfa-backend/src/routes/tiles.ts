@@ -1,5 +1,5 @@
 import { Elysia } from 'elysia';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 
 // Basemap tile proxy with a disk cache: the first browser to view an area
 // downloads its tiles (and style/glyphs/sprite) from OpenFreeMap here; every
@@ -60,6 +60,20 @@ async function rewrittenUpstream(path: string, base: string): Promise<string | n
 }
 
 export const tilesRoutes = new Elysia()
+  // Diagnostic report from /mapdiag.html: fetch results from the user's real
+  // browser (main thread and worker, exactly like MapLibre fetches), appended
+  // to data/tile-cache/diag.log so the map-blank cause can be read server-side
+  // without needing browser console access.
+  .post('/api/tiles/diag', async ({ body, set }) => {
+    const input = body as Record<string, any>;
+    if (typeof input?.report !== 'string' || input.report.length > 8000) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'report tidak valid' } };
+    }
+    mkdirSync(CACHE_DIR, { recursive: true });
+    appendFileSync(`${CACHE_DIR}/diag.log`, `[${new Date().toISOString()}] ua=${String(input.userAgent ?? '').slice(0, 120)}\n${input.report}\n---\n`);
+    return { ok: true };
+  })
   .get('/api/tiles/*', async ({ params, set, request }) => {
     const path = String((params as Record<string, string>)['*'] ?? '');
     if (!path || path.includes('..') || path.includes('\\')

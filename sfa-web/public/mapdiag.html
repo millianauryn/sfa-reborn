@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<title>Diagnosis Peta</title>
+<style>
+  body{font:14px/1.6 monospace;margin:0;padding:16px;background:#fff;color:#111}
+  #out{white-space:pre-wrap;word-break:break-all}
+  .ok{color:#15803d}.bad{color:#b91c1c;font-weight:700}
+</style></head>
+<body>
+<h3>Diagnosis Peta — biarkan halaman ini sampai tulisan "LAPORAN TERKIRIM" muncul</h3>
+<div id="out">mulai...</div>
+<script>
+const out = document.getElementById('out');
+const lines = [];
+function log(msg, cls) {
+  lines.push(msg);
+  const div = document.createElement('div');
+  if (cls) div.className = cls;
+  div.textContent = msg;
+  out.appendChild(div);
+}
+const ORIGIN = location.origin;
+const STYLE_URL = ORIGIN + '/api/tiles/styles/liberty?origin=' + encodeURIComponent(ORIGIN) + '&v=3';
+const report = { userAgent: navigator.userAgent };
+const jobs = [];
+
+// 1. Style fetch (main thread, seperti fetch style MapLibre)
+jobs.push((async () => {
+  try {
+    const r = await fetch(STYLE_URL);
+    const text = await r.text();
+    log('style: HTTP ' + r.status + ' bytes=' + text.length, r.ok ? 'ok' : 'bad');
+    report.styleStatus = r.status;
+    try {
+      const s = JSON.parse(text);
+      const vec = s.sources && s.sources.openmaptiles;
+      const tileUrl = vec && vec.url;
+      const glyphs = s.glyphs;
+      const sprite = s.sprite;
+      log('tilejson url: ' + tileUrl, /^https?:\/\//.test(tileUrl) && tileUrl.startsWith(ORIGIN) ? 'ok' : 'bad');
+      log('glyphs url: ' + glyphs, glyphs && glyphs.startsWith(ORIGIN) ? 'ok' : 'bad');
+      log('sprite url: ' + sprite, sprite && sprite.startsWith(ORIGIN) ? 'ok' : 'bad');
+      report.tileUrl = tileUrl; report.glyphs = glyphs; report.sprite = sprite;
+      if (!tileUrl || !tileUrl.startsWith(ORIGIN)) log('MASALAH: url tilejson bukan origin halaman ini', 'bad');
+      return { tileUrl, glyphs, sprite };
+    } catch (e) { log('style bukan JSON valid: ' + e.message, 'bad'); return {}; }
+  } catch (e) { log('style fetch GAGAL: ' + e.message, 'bad'); return {}; }
+})());
+
+// 2. TileJSON + tile + glyph dari main thread
+jobs.push((async () => {
+  const ctx = await jobs[0];
+  if (!ctx.tileUrl) return;
+  try {
+    const r = await fetch(ctx.tileUrl);
+    const j = await r.json();
+    const tpl = (j.tiles || [])[0] || '';
+    log('tilejson: HTTP ' + r.status + ' template=' + tpl, r.ok && tpl.startsWith(ORIGIN) ? 'ok' : 'bad');
+    report.tileTemplate = tpl;
+    const tile = tpl.replace('{z}', '12').replace('{x}', '3351').replace('{y}', '2085');
+    const rt = await fetch(tile);
+    log('tile (main): HTTP ' + rt.status + ' bytes=' + (await rt.arrayBuffer()).byteLength, rt.ok ? 'ok' : 'bad');
+    report.tileMain = rt.status;
+  } catch (e) { log('tilejson/tile main GAGAL: ' + e.message, 'bad'); }
+  if (ctx.glyphs) {
+    try {
+      const g = ctx.glyphs.replace('{fontstack}', 'Noto Sans Regular').replace('{range}', '0-255');
+      const rg = await fetch(g);
+      log('glyph (main): HTTP ' + rg.status, rg.ok ? 'ok' : 'bad');
+      report.glyphMain = rg.status;
+    } catch (e) { log('glyph main GAGAL: ' + e.message, 'bad'); }
+  }
+})());
+
+// 3. Fetch dari dalam Web Worker (persis jalur MapLibre)
+jobs.push((async () => {
+  const ctx = await jobs[0];
+  if (!ctx.tileUrl) return;
+  await new Promise((resolve) => {
+    const sends = [];
+    const wsrc = `
+      const done = (m) => postMessage(m);
+      Promise.all([
+        fetch(${JSON.stringify(ctx.tileUrl)}).then(r => 'tilejson ' + r.status).catch(e => 'tilejson ERR ' + e.message),
+        fetch(${JSON.stringify((ctx.glyphs || '').replace('{fontstack}', 'Noto Sans Regular').replace('{range}', '0-255'))}).then(r => 'glyph ' + r.status).catch(e => 'glyph ERR ' + e.message),
+      ]).then(a => done(a.join(' | ')));
+    `;
+    try {
+      const wk = new Worker(URL.createObjectURL(new Blob([wsrc], { type: 'text/javascript' })));
+      const t = setTimeout(() => { log('worker: TIMEOUT 10 detik', 'bad'); resolve(); }, 10000);
+      wk.onmessage = (e) => {
+        clearTimeout(t);
+        log('worker: ' + e.data, /ERR|40[14]|50\d/.test(e.data) ? 'bad' : 'ok');
+        report.worker = e.data;
+        wk.terminate(); resolve();
+      };
+      wk.onerror = (e) => { clearTimeout(t); log('worker ERROR: ' + e.message, 'bad'); report.workerError = e.message; resolve(); };
+    } catch (e) { log('worker setup GAGAL: ' + e.message, 'bad'); resolve(); }
+  });
+})());
+
+// 4. WebGL tersedia?
+jobs.push((async () => {
+  const c = document.createElement('canvas');
+  const gl = c.getContext('webgl2') || c.getContext('webgl');
+  log('webgl: ' + (gl ? 'OK (' + (c.getContext('webgl2') ? 'webgl2' : 'webgl1') + ')' : 'TIDAK TERSEDIA'), gl ? 'ok' : 'bad');
+  report.webgl = !!gl;
+})());
+
+Promise.all(jobs).then(async () => {
+  report.lines = lines.slice();
+  try {
+    const r = await fetch('/api/tiles/diag', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ report: JSON.stringify(report, null, 1), userAgent: navigator.userAgent }),
+    });
+    log(r.ok ? 'LAPORAN TERKIRIM ke server' : 'kirim laporan gagal: HTTP ' + r.status, r.ok ? 'ok' : 'bad');
+  } catch (e) { log('kirim laporan gagal: ' + e.message, 'bad'); }
+});
+</script></body></html>

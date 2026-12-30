@@ -55,6 +55,9 @@ export const app = new Elysia()
     // MapLibre fetches them from its Web Worker, which does not reliably
     // carry the session cookie — gating them blanks every map.
     if (path.startsWith('/api/tiles/') && request.method === 'GET') return;
+    // Diagnostic report page (size-capped, harmless): must work even without
+    // a session so the blank-map cause can be reported from any state.
+    if (path === '/api/tiles/diag' && request.method === 'POST') return;
     // me/logout validate the token themselves (logout needs it to delete the session row)
     if (path === '/api/auth/me' || path === '/api/auth/logout') return;
     // Seed: the handler enforces its own rules (anonymous only in dev, or on
