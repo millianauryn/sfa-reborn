@@ -54,7 +54,16 @@ async function rewrittenUpstream(path: string, base: string): Promise<string | n
   if (cached) return cached;
   const res = await fetch(`${UPSTREAM}/${path}`);
   if (!res.ok) return null;
-  const text = (await res.text()).split(UPSTREAM).join(base);
+  let text = (await res.text()).split(UPSTREAM).join(base);
+  if (path === 'styles/liberty') {
+    // The TileJSON URL inside the style must ALSO carry the page origin: the
+    // worker fetches it without a Referer, so the Host header alone (rewritten
+    // to the container name by the dev proxy) would poison the rewrite — and
+    // version it, or the browser keeps serving the old relative-template
+    // TileJSON from its HTTP cache for an hour.
+    const origin = base.replace(/\/api\/tiles$/, '');
+    text = text.split(`${base}/planet"`).join(`${base}/planet?origin=${encodeURIComponent(origin)}&v=4"`);
+  }
   rewrittenCache.set(key, text);
   return text;
 }

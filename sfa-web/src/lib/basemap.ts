@@ -8,4 +8,4 @@ const PAGE_ORIGIN = window.location.origin;
 // Referer/Host headers for this (MapLibre's worker sends neither reliably,
 // and the Vite proxy rewrites Host to the container name), so the frontend
 // states its origin explicitly and the proxy echoes it into the style.
-export const LIGHT_POI_STYLE = `${PAGE_ORIGIN}/api/tiles/styles/liberty?origin=${encodeURIComponent(PAGE_ORIGIN)}&v=3`;
+export const LIGHT_POI_STYLE = `${PAGE_ORIGIN}/api/tiles/styles/liberty?origin=${encodeURIComponent(PAGE_ORIGIN)}&v=4`;
