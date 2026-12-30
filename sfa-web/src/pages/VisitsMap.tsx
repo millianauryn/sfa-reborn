@@ -39,6 +39,7 @@ interface TimeSessionsResponse {
 interface OutletRow {
   id: number; name: string; city: string | null; address: string | null;
   phone: string | null; branchId: number | null; latitude: number | null; longitude: number | null;
+  radiusM: number | null;
 }
 interface DocumentsResponse { documents: DocumentRow[]; total: number }
 interface TrackPointLite {
@@ -65,7 +66,7 @@ interface EcDocument {
 }
 interface EcDetailResponse { documents: EcDocument[] }
 
-const OUTLET_RADIUS_M = 50;
+const OUTLET_RADIUS_M = 100;
 
 function haversineM(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371000;
@@ -872,10 +873,24 @@ export default function VisitsMap() {
           const distM = outlet && inputPoint
             ? haversineM(outlet.latitude ?? 0, outlet.longitude ?? 0, inputPoint.latitude, inputPoint.longitude)
             : null;
-          const inRadius = distM != null && distM <= OUTLET_RADIUS_M;
+          const outletRadius = outlet?.radiusM ?? OUTLET_RADIUS_M;
+          const inRadius = distM != null && distM <= outletRadius;
+          // Every input point the salesman recorded that day, matched or not:
+          // the popup map shows the full trail, with the matched input marked.
+          const dayPoints = points.filter((p) => String(p.createdAt).slice(0, 10) === gpsRow.session.date);
+          const allDayPoints = dayPoints.length > 0 ? dayPoints : points;
+          const pointsGeo = {
+            type: 'FeatureCollection' as const,
+            features: allDayPoints.map((p) => ({
+              type: 'Feature' as const,
+              geometry: { type: 'Polygon' as const, coordinates: [circleRing(p.longitude, p.latitude, inputPoint && p.id === inputPoint.id ? 20 : 12)] },
+              properties: { matched: inputPoint != null && p.id === inputPoint.id },
+            })),
+          };
           const coords: [number, number][] = [];
           if (outlet?.latitude != null && outlet?.longitude != null) coords.push([outlet.longitude, outlet.latitude]);
           if (inputPoint) coords.push([inputPoint.longitude, inputPoint.latitude]);
+          for (const p of allDayPoints) coords.push([p.longitude, p.latitude]);
           const outletName = gpsRow.session.outletName ?? outlet?.name ?? 'Outlet';
           return (
             <div className="fixed inset-0 z-50 bg-obsidian-charcoal/60 flex items-center justify-center p-4" onClick={() => setGpsRow(null)}>
@@ -891,6 +906,7 @@ export default function VisitsMap() {
                     <p className="font-body text-body-sm text-light-on-surface-variant">
                       {gpsRow.session.salesman ?? '-'} • Start {fmtClock(gpsRow.session.startedAt)}
                       {inputPoint ? ` • Input ${formatDate(inputPoint.createdAt)}` : ''}
+                      {` • ${allDayPoints.length} titik inputan hari ini`}
                     </p>
                     {distM != null ? (
                       <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-label text-label-sm w-fit tabular-nums ${
@@ -899,7 +915,7 @@ export default function VisitsMap() {
                         <Icon name={inRadius ? 'verified' : 'error'} size={14} />
                         {inRadius
                           ? `Dalam radius outlet • ${distM} m`
-                          : `Di luar radius outlet • ${distM} m > ${OUTLET_RADIUS_M} m`}
+                          : `Di luar radius outlet • ${distM} m > ${outletRadius} m`}
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-label text-label-sm w-fit bg-warm-amber-soft text-on-warm-amber">
@@ -937,11 +953,27 @@ export default function VisitsMap() {
                         id="outlet-radius"
                         data={{
                           type: 'Feature',
-                          geometry: { type: 'Polygon', coordinates: [circleRing(outlet.longitude, outlet.latitude, OUTLET_RADIUS_M)] },
+                          geometry: { type: 'Polygon', coordinates: [circleRing(outlet.longitude, outlet.latitude, outletRadius)] },
                           properties: {},
                         }}
                         fillPaint={{ 'fill-color': '#16A34A', 'fill-opacity': 0.10 }}
                         linePaint={{ 'line-color': '#16A34A', 'line-width': 1.5, 'line-dasharray': [4, 3] }}
+                      />
+                    )}
+
+                    {/* All of today's sales input points (matched highlighted) */}
+                    {pointsGeo.features.length > 0 && (
+                      <MapGeoJSON
+                        id="sales-input-points"
+                        data={pointsGeo as any}
+                        fillPaint={{
+                          'fill-color': ['match', ['get', 'matched'], true, '#111827', '#2563EB'],
+                          'fill-opacity': 0.85,
+                        } as any}
+                        linePaint={{
+                          'line-color': ['match', ['get', 'matched'], true, '#FFFFFF', '#FFFFFF'],
+                          'line-width': 1,
+                        } as any}
                       />
                     )}
 
@@ -1031,6 +1063,12 @@ export default function VisitsMap() {
                   </span>
                   <span className="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface-variant">
                     <span className="w-3 h-3 rounded-full bg-crimson-red border border-white shadow" /> Input sales, di luar radius
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface-variant">
+                    <span className="w-3 h-3 rounded-full bg-enterprise-blue border border-white shadow" /> Titik inputan hari ini ({allDayPoints.length})
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface-variant">
+                    <span className="w-3 h-3 rounded-full bg-obsidian-charcoal border border-white shadow" /> Terdekat ke kunjungan ini
                   </span>
                   <span className="ml-auto font-mono text-mono-sm tabular-nums text-light-on-surface-variant">
                     {distM != null ? `Jarak input→outlet: ${distM} m` : ''}
