@@ -350,6 +350,9 @@ const Map = forwardRef<MapRef, MapProps>(function Map(
           container: containerRef.current,
           style: initialStyle,
           renderWorldCopies: false,
+          // Tile hemat kuota: area yang sudah dilihat tidak diunduh ulang
+          // hanya karena cache tile-nya kedaluwarsa di tengah sesi.
+          refreshExpiredTiles: false,
           attributionControl: {
             compact: true,
           },

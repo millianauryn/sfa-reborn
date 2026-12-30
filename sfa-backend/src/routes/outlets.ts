@@ -33,7 +33,20 @@ export const outletsRoutes = new Elysia()
     const hasLimit = url.searchParams.has('limit');
     const limit = Math.min(Number(url.searchParams.get('limit') || 500), 2000);
     const offset = Math.max(Number(url.searchParams.get('offset') || 0), 0);
-    const base = db.select().from(schema.outlets).where(and(...conditions));
+    // ?fields=map trims each row to what map pages render (no creditLimit,
+    // owner, timestamps) — same rows, noticeably fewer bytes per load.
+    const fields = url.searchParams.get('fields');
+    const mapFields = {
+      id: schema.outlets.id, name: schema.outlets.name, city: schema.outlets.city,
+      address: schema.outlets.address, phone: schema.outlets.phone, branchId: schema.outlets.branchId,
+      latitude: schema.outlets.latitude, longitude: schema.outlets.longitude, radiusM: schema.outlets.radiusM,
+    };
+    const pointFields = {
+      id: schema.outlets.id, name: schema.outlets.name, city: schema.outlets.city,
+      latitude: schema.outlets.latitude, longitude: schema.outlets.longitude,
+    };
+    const base = (fields === 'map' ? db.select(mapFields) : fields === 'points' ? db.select(pointFields) : db.select())
+      .from(schema.outlets).where(and(...conditions));
     const countBase = db.select({ count: sql<number>`count(*)` }).from(schema.outlets).where(and(...conditions));
     const totalRows = await countBase;
     const rows = hasLimit

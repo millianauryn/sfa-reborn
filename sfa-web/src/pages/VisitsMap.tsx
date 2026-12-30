@@ -212,8 +212,8 @@ export default function VisitsMap() {
     refetchInterval: 60_000,
   });
   const { data: outletsData } = useQuery<{ outlets: OutletRow[] }>({
-    queryKey: ['outlets'],
-    queryFn: () => api.get('/api/outlets'),
+    queryKey: ['outlets-map'],
+    queryFn: () => api.get('/api/outlets?fields=map'),
     staleTime: 600_000,
   });
   const { data: master } = useQuery<MasterData>({
