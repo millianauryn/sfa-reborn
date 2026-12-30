@@ -236,19 +236,15 @@ test('patch ignores legacy golongan/criteria payloads', async () => {
   expect(detail.json.document.criteriaRows).toBeUndefined();
 });
 
-test('finalize locks the document', async () => {
-  const fin = await call('POST', `/api/documents/${docId}/finalize`, { token: superToken });
-  expect(fin.status).toBe(200);
-  expect(fin.json.document.status).toBe('Final');
+test('orders are Final from creation and stay editable', async () => {
+  const detail = await call('GET', `/api/documents/${docId}`, { token: superToken });
+  expect(detail.json.document.status).toBe('Final');
 
   const patch = await call('PATCH', `/api/documents/${docId}`, {
     token: superToken,
     body: { salesman: 'CHANGED' },
   });
-  expect(patch.status).toBe(409);
-
-  const del = await call('DELETE', `/api/documents/${docId}`, { token: superToken });
-  expect(del.status).toBe(409);
+  expect(patch.status).toBe(200);
 });
 
 test('draft documents can be deleted', async () => {
@@ -291,7 +287,7 @@ test('sync/batch creates documents, records the queue, and returns per-op result
   expect(queued[0].status).toBe('synced');
 });
 
-test('sync/batch update on a Final document is a conflict', async () => {
+test('sync/batch update on any document is accepted (no Draft/Final lock)', async () => {
   const res = await call('POST', '/api/sync/batch', {
     token: superToken,
     body: {
@@ -302,7 +298,7 @@ test('sync/batch update on a Final document is a conflict', async () => {
     },
   });
   expect(res.status).toBe(200);
-  expect(res.json.results[0].status).toBe('conflict');
+  expect(res.json.results[0].status).toBe('synced');
 });
 
 test('sync/batch rejects unknown entities', async () => {
@@ -624,7 +620,6 @@ test('outlet registration, AR summary, and payment recording', async () => {
   });
   expect(doc.status).toBe(201);
   const docId2 = doc.json.document.id;
-  await call('POST', `/api/documents/${docId2}/finalize`, { token: superToken });
 
   // 3) AR summary: invoiced 4M, paid 0, outstanding 4M, utilization 40%
   const ar = await call('GET', `/api/ar?outlet_id=${outletId}`, { token: superToken });
@@ -693,7 +688,6 @@ test('payment method validation and payment history', async () => {
     body: { period: '2026-12', formatId: 1, salesman: 'SARI', outletId, orderLines: [{ productId: 1, qty: 20, unitPrice: 100_000 }] },
   });
   const docId = doc.json.document.id;
-  await call('POST', `/api/documents/${docId}/finalize`, { token: superToken });
 
   // Unknown method is rejected
   const bad = await call('POST', '/api/payments', {
@@ -1381,7 +1375,6 @@ test('notifications: finalizing a document pings billing to the assigned salesma
     },
   });
   expect(doc.status).toBe(201);
-  await call('POST', `/api/documents/${doc.json.document.id}/finalize`, { token: superToken });
   const rows = db.select().from(schema.notifications)
     .where(and(
       eq(schema.notifications.userId, created.json.user.id),
@@ -1455,7 +1448,6 @@ test('visit merch, assets, payment proof and supervisor digest', async () => {
     token: superToken,
     body: { period: '2026-12', formatId: 1, salesman: 'SARI', outletId: 1, orderLines: [{ productId: 1, qty: 1, unitPrice: 25_000 }] },
   });
-  await call('POST', `/api/documents/${payDoc.json.document.id}/finalize`, { token: superToken });
   const pay = await call('POST', '/api/payments', {
     token: superToken,
     body: { outletId: 1, documentId: payDoc.json.document.id, amount: 25_000, method: 'QRIS', proofUrl: '/api/uploads/proof.jpg' },

@@ -163,12 +163,6 @@ export default function Layout() {
     staleTime: 60_000,
     retry: false,
   });
-  const { data: docsData } = useQuery<{ documents: Array<{ status: string }> }>({
-    queryKey: ['documents'],
-    queryFn: () => api.get('/api/documents?limit=500'),
-    staleTime: 60_000,
-    retry: false,
-  });
   const { data: approvalsData } = useQuery<{ pending: number }>({
     queryKey: ['approvals-pending-count'],
     queryFn: () => api.get('/api/approvals?status=pending&limit=1'),
@@ -177,7 +171,6 @@ export default function Layout() {
   });
 
   const pendingBatches = sync?.pending ?? 0;
-  const draftCount = (docsData?.documents ?? []).filter((d) => d.status === 'Draft').length;
   const pendingApprovals = approvalsData?.pending ?? 0;
 
   const togglePin = (to: string) => {
@@ -213,9 +206,6 @@ export default function Layout() {
           <span className="w-1.5 h-1.5 rounded-full bg-signal-green" />LIVE
         </span>
       );
-    }
-    if (item.badge === 'draft' && draftCount > 0) {
-      return <span className="px-1.5 py-0.5 rounded-full bg-warm-amber-soft text-on-warm-amber font-label text-label-sm tabular-nums whitespace-nowrap">{draftCount} Draft</span>;
     }
     if (item.badge === 'approval' && pendingApprovals > 0) {
       return <span className="px-1.5 py-0.5 rounded-full bg-warm-amber-soft text-on-warm-amber font-label text-label-sm tabular-nums whitespace-nowrap">{pendingApprovals}</span>;

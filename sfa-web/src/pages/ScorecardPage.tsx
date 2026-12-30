@@ -44,7 +44,7 @@ export default function ScorecardPage() {
         <table className="w-full text-left border-collapse min-w-[900px]">
           <thead>
             <tr className="border-b border-light-outline-variant text-light-on-surface-variant">
-              {['Salesman', 'Visited', 'EC / PJP', 'EC %', 'Final', 'Drop Size', 'Collection', 'Non-PJP', 'Hari Aktif'].map((h) => (
+              {['Salesman', 'Visited', 'EC / PJP', 'EC %', 'Order', 'Drop Size', 'Collection', 'Non-PJP', 'Hari Aktif'].map((h) => (
                 <th key={h} className={`py-2 px-2 font-label text-label-sm uppercase tracking-wider ${h === 'Salesman' ? 'text-left' : 'text-right'}`}>{h}</th>
               ))}
             </tr>

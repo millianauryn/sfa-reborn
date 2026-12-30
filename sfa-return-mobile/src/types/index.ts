@@ -117,7 +117,7 @@ export interface Document {
   periodEnd?: string;
   docKind: 'sales' | 'spv';
   positionId?: number;
-  status: 'Draft' | 'Final';
+  status: 'Final';
   wilayah?: string;
   grandTotal?: number;
   kwitansi?: KwitansiData | null;

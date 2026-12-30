@@ -61,10 +61,6 @@ export default function Dashboard() {
     const dt = new Date(d.updatedAt);
     return dt.getMonth() === now.getMonth() && dt.getFullYear() === now.getFullYear();
   });
-  const finalRate = docs.length > 0
-    ? (docs.filter((d) => d.status === 'Final').length / docs.length) * 100
-    : 0;
-  const draftCount = docs.filter((d) => d.status === 'Draft').length;
   const todayDocs = docs.filter((d) => localDateISO(new Date(d.updatedAt)) === todayStr);
   const pendingBatches = sync?.pending ?? 0;
 
@@ -114,22 +110,13 @@ export default function Dashboard() {
 
   const kpis = [
     {
-      label: 'Draft Menunggu Finalisasi',
-      icon: 'pending_actions',
-      iconBg: 'bg-warm-amber-soft',
-      iconColor: 'text-on-warm-amber',
-      value: `${draftCount} Draft`,
-      valueColor: 'text-light-on-surface',
-      sub: 'Finalisasi dari halaman Orders',
-    },
-    {
-      label: 'Finalisasi Rate',
-      icon: 'check_circle',
+      label: 'Total Order',
+      icon: 'receipt_long',
       iconBg: 'bg-cool-alabaster border border-light-outline-variant',
       iconColor: 'text-obsidian-charcoal',
-      value: `${finalRate.toFixed(1)}%`,
+      value: `${docs.length} Order`,
       valueColor: 'text-light-on-surface',
-      progress: finalRate,
+      sub: 'Semua order aktif dari input sales',
     },
     {
       label: 'Dokumen Hari Ini',
@@ -260,12 +247,6 @@ export default function Dashboard() {
             </div>
             <div className="flex flex-col items-start gap-2">
               <p className={`font-headline text-headline-lg tabular-nums ${kpi.valueColor} whitespace-nowrap`}>{kpi.value}</p>
-              {kpi.progress !== undefined && (
-                <div className="w-full h-2 rounded-full bg-map-block-light overflow-hidden" role="progressbar" aria-valuenow={kpi.progress} aria-valuemin={0} aria-valuemax={100}>
-                  <div className="h-full rounded-full bg-electric-lime" style={{ width: `${Math.min(kpi.progress, 100)}%` }} />
-                </div>
-              )}
-              {kpi.badge}
               {kpi.sub && <p className="font-body text-body-sm tabular-nums text-light-on-surface-variant">{kpi.sub}</p>}
             </div>
           </article>
@@ -278,7 +259,7 @@ export default function Dashboard() {
           <div className="flex flex-col gap-0.5">
             <h2 className="font-headline text-headline-md text-light-on-surface">Live Field Activity Feed</h2>
             <p className="font-body text-body-sm text-light-on-surface-variant">
-              Dokumen terbaru, Draft dan Final tersinkron
+              Dokumen terbaru, semua order tersinkron
             </p>
           </div>
           <Link
@@ -321,13 +302,9 @@ export default function Dashboard() {
                     <span className="font-body text-body-sm text-light-on-surface">{d.wilayah ?? '-'}</span>
                   </td>
                   <td className="py-2 px-4">
-                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border whitespace-nowrap ${
-                      d.status === 'Final'
-                        ? 'bg-gps-verified-soft border-gps-verified'
-                        : 'bg-crimson-red-soft border-crimson-red'
-                    }`}>
-                      <span className={`w-2 h-2 rounded-full ${d.status === 'Final' ? 'bg-gps-verified' : 'bg-crimson-red'}`} />
-                      <span className="font-label text-label-sm text-light-on-surface">{d.status}</span>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border whitespace-nowrap bg-gps-verified-soft border-gps-verified">
+                      <span className="w-2 h-2 rounded-full bg-gps-verified" />
+                      <span className="font-label text-label-sm text-light-on-surface">Order</span>
                     </span>
                   </td>
                   <td className="py-2 px-4">

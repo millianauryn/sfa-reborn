@@ -23,7 +23,7 @@ export function DocumentDetailScreen() {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const canMutate = user?.role === 'superadmin' || user?.role === 'officer';
-  const [busy, setBusy] = useState<'finalize' | 'delete' | null>(null);
+  const [busy, setBusy] = useState<'delete' | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const id: number = route.params?.id;
@@ -34,23 +34,10 @@ export function DocumentDetailScreen() {
   });
 
   const doc = data?.document;
-  const isDraft = doc?.status === 'Draft';
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ['document', id] });
     queryClient.invalidateQueries({ queryKey: ['documents'] });
-  };
-
-  const finalize = async () => {
-    setBusy('finalize');
-    try {
-      await api.post(`/documents/${id}/finalize`);
-      invalidate();
-    } catch (e: any) {
-      Alert.alert('Gagal', e?.message ?? 'Dokumen tidak dapat difinalisasi');
-    } finally {
-      setBusy(null);
-    }
   };
 
   const remove = async () => {
@@ -97,7 +84,7 @@ export function DocumentDetailScreen() {
 
           <View style={styles.headerTitle}>
             <HeadlineMd numberOfLines={1}>
-              {doc && !isDraft ? 'Document Detail' : 'Order Detail'}
+              Order Detail
             </HeadlineMd>
             <Mono numberOfLines={1}>
               {doc ? `DOC-${String(doc.id).padStart(4, '0')}` : 'Memuat dokumen…'}
@@ -107,8 +94,8 @@ export function DocumentDetailScreen() {
 
         {doc ? (
           <StatusBadge
-            status={isDraft ? 'warning' : 'success'}
-            label={doc.status ?? '-'}
+            status="success"
+            label="Order"
           />
         ) : null}
       </View>
@@ -269,10 +256,10 @@ export function DocumentDetailScreen() {
               </>
             )}
 
-            {/* Locked notes */}
-            {canMutate && !isDraft && (
+            {/* Order notes */}
+            {canMutate && (
               <Card variant="outlined" padding="lg" style={styles.lockedCard}>
-                <BodySm>Dokumen Final terkunci — tidak dapat diubah atau dihapus.</BodySm>
+                <BodySm>Order aktif — sudah masuk laporan dan bisa ditagih.</BodySm>
               </Card>
             )}
             {!canMutate && (
@@ -282,8 +269,8 @@ export function DocumentDetailScreen() {
             )}
           </ScrollView>
 
-          {/* Draft actions, pinned like the Stitch footer */}
-          {canMutate && isDraft && (
+          {/* Footer actions */}
+          {canMutate && (
             <View style={styles.footer}>
               <Button
                 variant="outlined"
@@ -295,25 +282,8 @@ export function DocumentDetailScreen() {
                 textStyle={{ color: '#991B1B' }}
                 style={styles.deleteBtn}
               >
-                Hapus Draft
+                Hapus Order
               </Button>
-
-              <TouchableOpacity
-                style={[styles.finalizeBtn, busy !== null && styles.finalizeBtnBusy]}
-                onPress={finalize}
-                disabled={busy !== null}
-                accessibilityRole="button"
-                accessibilityLabel="Finalisasi dan kirim dokumen"
-              >
-                <Title style={{ color: '#FFFFFF', flex: 1, textAlign: 'center' }}>
-                  {busy === 'finalize' ? 'Memproses…' : 'Finalisasi & Kirim'}
-                </Title>
-                <View style={styles.finalizeIcon}>
-                  {busy === 'finalize'
-                    ? <ActivityIndicator size="small" color="#111827" />
-                    : <CheckIcon size={18} color="#111827" />}
-                </View>
-              </TouchableOpacity>
             </View>
           )}
         </>

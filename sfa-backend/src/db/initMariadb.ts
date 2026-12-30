@@ -470,4 +470,7 @@ export async function initMariadb(mariadbPool: any): Promise<void> {
   // (op_id rows) which must survive forever or an old retry double-applies.
   // created_at is a 'YYYY-MM-DD HH:MM:SS' string, so lexicographic = datetime.
   try { await mariadbPool.query("DELETE FROM sync_queue WHERE status='synced' AND op_id IS NULL AND created_at < DATE_SUB(NOW(), INTERVAL 30 DAY)"); } catch { /* older schema */ }
+  // Orders have no Draft stage anymore: every order is Final (live) from
+  // creation. Convert legacy Draft rows once (idempotent at every boot).
+  try { await mariadbPool.query("UPDATE incentive_documents SET status='Final' WHERE status='Draft'"); } catch { /* older schema */ }
 }

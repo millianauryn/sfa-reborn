@@ -40,7 +40,7 @@ interface VisitSessionRow {
   date: string; startedAt: string | number; endedAt: string | number | null;
 }
 interface CallPlansResponse { plans: Array<{ outletId: number | null }> }
-type StatusFilter = 'all' | 'Draft' | 'Final' | 'Retur' | 'NoOrder' | 'NonRoute';
+type StatusFilter = 'all' | 'Order' | 'Retur' | 'NoOrder' | 'NonRoute';
 interface VisitEntryData {
   outletId: number; outletName: string | null; date: string;
   startedAt: string | number; endedAt: string | number | null;
@@ -109,7 +109,8 @@ export function OrdersScreen() {
     return all.filter((d) => {
       if (d.docKind !== 'sales') return false;
       if (username && d.salesman !== username) return false;
-      if (statusFilter !== 'all' && statusFilter !== 'Retur' && d.status !== statusFilter) return false;
+      if (statusFilter !== 'all' && statusFilter !== 'Retur' && statusFilter !== 'Order') return false;
+      if (statusFilter === 'Order' && d.status !== 'Final') return false;
       if (!q) return true;
       return [d.salesman, d.product, d.period, d.wilayah]
         .some((v) => v?.toLowerCase().includes(q));
@@ -218,16 +219,12 @@ export function OrdersScreen() {
     (d) => d.docKind === 'sales' && new Date(d.updatedAt).toDateString() === todayStr,
   );
   const todayValue = todayDocs.reduce((s, d) => s + (d.grandTotal ?? 0), 0);
-  const todayFinal = todayDocs.filter((d) => d.status === 'Final').length;
-  const finalPct = todayDocs.length > 0 ? (todayFinal / todayDocs.length) * 100 : 0;
-  const draftCount = (data?.documents ?? []).filter((d) => d.docKind === 'sales' && d.status === 'Draft' && (!username || d.salesman === username)).length;
-  const finalCount = (data?.documents ?? []).filter((d) => d.docKind === 'sales' && d.status === 'Final' && (!username || d.salesman === username)).length;
+  const orderCount = (data?.documents ?? []).filter((d) => d.docKind === 'sales' && (!username || d.salesman === username)).length;
   const returnCount = ownReturns.length;
 
   const filters: Array<{ key: StatusFilter; label: string; dot?: string }> = [
-    { key: 'all', label: `Semua (${draftCount + finalCount + returnCount + noOrderCount + nonRouteCount})` },
-    { key: 'Draft', label: `Draft (${draftCount})`, dot: '#D97706' },
-    { key: 'Final', label: `Final (${finalCount})`, dot: '#16A34A' },
+    { key: 'all', label: `Semua (${orderCount + returnCount + noOrderCount + nonRouteCount})` },
+    { key: 'Order', label: `Order (${orderCount})`, dot: '#16A34A' },
     { key: 'Retur', label: `Retur (${returnCount})`, dot: '#DC2626' },
     { key: 'NoOrder', label: `Tidak Order (${noOrderCount})`, dot: '#DC2626' },
     { key: 'NonRoute', label: `Bukan Rute (${nonRouteCount})`, dot: '#1E40AF' },
@@ -303,19 +300,19 @@ export function OrdersScreen() {
           </ScrollView>
         </View>
 
-        {/* Effective-call summary strip, from the loaded documents */}
+        {/* Today's order summary strip, from the loaded documents */}
         <View style={styles.summaryBlock}>
           <View style={styles.summaryStrip}>
             <View style={styles.summaryLeft}>
               <SuccessIcon size={16} color="#16A34A" />
               <LabelSm numberOfLines={1} style={styles.summaryTitle}>
-                Final Hari Ini: {todayFinal} dari {todayDocs.length} Dokumen
+                Order Hari Ini: {todayDocs.length} Dokumen
               </LabelSm>
             </View>
-            <Mono style={styles.summaryPct}>{Math.round(finalPct)}%</Mono>
+            <Mono style={styles.summaryPct}>{formatCurrency(todayValue)}</Mono>
           </View>
           <Mono style={styles.summaryHint}>
-            Total omzet hari ini {formatCurrency(todayValue)} dari {todayDocs.length} dokumen.
+            Semua order yang masuk hari ini langsung aktif dan terhitung.
           </Mono>
         </View>
 
@@ -444,8 +441,8 @@ export function OrdersScreen() {
                   <Title numberOfLines={1}>{d.salesman ?? 'Tanpa salesman'}</Title>
                 </View>
                 <StatusBadge
-                  status={d.status === 'Final' ? 'success' : 'warning'}
-                  label={d.status ?? '-'}
+                  status="success"
+                  label="Order"
                   style={styles.compactBadge}
                 />
               </View>

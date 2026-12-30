@@ -1,23 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Icon } from '../components/Icon';
 import PageHeader from '../components/PageHeader';
 import Select from '../components/Select';
 import { ErrorBanner } from '../components/Feedback';
 import { api } from '../api';
-import { useAuthStore } from '../stores/auth';
 import { formatIDR, formatDate, localDateISO, type DocumentRow, type DocumentDetail, type MasterData } from '../types';
 
 interface DocumentsResponse { documents: DocumentRow[]; total: number }
-type StatusFilter = 'all' | 'Draft' | 'Final';
 
 export default function Orders() {
-  const role = useAuthStore((s) => s.user?.role);
-  const canMutate = role === 'superadmin' || role === 'officer';
-  const queryClient = useQueryClient();
-
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [salesFilter, setSalesFilter] = useState('all');
   const [territoryFilter, setTerritoryFilter] = useState('all');
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -25,7 +18,7 @@ export default function Orders() {
   const [pageSizeChoice, setPageSizeChoice] = useState('10');
   const [customSize, setCustomSize] = useState('10');
 
-  useEffect(() => { setPage(1); }, [search, statusFilter, salesFilter, territoryFilter]);
+  useEffect(() => { setPage(1); }, [search, salesFilter, territoryFilter]);
 
   const { data, isError, refetch } = useQuery<DocumentsResponse>({
     queryKey: ['documents'],
@@ -72,7 +65,6 @@ export default function Orders() {
       ? [branch.name, branch.city].filter(Boolean).map((v) => String(v).toLowerCase())
       : [];
     return docs.filter((d) => {
-      if (statusFilter !== 'all' && d.status !== statusFilter) return false;
       if (salesFilter !== 'all' && d.salesman !== salesFilter) return false;
       if (territoryTerms.length > 0) {
         const w = (d.wilayah ?? '').toLowerCase();
@@ -82,7 +74,7 @@ export default function Orders() {
       return [d.salesman, d.product, d.period, d.wilayah, `DOC-${d.id}`]
         .some((v) => v?.toLowerCase?.().includes(q));
     });
-  }, [docs, search, statusFilter, salesFilter, territoryFilter, master]);
+  }, [docs, search, salesFilter, territoryFilter, master]);
 
   const pageSize = pageSizeChoice === 'custom'
     ? Math.min(500, Math.max(1, Number(customSize.replace(/[^0-9]/g, '')) || 10))
@@ -92,12 +84,6 @@ export default function Orders() {
   const pagedDocs = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const doc = detailData?.document;
-
-  const finalize = async (id: number) => {
-    await api.post(`/api/documents/${id}/finalize`);
-    queryClient.invalidateQueries({ queryKey: ['documents'] });
-    queryClient.invalidateQueries({ queryKey: ['document', id] });
-  };
 
   const exportCsv = () => {
     const header = 'Faktur,Salesman,Wilayah,Produk,Periode,Status,Total';
@@ -203,17 +189,6 @@ export default function Orders() {
           ]}
         />
 
-        <Select
-          ariaLabel="Filter by Status"
-          value={statusFilter}
-          onChange={(v) => setStatusFilter(v as StatusFilter)}
-          options={[
-            { value: 'all', label: 'Status: All' },
-            { value: 'Draft', label: 'Draft Only' },
-            { value: 'Final', label: 'Final Only' },
-          ]}
-        />
-
         <div className="relative flex items-center">
           <Icon name="search" size={16} className="text-light-on-surface-variant absolute left-2.5 pointer-events-none" />
           <input
@@ -262,13 +237,9 @@ export default function Orders() {
                       <span className="font-label text-label-lg text-light-on-surface whitespace-nowrap">{d.wilayah ?? '-'}</span>
                     </td>
                     <td className="py-2 px-1.5">
-                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border whitespace-nowrap ${
-                        d.status === 'Final'
-                          ? 'bg-gps-verified-soft border-gps-verified'
-                          : 'bg-crimson-red-soft border-crimson-red'
-                      }`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${d.status === 'Final' ? 'bg-gps-verified' : 'bg-crimson-red'} shrink-0`} />
-                        <span className="font-label text-label-sm text-light-on-surface whitespace-nowrap">{d.status}</span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border whitespace-nowrap bg-gps-verified-soft border-gps-verified">
+                        <span className="w-1.5 h-1.5 rounded-full bg-gps-verified shrink-0" />
+                        <span className="font-label text-label-sm text-light-on-surface whitespace-nowrap">Order</span>
                       </span>
                       {!!d.nonPjp && (
                         <span className="ml-1 inline-flex items-center px-2 py-0.5 rounded-full border border-amber-600 bg-amber-50 whitespace-nowrap">
@@ -284,15 +255,6 @@ export default function Orders() {
                     </td>
                     <td className="py-2 pl-1.5">
                       <div className="flex items-center justify-end gap-1.5">
-                        {canMutate && d.status === 'Draft' && (
-                          <button
-                            type="button"
-                            onClick={() => finalize(d.id)}
-                            className="inline-flex items-center px-2.5 py-1 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal hover:bg-sidebar-hover transition-colors duration-state-change ease-state-change whitespace-nowrap"
-                          >
-                            <span className="font-label text-label-sm whitespace-nowrap">Finalisasi</span>
-                          </button>
-                        )}
                         <button
                           type="button"
                           aria-label={`Open line-item drawer for DOC-${d.id}`}
@@ -348,11 +310,9 @@ export default function Orders() {
                   {doc.salesman ?? '-'} • {formatDate(doc.updatedAt)}
                 </p>
               </div>
-              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-label text-label-sm ${
-                doc.status === 'Final' ? 'bg-gps-verified text-on-gps-verified' : 'bg-crimson-red text-on-crimson-red'
-              }`}>
-                <Icon name={doc.status === 'Final' ? 'verified' : 'schedule'} size={14} />
-                <span className="tabular-nums">{doc.status}</span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-label text-label-sm bg-gps-verified text-on-gps-verified">
+                <Icon name="verified" size={14} />
+                <span className="tabular-nums">Order</span>
               </span>
             </header>
 

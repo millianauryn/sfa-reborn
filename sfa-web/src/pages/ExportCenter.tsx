@@ -52,7 +52,7 @@ export default function ExportCenter() {
           return acc;
         }, {}));
         csvOf('sfa-sales-performance',
-          ['Salesman', 'Dokumen', 'Final', 'TotalNilai'],
+          ['Salesman', 'Dokumen', 'Order', 'TotalNilai'],
           per.map((s) => [s.salesman, String(s.docs), String(s.final), String(s.nilai)]));
       },
     },

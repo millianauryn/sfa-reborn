@@ -15,10 +15,8 @@ import { formatCurrency, formatDate } from '../../utils/formatters';
 
 interface DocumentsResponse { documents: any[]; total: number }
 
-function statusMeta(status: string | undefined): { status: 'success' | 'warning'; label: string } {
-  if (status === 'Final') return { status: 'success', label: 'Disetujui' };
-  if (status === 'Draft') return { status: 'warning', label: 'Menunggu Review' };
-  return { status: 'warning', label: status ?? 'Draft' };
+function statusMeta(): { status: 'success'; label: string } {
+  return { status: 'success', label: 'Order' };
 }
 
 export function SpvDocumentScreen() {
@@ -50,20 +48,6 @@ export function SpvDocumentScreen() {
     await refetch();
     setRefreshing(false);
   };
-
-  const finalize = async (id: number) => {
-    setBusyId(id);
-    try {
-      await api.post(`/documents/${id}/finalize`);
-      queryClient.invalidateQueries({ queryKey: ['documents'] });
-    } catch (e: any) {
-      Alert.alert('Gagal', e?.message ?? 'Dokumen tidak dapat difinalisasi');
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const drafts = documents.filter((d: any) => d.status === 'Draft').length;
 
   return (
     <View style={styles.container}>
@@ -109,7 +93,7 @@ export function SpvDocumentScreen() {
         </View>
 
         <Mono style={styles.headerMeta}>
-          {documents.length} dokumen • {drafts} draft menunggu
+          {documents.length} dokumen order
         </Mono>
       </View>
 
@@ -158,7 +142,7 @@ export function SpvDocumentScreen() {
         {!isLoading && !isError && documents.length > 0 && (
           <Card variant="outlined" padding="none" style={styles.listCard}>
             {documents.map((d: any, index: number) => {
-              const st = statusMeta(d.status);
+              const st = statusMeta();
               return (
                 <TouchableOpacity
                   key={d.id}
@@ -176,19 +160,6 @@ export function SpvDocumentScreen() {
                       {[d.salesman ?? 'Tanpa salesman', d.period ?? '-', formatDate(d.updatedAt)].join(' • ')}
                     </BodySm>
                     <Title style={styles.amount}>{formatCurrency(d.grandTotal ?? 0)}</Title>
-                    {canApprove && d.status === 'Draft' && (
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        loading={busyId === d.id}
-                        onPress={() => finalize(d.id)}
-                        icon={<CheckIcon size={14} color="#16A34A" />}
-                        iconPosition="left"
-                        style={styles.approveBtn}
-                      >
-                        Setujui & Finalisasi
-                      </Button>
-                    )}
                   </View>
                   <View style={styles.chevronCircle}>
                     <ChevronRightIcon size={16} color="#84CC16" />

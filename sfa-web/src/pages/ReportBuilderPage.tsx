@@ -89,8 +89,7 @@ export default function ReportBuilderPage() {
           />
           <Select ariaLabel="Filter status" value={status} onChange={setStatus} options={[
             { value: 'all', label: 'Semua Status' },
-            { value: 'Draft', label: 'Draft' },
-            { value: 'Final', label: 'Final' },
+            { value: 'Final', label: 'Order' },
           ]} />
         </div>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Pilih kolom">

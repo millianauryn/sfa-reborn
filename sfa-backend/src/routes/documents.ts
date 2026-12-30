@@ -102,7 +102,9 @@ export const documentsRoutes = new Elysia()
       nonPjp: input.nonPjp ? 1 : 0,
       positionId: input.positionId ?? null,
       outletId: input.outletId != null ? Number(input.outletId) : null,
-      status: 'Draft',
+      // No Draft stage: every order is live (Final) from creation, counted in
+      // reports and payable immediately. Status is display-only now.
+      status: 'Final',
       wilayah: input.wilayah ?? null,
       subtotal: totals?.subtotal ?? null,
       discountTotal: totals?.discountTotal ?? null,
@@ -116,7 +118,25 @@ export const documentsRoutes = new Elysia()
 
     await insertOrderLines(docId, input.orderLines);
 
-    await audit(user.id, 'document.create', 'document', docId, null, { period: input.period, status: 'Draft' });
+    await audit(user.id, 'document.create', 'document', docId, null, { period: input.period, status: 'Final' });
+
+    // A new order is a collectible invoice right away: ping the salesman it
+    // is billed through so the AR task lands in his inbox/push.
+    const billedSalesman = input.salesman
+      ? (await db.select().from(schema.users).where(eq(schema.users.username, String(input.salesman))).limit(1))[0]
+      : undefined;
+    if (billedSalesman && billedSalesman.id !== user.id) {
+      const outlet = input.outletId != null
+        ? (await db.select().from(schema.outlets).where(eq(schema.outlets.id, Number(input.outletId))).limit(1))[0]
+        : null;
+      await notify(
+        billedSalesman.id,
+        'billing',
+        'Tagihan baru',
+        `DOC-${docId} • Rp ${(totals?.grandTotal ?? 0).toLocaleString('id-ID')}${outlet?.name ? ` • ${outlet.name}` : ''}`,
+        'ArCollection',
+      );
+    }
 
     const doc = await getDocument(docId);
     set.status = 201;
@@ -136,13 +156,8 @@ export const documentsRoutes = new Elysia()
       set.status = 404;
       return { error: { code: 'NOT_FOUND', message: 'Document not found' } };
     }
-    if (existing.status === 'Final' && input.status !== 'Draft') {
-      set.status = 409;
-      return { error: { code: 'DOCUMENT_LOCKED', message: 'Final documents cannot be edited' } };
-    }
-
     const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() };
-    for (const field of ['salesman', 'product', 'period', 'periodEnd', 'wilayah', 'divisi', 'status']) {
+    for (const field of ['salesman', 'product', 'period', 'periodEnd', 'wilayah', 'divisi'] as const) {
       if (input[field] !== undefined) updates[field] = input[field];
     }
     if (input.nonPjp !== undefined) updates.nonPjp = input.nonPjp ? 1 : 0;
@@ -185,54 +200,6 @@ export const documentsRoutes = new Elysia()
     return { document: await getDocument(id) };
   })
 
-  .post('/api/documents/:id/finalize', async ({ params, set, request }) => {
-    const user = await getSessionUser(request);
-    if (!user) return unauthorized(set);
-    if (!hasRole(user, DOC_MUTATION_ROLES)) return forbidden(set);
-
-    const id = Number(params.id);
-    const doc = await getDocument(id);
-    if (!doc) {
-      set.status = 404;
-      return { error: { code: 'NOT_FOUND', message: 'Document not found' } };
-    }
-    if (doc.status === 'Final') {
-      set.status = 409;
-      return { error: { code: 'DOCUMENT_LOCKED', message: 'Already Final' } };
-    }
-
-    await db.update(schema.incentiveDocuments)
-      .set({ status: 'Final', updatedAt: new Date().toISOString() })
-      .where(eq(schema.incentiveDocuments.id, id));
-
-    await audit(user.id, 'document.finalize', 'document', id, { status: 'Draft' }, { status: 'Final' });
-
-    // Finalizing makes the document a collectible invoice: ping the salesman
-    // it is billed through, so the AR task lands in his inbox/push.
-    const salesmanUsers = doc.salesman
-      ? await db.select().from(schema.users).where(eq(schema.users.username, doc.salesman)).limit(1)
-      : [];
-    const salesmanUserId = salesmanUsers[0]?.id ?? null;
-    if (salesmanUserId && salesmanUserId !== user.id) {
-      const outlet = doc.outletId
-        ? (await db.select().from(schema.outlets).where(eq(schema.outlets.id, doc.outletId)).limit(1))[0]
-        : null;
-      await notify(
-        salesmanUserId,
-        'billing',
-        'Tagihan baru',
-        `DOC-${id} • Rp ${(doc.grandTotal ?? 0).toLocaleString('id-ID')}${outlet?.name ? ` • ${outlet.name}` : ''}`,
-        'ArCollection',
-      );
-    }
-
-    if (doc.ownerId && doc.ownerId !== user.id && doc.ownerId !== salesmanUserId) {
-      await notify(doc.ownerId, 'order', 'Faktur difinalisasi', `DOC-${id}`, 'Orders');
-    }
-
-    return { document: await getDocument(id) };
-  })
-
   .delete('/api/documents/:id', async ({ params, set, request }) => {
     const user = await getSessionUser(request);
     if (!user) return unauthorized(set);
@@ -244,11 +211,6 @@ export const documentsRoutes = new Elysia()
       set.status = 404;
       return { error: { code: 'NOT_FOUND', message: 'Document not found' } };
     }
-    if (doc.status !== 'Draft') {
-      set.status = 409;
-      return { error: { code: 'DOCUMENT_LOCKED', message: 'Only Draft can be deleted' } };
-    }
-
     await db.delete(schema.incentiveDocuments).where(eq(schema.incentiveDocuments.id, id));
 
     await audit(user.id, 'document.delete', 'document', id, { period: doc.period, status: doc.status });

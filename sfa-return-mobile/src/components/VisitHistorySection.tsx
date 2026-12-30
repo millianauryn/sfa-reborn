@@ -56,8 +56,7 @@ export function VisitHistorySection() {
     const weekStart = new Date(now);
     weekStart.setDate(now.getDate() - 6);
     const week = documents.filter((d: any) => new Date(d.updatedAt) >= weekStart);
-    const drafts = documents.filter((d: any) => d.status === 'Draft');
-    return { today: today.length, week: week.length, drafts: drafts.length };
+    return { today: today.length, week: week.length };
   }, [documents]);
 
   // Time split from real tracking sessions only.
@@ -261,7 +260,7 @@ export function VisitHistorySection() {
         <View style={styles.timeRow}>
           <LabelSm style={styles.timeRowLabel}>Dokumen</LabelSm>
           <Mono style={styles.timeRowDetail}>
-            {stats.today} hari ini • {stats.drafts} draft • {todayCheckIns.length} check-in
+            {stats.today} hari ini • {stats.week} minggu ini • {todayCheckIns.length} check-in
           </Mono>
         </View>
         <View style={styles.timeRow}>

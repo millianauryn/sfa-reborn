@@ -87,7 +87,7 @@ export default function InvoiceVerificationsPage() {
 
       <section aria-label="Ajukan Verifikasi" className="bg-pure-white border border-light-outline-variant rounded-md p-3 grid gap-2.5 grid-cols-1 sm:grid-cols-4 items-end">
         <label className="flex flex-col gap-1 sm:col-span-2">
-          <span className="font-label text-label-sm text-light-on-surface-variant">Dokumen Final</span>
+          <span className="font-label text-label-sm text-light-on-surface-variant">Dokumen Order</span>
           <Select
             ariaLabel="Pilih dokumen final"
             value={documentId}

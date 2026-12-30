@@ -82,7 +82,7 @@ export const syncRoutes = new Elysia()
             nonPjp: p.nonPjp ? 1 : 0,
             positionId: p.positionId ?? null,
             outletId: p.outletId != null ? Number(p.outletId) : null,
-            status: 'Draft',
+            status: 'Final',
             wilayah: p.wilayah ?? null,
             subtotal: totals?.subtotal ?? null,
             discountTotal: totals?.discountTotal ?? null,
@@ -143,14 +143,8 @@ export const syncRoutes = new Elysia()
           const docId = Number(p.id);
           const doc = await getDocument(docId);
           if (!doc) throw new Error(`Document ${docId} not found`);
-          if (doc.status === 'Final') {
-            await recordSyncOp(deviceId, user.id, 'update', 'document', op.payload, 'failed');
-            results.push({ ...base, status: 'conflict', serverId: docId, error: 'Document is Final' });
-            continue;
-          }
-
           const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() };
-          for (const field of ['salesman', 'product', 'period', 'periodEnd', 'wilayah', 'divisi', 'status']) {
+          for (const field of ['salesman', 'product', 'period', 'periodEnd', 'wilayah', 'divisi'] as const) {
             if (p[field] !== undefined) updates[field] = p[field];
           }
           if (p.nonPjp !== undefined) updates.nonPjp = p.nonPjp ? 1 : 0;

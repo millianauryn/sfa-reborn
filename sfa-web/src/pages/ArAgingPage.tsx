@@ -80,7 +80,7 @@ export default function ArAgingPage() {
             )}
           </tbody>
         </table>
-        <p className="font-body text-body-sm text-light-on-surface-variant mt-2">Jatuh tempo dihitung dari tanggal faktur Final + TOP di dokumen (default 30 hari bila tidak diisi).</p>
+        <p className="font-body text-body-sm text-light-on-surface-variant mt-2">Jatuh tempo dihitung dari tanggal faktur order + TOP di dokumen (default 30 hari bila tidak diisi).</p>
       </section>
     </main>
   );

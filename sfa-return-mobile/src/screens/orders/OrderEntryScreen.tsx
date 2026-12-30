@@ -1,6 +1,7 @@
 ﻿import React, { useEffect, useMemo, useState } from 'react';
 import {
   View, TextInput, ScrollView, Alert, StyleSheet, TouchableOpacity, Image, ActivityIndicator,
+  Modal, FlatList,
 } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -110,6 +111,7 @@ export function OrderEntryScreen() {
   const [gpsFix, setGpsFix] = useState<GpsFix | null>(null);
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [showSummary, setShowSummary] = useState(false);
 
   const { data: outletsData } = useQuery({
     queryKey: ['outlets'],
@@ -340,26 +342,35 @@ export function OrderEntryScreen() {
     }
   };
 
-  const save = async () => {
-    if (isDayClosed()) return Alert.alert('Hari Selesai', DAY_CLOSED_MESSAGE);
+  // Shared gates for opening the confirmation summary and for the actual save.
+  const validateForSave = (): boolean => {
+    if (isDayClosed()) { Alert.alert('Hari Selesai', DAY_CLOSED_MESSAGE); return false; }
     // The day is sequential: no order before Go, and the visit at this outlet
     // must have started (plan visited, or GPS inside the outlet radius today).
-    if (!goStarted) return Alert.alert('Validasi', 'Tekan Absen Go dulu di tab Activity.');
+    if (!goStarted) { Alert.alert('Validasi', 'Tekan Absen Go dulu di tab Activity.'); return false; }
     if (outletId != null && plansData && !assignedOutlets.some((o) => o.id === outletId)) {
-      return Alert.alert('Bukan Rute', 'Outlet ini bukan rute Anda hari ini dan tidak bisa diorder.');
+      Alert.alert('Bukan Rute', 'Outlet ini bukan rute Anda hari ini dan tidak bisa diorder.');
+      return false;
     }
     if (!visitStartedHere) {
-      return Alert.alert('Validasi', 'Mulai kunjungan outlet dulu: masuk radius outlet atau tandai dikunjungi di Call Plan.');
+      Alert.alert('Validasi', 'Mulai kunjungan outlet dulu: masuk radius outlet atau tandai dikunjungi di Call Plan.');
+      return false;
     }
-    // Validation
-    if (!salesman.trim()) return Alert.alert('Validasi', 'Salesman wajib diisi.');
+    if (!salesman.trim()) { Alert.alert('Validasi', 'Salesman wajib diisi.'); return false; }
     if (!period || !isValidPeriod(period)) {
-      return Alert.alert('Validasi', 'Periode wajib berformat YYYY-MM, contoh: 2026-12.');
+      Alert.alert('Validasi', 'Periode wajib berformat YYYY-MM, contoh: 2026-12.');
+      return false;
     }
     // A no-order outcome needs photo evidence before it can be saved.
     if (orderItems.length === 0 && noOrderReason && !photoUri) {
-      return Alert.alert('Foto Bukti', 'Lampirkan foto bukti tidak order dulu di langkah Foto & Review.');
+      Alert.alert('Foto Bukti', 'Lampirkan foto bukti tidak order dulu di langkah Foto & Review.');
+      return false;
     }
+    return true;
+  };
+
+  const save = async () => {
+    if (!validateForSave()) return;
 
     // Upload the visit photo first; the order still saves if it fails.
     let uploadedPhotoUrl: string | null = null;
@@ -434,7 +445,16 @@ export function OrderEntryScreen() {
       Alert.alert('Gagal', message);
     } finally {
       setSaving(false);
+      setShowSummary(false);
     }
+  };
+
+  // Last step with items: show the order summary confirmation first. Without
+  // items (no-order visit) save directly — there is nothing to itemize.
+  const handleFinalPress = () => {
+    if (!validateForSave()) return;
+    if (orderLines.length > 0) setShowSummary(true);
+    else void save();
   };
 
   const selectedOutlet = outlets.find((o) => o.id === outletId);
@@ -1013,13 +1033,13 @@ export function OrderEntryScreen() {
           )}
           <TouchableOpacity
             style={[styles.cta, saving && styles.ctaBusy]}
-            onPress={step < 3 ? nextStep : save}
+            onPress={step < 3 ? nextStep : handleFinalPress}
             disabled={saving}
             accessibilityRole="button"
-            accessibilityLabel={step < 3 ? 'Lanjut ke langkah berikutnya' : 'Simpan order'}
+            accessibilityLabel={step < 3 ? 'Lanjut ke langkah berikutnya' : 'Kirim order'}
           >
             <LabelSm style={styles.ctaLabel}>
-              {step < 3 ? 'Lanjut' : saving ? 'Menyimpan…' : 'Simpan Order'}
+              {step < 3 ? 'Lanjut' : saving ? 'Menyimpan…' : 'Kirim Order'}
             </LabelSm>
             <View style={styles.ctaIcon}>
               {saving
@@ -1074,6 +1094,97 @@ export function OrderEntryScreen() {
           </TouchableOpacity>
         </View>
       )}
+
+      {/* Order summary confirmation: outlet, per-line qty/price/amount, totals */}
+      <Modal
+        visible={showSummary}
+        transparent
+        animationType="slide"
+        onRequestClose={() => { if (!saving) setShowSummary(false); }}
+      >
+        <View style={styles.summaryBackdrop}>
+          <View style={styles.summarySheet}>
+            <Title>Konfirmasi Order</Title>
+            <BodySm style={{ color: '#475569' }}>
+              {selectedOutlet?.name ?? `Outlet #${outletId ?? '-'}`}
+            </BodySm>
+
+            <FlatList
+              style={styles.summaryList}
+              data={orderLines}
+              keyExtractor={(l, i) => `${l.productId}-${l.uom}-${i}`}
+              initialNumToRender={8}
+              windowSize={7}
+              removeClippedSubviews
+              renderItem={({ item }) => (
+                <View style={styles.summaryLineRow}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <BodySm numberOfLines={2}>{item.productName}</BodySm>
+                    {item.uom === 'Bonus' ? (
+                      <Mono style={{ color: '#15803D', fontSize: 11 }}>Bonus {item.qty} {item.uom}</Mono>
+                    ) : (
+                      <Mono style={{ color: '#64748B', fontSize: 11 }}>
+                        {item.qty} {item.uom} × {formatCurrency(item.unitPrice)}
+                        {item.discount > 0 ? ` (diskon −${formatCurrency(item.discount)})` : ''}
+                      </Mono>
+                    )}
+                  </View>
+                  <Mono>{formatCurrency(item.amount)}</Mono>
+                </View>
+              )}
+            />
+
+            <View style={styles.summaryTotals}>
+              <View style={styles.summaryTotalRow}>
+                <BodySm style={{ color: '#475569' }}>Subtotal</BodySm>
+                <Mono>{formatCurrency(orderTotal)}</Mono>
+              </View>
+              {discountValue > 0 && (
+                <View style={styles.summaryTotalRow}>
+                  <BodySm style={{ color: '#475569' }}>Diskon</BodySm>
+                  <Mono style={{ color: '#DC2626' }}>-{formatCurrency(discountValue)}</Mono>
+                </View>
+              )}
+              {taxRate > 0 && (
+                <View style={styles.summaryTotalRow}>
+                  <BodySm style={{ color: '#475569' }}>PPN {taxRate}%</BodySm>
+                  <Mono>{formatCurrency(taxValue)}</Mono>
+                </View>
+              )}
+              <View style={[styles.summaryTotalRow, styles.summaryGrandRow]}>
+                <Title>Grand Total</Title>
+                <HeadlineMd>{formatCurrency(grandTotal)}</HeadlineMd>
+              </View>
+            </View>
+
+            <View style={styles.summaryActions}>
+              <Button
+                variant="outlined"
+                onPress={() => setShowSummary(false)}
+                disabled={saving}
+              >
+                Kembali
+              </Button>
+              <TouchableOpacity
+                style={[styles.cta, saving && styles.ctaBusy]}
+                onPress={() => void save()}
+                disabled={saving}
+                accessibilityRole="button"
+                accessibilityLabel="Kirim order sekarang"
+              >
+                <LabelSm style={styles.ctaLabel}>
+                  {saving ? 'Mengirim…' : 'Kirim Order'}
+                </LabelSm>
+                <View style={styles.ctaIcon}>
+                  {saving
+                    ? <ActivityIndicator size="small" color="#111827" />
+                    : <ChevronRightIcon size={18} color="#111827" />}
+                </View>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -1151,6 +1262,23 @@ const styles = StyleSheet.create({
   quickRow: { flexDirection: 'row', gap: 8 },
   quickChip: { flex: 1 },
   scannerOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50 },
+  summaryBackdrop: {
+    flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(15,23,42,0.55)',
+  },
+  summarySheet: {
+    backgroundColor: '#FFFFFF', borderTopLeftRadius: 20, borderTopRightRadius: 20,
+    paddingHorizontal: 16, paddingTop: 16, paddingBottom: 24, gap: 10,
+    maxHeight: '88%',
+  },
+  summaryList: { flexGrow: 0 },
+  summaryLineRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#F1F5F9',
+  },
+  summaryTotals: { gap: 4, paddingTop: 4 },
+  summaryTotalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  summaryGrandRow: { borderTopWidth: 1, borderTopColor: '#E2E8F0', paddingTop: 8, marginTop: 4 },
+  summaryActions: { flexDirection: 'row', gap: 10, alignItems: 'stretch', paddingTop: 8 },
   scannerClose: {
     position: 'absolute', bottom: 32, alignSelf: 'center',
     backgroundColor: '#111827', borderRadius: 9999, paddingHorizontal: 20, paddingVertical: 12,

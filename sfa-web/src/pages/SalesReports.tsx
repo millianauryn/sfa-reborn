@@ -85,7 +85,7 @@ export default function SalesReports() {
             <tr className="border-b border-light-outline-variant text-light-on-surface-variant">
               <th className="py-2.5 pr-4 font-label text-label-sm uppercase tracking-wider">Salesman</th>
               <th className="py-2.5 px-4 font-label text-label-sm uppercase tracking-wider">Dokumen</th>
-              <th className="py-2.5 px-4 font-label text-label-sm uppercase tracking-wider">Final</th>
+              <th className="py-2.5 px-4 font-label text-label-sm uppercase tracking-wider">Order</th>
               <th className="py-2.5 pl-4 font-label text-label-sm uppercase tracking-wider text-right">Total Nilai Order</th>
             </tr>
           </thead>

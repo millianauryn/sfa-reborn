@@ -9,7 +9,7 @@ export interface AuthUser {
   branchIds: number[];
 }
 
-export type DocStatus = 'Draft' | 'Final';
+export type DocStatus = 'Final';
 
 export interface DocumentRow {
   id: number;

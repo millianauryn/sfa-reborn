@@ -527,4 +527,7 @@ export async function initSqlite(sqlite: any): Promise<void> {
   // (op_id rows) which must survive forever or an old retry double-applies.
   // created_at is a 'YYYY-MM-DD HH:MM:SS' string, so lexicographic = datetime.
   try { sqlite.exec("DELETE FROM sync_queue WHERE status='synced' AND op_id IS NULL AND created_at < datetime('now','-30 days')"); } catch { /* older schema */ }
+  // Orders have no Draft stage anymore: every order is Final (live) from
+  // creation. Convert legacy Draft rows once (idempotent at every boot).
+  try { sqlite.exec("UPDATE incentive_documents SET status='Final' WHERE status='Draft'"); } catch { /* older schema */ }
 }
