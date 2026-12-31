@@ -24,7 +24,10 @@ export async function buildSupervisorDigest(date: string) {
         .map((p: any) => p.outletId),
     );
     const visitedOutlets = new Set(myPlans.filter((p: any) => p.status === 'visited').map((p: any) => p.outletId));
-    const noOrder = [...visitedOutlets].filter((oid) => !myDocs.some((d: any) => d.outletId === oid)).length;
+    // No-order = visited outlet whose only document(s) today carry no order
+    // value (a no-order visit still saves an empty document).
+    const noOrder = [...visitedOutlets].filter((oid) =>
+      !myDocs.some((d: any) => d.outletId === oid && (d.grandTotal ?? 0) > 0)).length;
     const dayPoints = points
       .filter((p: any) => p.salesman === u.username)
       .sort((a: any, b: any) => String(a.createdAt).localeCompare(String(b.createdAt)));
