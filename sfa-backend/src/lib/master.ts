@@ -13,7 +13,7 @@ export const MASTER_ENTITIES: Record<string, {
     table: schema.principals, fields: ['name', 'code', 'address', 'divisionId', 'isActive'],
     childCheck: { table: schema.brands, column: 'principalId', message: 'Principal masih memiliki brand' },
   },
-  brands: { table: schema.brands, fields: ['name', 'principalId', 'isActive', 'barcode'] },
+  brands: { table: schema.brands, fields: ['name', 'principalId', 'isActive', 'barcode', 'priceKarton', 'priceBox', 'pricePcs', 'promo', 'externalCode'] },
   regions: {
     table: schema.regions, fields: ['name', 'isActive'],
     childCheck: { table: schema.branches, column: 'regionId', message: 'Region masih memiliki cabang' },
@@ -43,7 +43,7 @@ export function sanitizeMasterValues(
     if (field === 'name') {
       if (requireName && !String(value ?? '').trim()) return 'name wajib diisi';
       values[field] = String(value).trim();
-    } else if (['divisionId', 'principalId', 'regionId', 'branchId', 'parentPositionId', 'radiusM'].includes(field)) {
+    } else if (['divisionId', 'principalId', 'regionId', 'branchId', 'parentPositionId', 'radiusM', 'priceKarton', 'priceBox', 'pricePcs'].includes(field)) {
       values[field] = value === null || value === '' ? null : Number(value);
     } else {
       values[field] = value === null || value === '' ? null : String(value);

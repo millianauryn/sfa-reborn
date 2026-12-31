@@ -24,7 +24,13 @@ export async function resolveLinePrices(lines: unknown[] | undefined, forceMaste
     if (brand) {
       const uom = String(l.uom ?? '').toLowerCase();
       const master = uom.includes('kart') ? brand.priceKarton : uom.includes('box') ? brand.priceBox : brand.pricePcs;
-      if (Number(master) > 0) unitPrice = Number(master);
+      if (Number(master) > 0) {
+        unitPrice = Number(master);
+      } else if ((uom.includes('kart') || uom.includes('box')) && Number(brand.pricePcs) > 0) {
+        // No pack price on master: a Karton/Box line may never price below
+        // one PCS (tamper floor; legit pack prices are multiples above it).
+        unitPrice = Math.max(unitPrice, Number(brand.pricePcs));
+      }
     }
     const discount = Math.min(Math.max(Number(l.discount ?? 0) || 0, 0), Math.max(qty, 0) * unitPrice);
     return {
@@ -107,6 +113,28 @@ export async function getDocument(id: number) {
   const rows = await db.select().from(schema.incentiveDocuments)
     .where(eq(schema.incentiveDocuments.id, id)).limit(1);
   return rows[0];
+}
+
+/** Serialize the open-amount check + payment insert per document
+ *  (in-process; the backend runs as a single container). Concurrent
+ *  payments against one invoice cannot both pass the open check. */
+const paymentLocks = new Map<string, Promise<void>>();
+export async function withDocumentPaymentLock<T>(documentId: number, fn: () => Promise<T>): Promise<T> {
+  const key = String(documentId);
+  const prev = paymentLocks.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((r) => { release = r; });
+  const chained = prev.then(() => gate);
+  paymentLocks.set(key, chained);
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    void chained.then(() => {
+      if (paymentLocks.get(key) === chained) paymentLocks.delete(key);
+    });
+  }
 }
 
 /** Remaining payable amount on a document, or null when no cap applies (doc missing or no total). */

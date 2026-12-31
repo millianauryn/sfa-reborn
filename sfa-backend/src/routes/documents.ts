@@ -91,6 +91,18 @@ export const documentsRoutes = new Elysia()
     // would let one salesman book orders (and route access) as another.
     const isSales = user.role === 'sales';
     const salesmanName = isSales ? user.username : (input.salesman ?? null);
+    const ownerIdEffective = isSales ? user.id : (input.ownerId || user.id);
+    // Idempotent create: a retried submit carrying the same
+    // clientRequestId returns the original document instead of a duplicate.
+    const clientRequestId = typeof input.clientRequestId === 'string' && input.clientRequestId ? input.clientRequestId : null;
+    if (clientRequestId) {
+      const mine = await db.select().from(schema.incentiveDocuments)
+        .where(eq(schema.incentiveDocuments.ownerId, ownerIdEffective));
+      const existing = (mine as any[]).find((d) => {
+        try { return JSON.parse(d.kwitansi ?? '{}')?.clientRequestId === clientRequestId; } catch { return false; }
+      });
+      if (existing) return { document: existing, deduped: true };
+    }
     if (isSales && !periodAllowedForSales(input.period)) {
       set.status = 422;
       return { error: { code: 'VALIDATION_ERROR', message: 'Periode order harus bulan berjalan' } };
@@ -113,7 +125,7 @@ export const documentsRoutes = new Elysia()
     }
 
     const docId = await insertReturningId(schema.incentiveDocuments, {
-      ownerId: isSales ? user.id : (input.ownerId || user.id),
+      ownerId: ownerIdEffective,
       formatId: input.formatId,
       divisionId: input.divisionId ?? null,
       salesman: salesmanName,
@@ -134,7 +146,9 @@ export const documentsRoutes = new Elysia()
       taxTotal: totals?.taxTotal ?? null,
       grandTotal: totals?.grandTotal ?? null,
       photoUrl: input.photoUrl ?? null,
-      kwitansi: input.kwitansi ? JSON.stringify(input.kwitansi) : null,
+      kwitansi: (input.kwitansi || clientRequestId)
+        ? JSON.stringify({ ...(input.kwitansi ?? {}), ...(clientRequestId ? { clientRequestId } : {}) })
+        : null,
       divisi: input.divisi ?? null,
     });
 

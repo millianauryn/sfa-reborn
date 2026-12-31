@@ -9,7 +9,7 @@ import {
   IS_PROD, DOC_MUTATION_ROLES, PAYMENT_METHODS, APPROVAL_ROLES, APPROVAL_TYPES, ADMIN_ROLES,
   unauthorized, forbidden, publicUser, fmtDurationMs, notify,
 } from '../lib/context';
-import { insertOrderLines, replaceOrderLines, computeOrderTotals, resolveLinePrices, effectiveTaxRate, periodAllowedForSales, getDocument, documentOpenAmount } from '../lib/orders';
+import { insertOrderLines, replaceOrderLines, computeOrderTotals, resolveLinePrices, effectiveTaxRate, periodAllowedForSales, withDocumentPaymentLock, getDocument, documentOpenAmount } from '../lib/orders';
 import { distanceMeters, OUTLET_RADIUS_M, recordLocationPoint, getNameMaps } from '../lib/geo';
 import { buildSupervisorDigest, upsertRouteAssignment, generateDailyPlans, isOutletOnRoute } from '../lib/callplan';
 import { MASTER_ENTITIES, sanitizeMasterValues } from '../lib/master';
@@ -211,15 +211,6 @@ export const syncRoutes = new Elysia()
           if (p.method != null && !PAYMENT_METHODS.includes(p.method)) {
             throw new Error(`payload.method harus salah satu: ${PAYMENT_METHODS.join(', ')}`);
           }
-          if (p.documentId != null) {
-            const open = await documentOpenAmount(Number(p.documentId));
-            if (open != null && amount > open) {
-              // Conflict, not failure: retrying the same payload can never succeed.
-              await recordSyncOp(deviceId, user.id, 'create', 'payment', op.payload, 'failed');
-              results.push({ ...base, status: 'conflict', error: `amount melebihi sisa tagihan (${open})` });
-              continue;
-            }
-          }
           const tendersJson = Array.isArray(p.tenders) && p.tenders.length
             ? JSON.stringify(p.tenders.map((t: any) => ({
                 method: String(t?.method ?? ''),
@@ -227,19 +218,37 @@ export const syncRoutes = new Elysia()
                 reference: t?.reference ?? null,
               })))
             : null;
-          const paymentId = await insertReturningId(schema.payments, {
-            outletId: Number(p.outletId),
-            documentId: p.documentId != null ? Number(p.documentId) : null,
-            amount,
-            method: tendersJson && p.tenders.length > 1 ? 'Multi' : (p.method ?? null),
-            tenders: tendersJson,
-            reference: p.reference ?? null,
-            dueDate: p.dueDate ?? null,
-            materai: p.materai != null ? Number(p.materai) : null,
-            proofUrl: p.proofUrl ?? null,
-            note: p.note ?? null,
-            createdById: user.id,
-          });
+          // Open check + insert serialized per document (mutex): concurrent
+          // payments (REST + sync) cannot both pass against one invoice.
+          const insertPayment = async (): Promise<number | 'EXCEEDS'> => {
+            if (p.documentId != null) {
+              const open = await documentOpenAmount(Number(p.documentId));
+              if (open != null && amount > open) return 'EXCEEDS';
+            }
+            return insertReturningId(schema.payments, {
+              outletId: Number(p.outletId),
+              documentId: p.documentId != null ? Number(p.documentId) : null,
+              amount,
+              method: tendersJson && p.tenders.length > 1 ? 'Multi' : (p.method ?? null),
+              tenders: tendersJson,
+              reference: p.reference ?? null,
+              dueDate: p.dueDate ?? null,
+              materai: p.materai != null ? Number(p.materai) : null,
+              proofUrl: p.proofUrl ?? null,
+              note: p.note ?? null,
+              createdById: user.id,
+            });
+          };
+          const paymentId = p.documentId != null
+            ? await withDocumentPaymentLock(Number(p.documentId), insertPayment)
+            : await insertPayment();
+          if (paymentId === 'EXCEEDS') {
+            const open = await documentOpenAmount(Number(p.documentId));
+            // Conflict, not failure: retrying the same payload can never succeed.
+            await recordSyncOp(deviceId, user.id, 'create', 'payment', op.payload, 'failed');
+            results.push({ ...base, status: 'conflict', error: `amount melebihi sisa tagihan (${open})` });
+            continue;
+          }
           await audit(user.id, 'payment.create', 'payment', paymentId, null, {
             outletId: p.outletId, amount,
           });

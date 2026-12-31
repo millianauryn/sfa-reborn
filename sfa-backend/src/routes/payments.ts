@@ -9,7 +9,7 @@ import {
   IS_PROD, DOC_MUTATION_ROLES, PAYMENT_METHODS, APPROVAL_ROLES, APPROVAL_TYPES, ADMIN_ROLES,
   unauthorized, forbidden, publicUser, fmtDurationMs, notify,
 } from '../lib/context';
-import { insertOrderLines, replaceOrderLines, computeOrderTotals, getDocument, documentOpenAmount } from '../lib/orders';
+import { insertOrderLines, replaceOrderLines, computeOrderTotals, resolveLinePrices, effectiveTaxRate, periodAllowedForSales, withDocumentPaymentLock, getDocument, documentOpenAmount } from '../lib/orders';
 import { distanceMeters, OUTLET_RADIUS_M, recordLocationPoint, getNameMaps } from '../lib/geo';
 import { buildSupervisorDigest, upsertRouteAssignment, generateDailyPlans } from '../lib/callplan';
 import { MASTER_ENTITIES, sanitizeMasterValues } from '../lib/master';
@@ -170,30 +170,35 @@ export const paymentsRoutes = new Elysia()
       method = clean.length > 1 ? 'Multi' : (clean[0]?.method ?? null);
     }
 
-    // shortcut: open-amount check is read-then-insert, not one transaction;
-    // concurrent payments can overpay a document. Wrap in a transaction if
-    // payments ever run concurrently.
-    if (input.documentId != null) {
-      const open = await documentOpenAmount(Number(input.documentId));
-      if (open != null && amount > open) {
-        set.status = 409;
-        return { error: { code: 'PAYMENT_EXCEEDS_OPEN', message: `Pembayaran melebihi sisa tagihan (${open})` } };
+    // Open-amount check + insert serialized per document (in-process
+    // mutex): concurrent payments against one invoice cannot both pass.
+    const insertPayment = async (): Promise<number | 'EXCEEDS'> => {
+      if (input.documentId != null) {
+        const open = await documentOpenAmount(Number(input.documentId));
+        if (open != null && amount > open) return 'EXCEEDS';
       }
+      return insertReturningId(schema.payments, {
+        outletId: Number(input.outletId),
+        documentId: input.documentId != null ? Number(input.documentId) : null,
+        amount,
+        method,
+        tenders: tendersJson,
+        reference: input.reference ?? null,
+        dueDate: input.dueDate ?? null,
+        materai: input.materai != null ? Number(input.materai) : null,
+        proofUrl: input.proofUrl ?? null,
+        note: input.note ?? null,
+        createdById: user.id,
+      });
+    };
+    const paymentId = input.documentId != null
+      ? await withDocumentPaymentLock(Number(input.documentId), insertPayment)
+      : await insertPayment();
+    if (paymentId === 'EXCEEDS') {
+      const open = await documentOpenAmount(Number(input.documentId));
+      set.status = 409;
+      return { error: { code: 'PAYMENT_EXCEEDS_OPEN', message: `Pembayaran melebihi sisa tagihan (${open})` } };
     }
-
-    const paymentId = await insertReturningId(schema.payments, {
-      outletId: Number(input.outletId),
-      documentId: input.documentId != null ? Number(input.documentId) : null,
-      amount,
-      method,
-      tenders: tendersJson,
-      reference: input.reference ?? null,
-      dueDate: input.dueDate ?? null,
-      materai: input.materai != null ? Number(input.materai) : null,
-      proofUrl: input.proofUrl ?? null,
-      note: input.note ?? null,
-      createdById: user.id,
-    });
 
     await audit(user.id, 'payment.create', 'payment', paymentId, null, {
       outletId: input.outletId, documentId: input.documentId ?? null, amount,
