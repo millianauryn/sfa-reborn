@@ -193,6 +193,8 @@ export async function initMariadb(mariadbPool: any): Promise<void> {
       latitude DOUBLE NOT NULL,
       longitude DOUBLE NOT NULL,
       external_code VARCHAR(64),
+      open_hour VARCHAR(8),
+      close_hour VARCHAR(8),
       is_active INT NOT NULL DEFAULT 1,
       created_at VARCHAR(64) NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
@@ -446,7 +448,7 @@ export async function initMariadb(mariadbPool: any): Promise<void> {
   ]) {
     try { await mariadbPool.query(`ALTER TABLE brands ADD COLUMN ${col}`); } catch { /* exists */ }
   }
-  for (const col of ['owner_name VARCHAR(255)', 'phone VARCHAR(64)', 'credit_limit DOUBLE', 'external_code VARCHAR(64)', 'radius_m INT']) {
+  for (const col of ['owner_name VARCHAR(255)', 'phone VARCHAR(64)', 'credit_limit DOUBLE', 'external_code VARCHAR(64)', 'radius_m INT', 'open_hour VARCHAR(8)', 'close_hour VARCHAR(8)']) {
     try { await mariadbPool.query(`ALTER TABLE outlets ADD COLUMN ${col}`); } catch { /* exists */ }
   }
   try { await mariadbPool.query('ALTER TABLE users ADD COLUMN device_id VARCHAR(128)'); } catch { /* exists */ }

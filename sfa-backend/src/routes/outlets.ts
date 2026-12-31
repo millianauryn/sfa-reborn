@@ -15,6 +15,8 @@ import { buildSupervisorDigest, upsertRouteAssignment, generateDailyPlans } from
 import { MASTER_ENTITIES, sanitizeMasterValues } from '../lib/master';
 import { recordSyncOp } from '../lib/sync';
 
+const validHour = (v: unknown): boolean => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+
 export const outletsRoutes = new Elysia()
   // ============ Outlets (fixed locations for the visit map) ============
   .get('/api/outlets', async ({ request }) => {
@@ -63,10 +65,12 @@ export const outletsRoutes = new Elysia()
       id: schema.outlets.id, name: schema.outlets.name, city: schema.outlets.city,
       address: schema.outlets.address, phone: schema.outlets.phone, branchId: schema.outlets.branchId,
       latitude: schema.outlets.latitude, longitude: schema.outlets.longitude, radiusM: schema.outlets.radiusM,
+      openHour: schema.outlets.openHour, closeHour: schema.outlets.closeHour,
     };
     const pointFields = {
       id: schema.outlets.id, name: schema.outlets.name, city: schema.outlets.city,
       latitude: schema.outlets.latitude, longitude: schema.outlets.longitude,
+      openHour: schema.outlets.openHour, closeHour: schema.outlets.closeHour,
     };
     const base = (fields === 'map' ? db.select(mapFields) : fields === 'points' ? db.select(pointFields) : db.select())
       .from(schema.outlets).where(and(...conditions));
@@ -154,6 +158,8 @@ export const outletsRoutes = new Elysia()
       branchId: input.branchId ?? null,
       creditLimit: input.creditLimit ?? null,
       externalCode: input.externalCode != null ? String(input.externalCode) : null,
+      openHour: validHour(input.openHour) ? String(input.openHour) : null,
+      closeHour: validHour(input.closeHour) ? String(input.closeHour) : null,
       latitude: input.latitude,
       longitude: input.longitude,
       radiusM: input.radiusM != null ? Number(input.radiusM) : null,
@@ -181,6 +187,9 @@ export const outletsRoutes = new Elysia()
     const updates: Record<string, any> = {};
     for (const f of ['name', 'ownerName', 'phone', 'address', 'city', 'externalCode'] as const) {
       if (input[f] !== undefined) updates[f] = input[f] == null ? null : String(input[f]);
+    }
+    for (const f of ['openHour', 'closeHour'] as const) {
+      if (input[f] !== undefined) updates[f] = input[f] == null || input[f] === '' ? null : String(input[f]);
     }
     for (const f of ['branchId', 'creditLimit', 'latitude', 'longitude', 'isActive'] as const) {
       if (input[f] !== undefined) updates[f] = input[f] == null ? null : Number(input[f]);

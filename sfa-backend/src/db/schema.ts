@@ -190,6 +190,9 @@ export const outlets = sqliteTable('outlets', {
   latitude: real('latitude').notNull(),
   longitude: real('longitude').notNull(),
   externalCode: text('external_code'),
+  // Operating hours "HH:MM" local time; null = unknown (no warning).
+  openHour: text('open_hour'),
+  closeHour: text('close_hour'),
   // Visit geofence radius override (meters); null = global outlet default.
   radiusM: integer('radius_m'),
   isActive: integer('is_active').notNull().default(1),

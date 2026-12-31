@@ -191,6 +191,8 @@ export const outlets = mysqlTable('outlets', {
   latitude: double('latitude').notNull(),
   longitude: double('longitude').notNull(),
   externalCode: varchar('external_code', { length: 64 }),
+  openHour: varchar('open_hour', { length: 8 }),
+  closeHour: varchar('close_hour', { length: 8 }),
   // Visit geofence radius override (meters); null = global outlet default.
   radiusM: int('radius_m'),
   isActive: int('is_active').notNull().default(1),

@@ -36,9 +36,9 @@ export default function PembagianJalurPage() {
   const [genSalesman, setGenSalesman] = useState('');
   const [genBranch, setGenBranch] = useState('');
   const [genZone, setGenZone] = useState('');
-  const [genTarget, setGenTarget] = useState('21');
+  const [genTarget, setGenTarget] = useState('');
   const [genPreset, setGenPreset] = useState('mixed');
-  const [genResults, setGenResults] = useState<Array<{ salesman: string; totalCandidates: number; selected: Array<{ outletId: number; outletName: string | null; distanceM: number | null }> }>>([]);
+  const [genResults, setGenResults] = useState<Array<{ salesman: string; capacity: number; totalCandidates: number; selected: Array<{ outletId: number; outletName: string | null; distanceM: number | null }> }>>([]);
   const [generating, setGenerating] = useState(false);
 
   const runGenerate = async (dryRun: boolean) => {
@@ -50,7 +50,7 @@ export default function PembagianJalurPage() {
         salesman: genSalesman || undefined,
         branchId: genBranch ? Number(genBranch) : undefined,
         zone: genZone || undefined,
-        target: Number(genTarget) || 20,
+        target: genTarget ? Number(genTarget) : undefined,
         preset: genPreset,
         dryRun,
       });
@@ -75,11 +75,15 @@ export default function PembagianJalurPage() {
     queryFn: () => api.get('/api/sales-users'),
     staleTime: 300_000,
   });
-  const { data: summary } = useQuery<{ summary: SummaryRow[] }>({
+  const { data: summary } = useQuery<{ summary: SummaryRow[]; conflicts?: Array<{ outletId: number; outletName: string | null; holders: Array<{ salesman: string; visitDays: string | null; weekCycle?: string | null }> }> }>({
     queryKey: ['route-summary'],
     queryFn: () => api.get('/api/route-assignments/summary'),
     staleTime: 30_000,
   });
+  const conflictByOutlet = useMemo(
+    () => new Map((summary?.conflicts ?? []).map((c) => [c.outletId, c])),
+    [summary],
+  );
   const { data: master } = useQuery<any>({
     queryKey: ['master-data'],
     queryFn: () => api.get('/api/master-data'),
@@ -193,6 +197,16 @@ export default function PembagianJalurPage() {
       />
       {msg && <p className="font-body text-body-sm text-on-gps-verified" role="status">{msg}</p>}
       {err && <p className="font-body text-body-sm text-crimson-red" role="alert">{err}</p>}
+      {(summary?.conflicts?.length ?? 0) > 0 && (
+        <section aria-label="Konflik Penugasan" className="bg-warm-amber-soft border border-warm-amber rounded-md p-3 flex flex-col gap-1">
+          <h2 className="font-headline text-headline-md text-on-warm-amber">Konflik Penugasan ({summary?.conflicts?.length})</h2>
+          {(summary?.conflicts ?? []).slice(0, 8).map((c) => (
+            <p key={c.outletId} className="font-body text-body-sm text-on-warm-amber">
+              {c.outletName ?? `Outlet #${c.outletId}`} juga dipegang {c.holders.map((h) => h.salesman).join(' & ')} di hari beat yang sama.
+            </p>
+          ))}
+        </section>
+      )}
 
       <section aria-label="Generate PJP" className="bg-pure-white border border-light-outline-variant rounded-md p-3 flex flex-col gap-2.5">
         <h2 className="font-headline text-headline-md text-light-on-surface">Generate PJP Terarah</h2>
@@ -241,8 +255,8 @@ export default function PembagianJalurPage() {
             />
           </div>
           <label className="flex flex-col gap-1">
-            <span className="font-label text-label-sm text-light-on-surface-variant">Target PJP</span>
-            <input type="number" min={1} max={200} aria-label="Target PJP" value={genTarget} onChange={(e) => setGenTarget(e.target.value)} className={inputCls} />
+            <span className="font-label text-label-sm text-light-on-surface-variant">Target PJP (kosong = kapasitas historis)</span>
+            <input type="number" min={1} max={200} aria-label="Target PJP" placeholder="otomatis" value={genTarget} onChange={(e) => setGenTarget(e.target.value)} className={inputCls} />
           </label>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -281,7 +295,10 @@ export default function PembagianJalurPage() {
             {genResults.map((r) => (
               <div key={r.salesman} className="border border-light-outline-variant rounded-md px-3 py-2">
                 <span className="font-title text-title-md text-light-on-surface">
-                  {r.salesman} <span className="font-body text-body-sm text-light-on-surface-variant">— {r.selected.length} dipilih dari {r.totalCandidates} kandidat</span>
+                  {r.salesman} <span className="font-body text-body-sm text-light-on-surface-variant">— {r.selected.length} dipilih dari {r.totalCandidates} kandidat • kapasitas historis {r.capacity}/hari</span>
+                  {r.selected.length > r.capacity * 1.5 && (
+                    <span className="ml-2 font-label text-label-sm text-crimson-red">melebihi kapasitas historis</span>
+                  )}
                 </span>
                 <ol className="mt-1 flex flex-col gap-0.5">
                   {r.selected.map((s, i) => (
@@ -494,6 +511,11 @@ export default function PembagianJalurPage() {
                         {a.visitDays ? ` • ${String(a.visitDays).split(',').map((d) => DAY_LABELS[Number(d) - 1]).filter(Boolean).join(' ')}` : ' • semua hari'}
                         {a.weekCycle === 'odd' ? ' • minggu ganjil' : a.weekCycle === 'even' ? ' • minggu genap' : ''}
                       </span>
+                      {conflictByOutlet.has(a.outletId) && (
+                        <span className="block font-label text-label-sm text-crimson-red">
+                          Konflik: juga {conflictByOutlet.get(a.outletId)?.holders.filter((h) => h.salesman !== salesman).map((h) => h.salesman).join(', ')}
+                        </span>
+                      )}
                     </span>
                     <button
                       type="button"

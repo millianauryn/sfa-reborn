@@ -390,7 +390,7 @@ export const syncRoutes = new Elysia()
           const digest = await buildSupervisorDigest(date);
           const mine = digest.rows.find((r: any) => r.salesman === user.username);
           const body = mine
-            ? `${user.username}: EC ${mine.ec}/${mine.pjp} PJP • ${mine.visited}/${mine.planned} visited • koleksi Rp${mine.collection.toLocaleString('id-ID')}`
+            ? `${user.username}: EC ${mine.ec}/${mine.pjp} PJP • ${mine.visited}/${mine.planned} visited • tidak order ${mine.noOrder ?? 0} • ${mine.km ?? 0} km • koleksi Rp${mine.collection.toLocaleString('id-ID')}`
             : `${user.username} menutup hari`;
           const approvers = await db.select().from(schema.users);
           for (const approver of approvers) {

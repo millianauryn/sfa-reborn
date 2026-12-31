@@ -12,6 +12,8 @@ export async function buildSupervisorDigest(date: string) {
     .filter((d: any) => String(d.createdAt ?? '').startsWith(date));
   const pays = (await db.select().from(schema.payments))
     .filter((p: any) => String(p.createdAt ?? '').startsWith(date));
+  const points = (await db.select().from(schema.locationPoints))
+    .filter((p: any) => String(p.createdAt ?? '').startsWith(date));
   const rows = salesUsers.map((u: any) => {
     const myPlans = plans.filter((p: any) => p.salesman === u.username);
     const visitedPjp = myPlans.filter((p: any) => p.isPjp && p.status === 'visited');
@@ -21,12 +23,23 @@ export async function buildSupervisorDigest(date: string) {
         .filter((p: any) => myDocs.some((d: any) => d.outletId === p.outletId))
         .map((p: any) => p.outletId),
     );
+    const visitedOutlets = new Set(myPlans.filter((p: any) => p.status === 'visited').map((p: any) => p.outletId));
+    const noOrder = [...visitedOutlets].filter((oid) => !myDocs.some((d: any) => d.outletId === oid)).length;
+    const dayPoints = points
+      .filter((p: any) => p.salesman === u.username)
+      .sort((a: any, b: any) => String(a.createdAt).localeCompare(String(b.createdAt)));
+    let km = 0;
+    for (let i = 1; i < dayPoints.length; i++) {
+      km += distanceMeters(Number(dayPoints[i - 1].latitude), Number(dayPoints[i - 1].longitude), Number(dayPoints[i].latitude), Number(dayPoints[i].longitude));
+    }
     return {
       salesman: u.username,
       planned: myPlans.length,
       visited: myPlans.filter((p: any) => p.status === 'visited').length,
       pjp: myPlans.filter((p: any) => p.isPjp).length,
       ec: ecOutlets.size,
+      noOrder,
+      km: Math.round(km / 1000),
       collection: pays.filter((p: any) => p.createdById === u.id).reduce((s: number, p: any) => s + p.amount, 0),
       nonPjpOrders: myDocs.filter((d: any) => d.nonPjp).length,
     };
@@ -132,6 +145,7 @@ export type GeneratePreset = 'nearest' | 'frequent' | 'dormant' | 'mixed';
 
 export interface GenerateTargetResult {
   salesman: string;
+  capacity: number;
   totalCandidates: number;
   selected: Array<{ outletId: number; outletName: string | null; distanceM: number | null; isPjp: number }>;
 }
@@ -141,6 +155,22 @@ export interface GenerateTargetResult {
  *  to a branch/zone, beat-filtered for the date, and (unless dryRun) replaces
  *  today's still-planned rows with the generated ordered list. Visited or
  *  skipped outlets today are never regenerated or removed. */
+/** Historical daily capacity for a salesman: average visited plans per day
+ *  over the last 30 days, clamped 5..40; falls back to 20 with no history. */
+export async function salesmanCapacity(salesman: string, date: string): Promise<number> {
+  const since = new Date(`${date}T00:00:00`);
+  since.setDate(since.getDate() - 30);
+  const sinceStr = since.toISOString().slice(0, 10);
+  const rows = (await db.select().from(schema.callPlans)
+    .where(and(eq(schema.callPlans.salesman, salesman), eq(schema.callPlans.status, 'visited')))) as any[];
+  const recent = rows.filter((p) => String(p.planDate) >= sinceStr);
+  if (recent.length === 0) return 20;
+  const byDay = new Map<string, number>();
+  for (const p of recent) byDay.set(p.planDate, (byDay.get(p.planDate) ?? 0) + 1);
+  const avg = Array.from(byDay.values()).reduce((s, n) => s + n, 0) / byDay.size;
+  return Math.max(5, Math.min(40, Math.round(avg)));
+}
+
 export async function generateTargetPlans(opts: {
   date: string;
   salesman?: string;
@@ -152,7 +182,6 @@ export async function generateTargetPlans(opts: {
   createdById: number;
 }): Promise<GenerateTargetResult[]> {
   const date = opts.date;
-  const target = Math.max(1, Math.min(Number(opts.target) || 20, 200));
   const preset: GeneratePreset = opts.preset ?? 'mixed';
   const jsDay = new Date(`${date}T00:00:00`).getDay();
   const isoDay = jsDay === 0 ? 7 : jsDay;
@@ -216,8 +245,10 @@ export async function generateTargetPlans(opts: {
       .where(and(eq(schema.callPlans.salesman, salesman), eq(schema.callPlans.planDate, date)))) as any[];
     const finished = new Set(todays.filter((p) => p.status === 'visited' || p.status === 'skipped').map((p) => p.outletId));
     const pool = rows.filter((a) => !finished.has(a.outletId));
+    const capacity = await salesmanCapacity(salesman, date);
+    const target = opts.target != null ? Math.max(1, Math.min(Number(opts.target) || 20, 200)) : capacity;
     if (pool.length === 0) {
-      results.push({ salesman, totalCandidates: 0, selected: [] });
+      results.push({ salesman, capacity, totalCandidates: 0, selected: [] });
       continue;
     }
     const firstOutlet = outletMap.get(pool[0].outletId);
@@ -284,7 +315,7 @@ export async function generateTargetPlans(opts: {
       distanceM: e.distanceM,
       isPjp: e.assignment.isPjp,
     }));
-    results.push({ salesman, totalCandidates: pool.length, selected });
+    results.push({ salesman, capacity, totalCandidates: pool.length, selected });
 
     if (!opts.dryRun) {
       await db.delete(schema.callPlans).where(and(

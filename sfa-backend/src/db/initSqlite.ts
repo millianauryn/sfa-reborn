@@ -185,6 +185,8 @@ export async function initSqlite(sqlite: any): Promise<void> {
       latitude REAL NOT NULL,
       longitude REAL NOT NULL,
       external_code TEXT,
+      open_hour TEXT,
+      close_hour TEXT,
       is_active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
@@ -475,7 +477,7 @@ export async function initSqlite(sqlite: any): Promise<void> {
   ]) {
     try { sqlite.exec(`ALTER TABLE brands ADD COLUMN ${col}`); } catch { /* exists */ }
   }
-  for (const col of ['owner_name TEXT', 'phone TEXT', 'credit_limit REAL', 'external_code TEXT', 'radius_m INTEGER']) {
+  for (const col of ['owner_name TEXT', 'phone TEXT', 'credit_limit REAL', 'external_code TEXT', 'radius_m INTEGER', 'open_hour TEXT', 'close_hour TEXT']) {
     try { sqlite.exec(`ALTER TABLE outlets ADD COLUMN ${col}`); } catch { /* exists */ }
   }
   try { sqlite.exec('ALTER TABLE users ADD COLUMN device_id TEXT'); } catch { /* exists */ }

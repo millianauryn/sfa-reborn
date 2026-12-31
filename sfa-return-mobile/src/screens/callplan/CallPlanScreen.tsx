@@ -3,6 +3,7 @@ import {
   View, ScrollView, TouchableOpacity, RefreshControl, StyleSheet, Alert, ActivityIndicator,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
 import { useOffline } from '../../hooks/useOffline';
@@ -83,7 +84,7 @@ interface SalesDocument {
   updatedAt: string;
 }
 interface DocumentsResponse { documents: SalesDocument[]; total: number }
-interface OutletsResponse { outlets: Array<{ id: number; name: string; city: string | null; latitude?: number | null; longitude?: number | null }> }
+interface OutletsResponse { outlets: Array<{ id: number; name: string; city: string | null; latitude?: number | null; longitude?: number | null; openHour?: string | null; closeHour?: string | null }> }
 interface CallPlanRow {
   id: number; salesman: string; planDate: string; outletId: number | null;
   outletName: string | null; isPjp: number; status: 'planned' | 'visited' | 'skipped';
@@ -136,7 +137,29 @@ export function CallPlanScreen() {
     queryFn: () => api.get(`/call-plans?date=${today}&salesman=${encodeURIComponent(user?.username ?? '')}`),
     enabled: !!user?.username,
   });
-  const plans = plansData?.plans ?? [];
+  const plansQueryPlans = plansData?.plans ?? [];
+  // Offline pack: yesterday's fetch is kept on-device so the day list still
+  // renders in dead zones; saved whenever online plans arrive.
+  const [packPlans, setPackPlans] = useState<CallPlanRow[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const raw = await AsyncStorage.getItem('sfa_callplan_pack');
+        if (!raw || cancelled) return;
+        const parsed = JSON.parse(raw);
+        if (parsed?.date === today && Array.isArray(parsed.plans)) setPackPlans(parsed.plans);
+      } catch { /* best-effort */ }
+    })();
+    return () => { cancelled = true; };
+  }, [today]);
+  useEffect(() => {
+    if (plansQueryPlans.length > 0) {
+      void AsyncStorage.setItem('sfa_callplan_pack', JSON.stringify({ date: today, plans: plansQueryPlans })).catch(() => {});
+    }
+  }, [plansData, today]); // eslint-disable-line react-hooks/exhaustive-deps
+  const plans = plansData?.plans ?? packPlans;
+  const usingPack = !plansData && packPlans.length > 0;
   const visitedCount = plans.filter((p) => p.status === 'visited').length;
   const plannedCount = plans.filter((p) => p.status === 'planned').length;
   const skippedCount = plans.filter((p) => p.status === 'skipped').length;
@@ -235,6 +258,67 @@ export function CallPlanScreen() {
     ? [...filteredPlans.filter((p) => !isPlanDone(p)), ...filteredPlans.filter(isPlanDone)]
     : filteredPlans;
   const nextPlanId = orderedPlans.find((p) => p.status === 'planned')?.id;
+
+  // Operating-hours warning suffix for confirm dialogs (empty when unknown/inside).
+  const hoursWarning = (outletId: number | null): string => {
+    const o = outlets.find((x) => x.id === outletId);
+    if (!o?.openHour || !o?.closeHour) return '';
+    const now = new Date();
+    const cur = now.getHours() * 60 + now.getMinutes();
+    const [oh, om] = o.openHour.split(':').map(Number);
+    const [ch, cm] = o.closeHour.split(':').map(Number);
+    const open = oh * 60 + om;
+    const close = ch * 60 + cm;
+    const inside = close > open ? cur >= open && cur < close : cur >= open || cur < close;
+    return inside ? '' : ` Di luar jam operasional outlet (${o.openHour}–${o.closeHour}).`;
+  };
+
+  // Fill-in suggestion: nearest route outlet not on today's list within 2 km.
+  const [fillIn, setFillIn] = useState<{ outletId: number; outletName: string; distanceM: number } | null>(null);
+  const [fillInBusy, setFillInBusy] = useState(false);
+  useEffect(() => {
+    if (!user?.username || plans.length === 0 || usingPack) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const fix = await getCurrentLocation();
+        if (!fix || cancelled) return;
+        const res = await api.get<{ assignments: Array<{ outletId: number }> }>(`/route-assignments?salesman=${encodeURIComponent(user.username)}&limit=1000`);
+        const plannedIds = new Set(plans.map((p) => p.outletId));
+        const byOutlet = new Map(outlets.map((o) => [o.id, o]));
+        const dist = (lat1: number, lon1: number, lat2: number, lon2: number) => {
+          const R = 6371000;
+          const dLat = ((lat2 - lat1) * Math.PI) / 180;
+          const dLon = ((lon2 - lon1) * Math.PI) / 180;
+          const a = Math.sin(dLat / 2) ** 2 + Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
+          return 2 * R * Math.asin(Math.sqrt(a));
+        };
+        let best: { outletId: number; outletName: string; distanceM: number } | null = null;
+        for (const a of res.assignments) {
+          if (plannedIds.has(a.outletId)) continue;
+          const o = byOutlet.get(a.outletId);
+          if (!o?.latitude || !o.longitude) continue;
+          const d = dist(fix.latitude, fix.longitude, o.latitude, o.longitude);
+          if (d <= 2000 && (!best || d < best.distanceM)) best = { outletId: a.outletId, outletName: o.name, distanceM: Math.round(d) };
+        }
+        if (!cancelled) setFillIn(best);
+      } catch { /* suggestion is best-effort */ }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.username, plansData]);
+
+  const addFillIn = async () => {
+    if (!fillIn || !user?.username) return;
+    setFillInBusy(true);
+    try {
+      await api.post('/call-plans', { salesman: user.username, planDate: today, outletId: fillIn.outletId });
+      setFillIn(null);
+      queryClient.invalidateQueries({ queryKey: ['call-plans-today'] });
+    } catch (e: any) {
+      setInfoState({ title: 'Gagal', message: e?.message ?? 'Tidak dapat menambahkan outlet ke hari ini' });
+    } finally { setFillInBusy(false); }
+  };
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -498,6 +582,30 @@ export function CallPlanScreen() {
             </Card>
           )}
 
+          {usingPack && (
+            <BodySm style={{ color: '#92400E' }}>Mode offline — daftar kunjungan dari paket tersimpan hari ini.</BodySm>
+          )}
+
+          {fillIn && !usingPack && (
+            <Card variant="outlined" padding="lg" style={styles.planCard}>
+              <View style={styles.planTop}>
+                <View style={styles.planText}>
+                  <Title numberOfLines={1}>Mampir Sekalian: {fillIn.outletName}</Title>
+                  <Mono>{fillIn.distanceM >= 1000 ? `${(fillIn.distanceM / 1000).toFixed(1)} km` : `${fillIn.distanceM} m`} dari posisi Anda • belum di daftar hari ini</Mono>
+                </View>
+                <TouchableOpacity
+                  style={styles.darkPill}
+                  onPress={addFillIn}
+                  disabled={fillInBusy}
+                  accessibilityRole="button"
+                  accessibilityLabel="Tambahkan outlet ini ke daftar hari ini"
+                >
+                  <LabelSm style={styles.darkPillText}>{fillInBusy ? 'Menambah...' : 'Tambah Hari Ini'}</LabelSm>
+                </TouchableOpacity>
+              </View>
+            </Card>
+          )}
+
           {!plansLoading && filteredPlans.length === 0 && (
             <Card variant="outlined" padding="lg" style={styles.emptyCard}>
               <View style={styles.emptyIcon}>
@@ -632,10 +740,10 @@ export function CallPlanScreen() {
         visible={confirmState != null}
         title={confirmState?.kind === 'markVisited' ? 'Tandai Dikunjungi' : 'Check-In Kunjungan'}
         message={confirmState?.kind === 'markVisited'
-          ? `${confirmState.plan.outletName ?? 'Outlet ini'} ditandai sudah dikunjungi?`
+          ? `${confirmState.plan.outletName ?? 'Outlet ini'} ditandai sudah dikunjungi?${hoursWarning(confirmState.plan.outletId)}`
           : (() => {
               const sel = outlets.find((o) => o.id === selectedOutletId);
-              return sel ? `Check-in di ${sel.name}? Posisi GPS akan dicatat.` : 'Check-in GPS di lokasi saat ini?';
+              return sel ? `Check-in di ${sel.name}? Posisi GPS akan dicatat.${hoursWarning(sel.id)}` : 'Check-in GPS di lokasi saat ini?';
             })()}
         confirmLabel={confirmState?.kind === 'markVisited' ? 'Ya, Tandai' : 'Ya, Check-In'}
         onConfirm={() => {

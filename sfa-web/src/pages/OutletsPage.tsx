@@ -9,7 +9,7 @@ import { LIGHT_POI_STYLE } from '../lib/basemap';
 import { formatIDR } from '../types';
 
 interface BranchRow { id: number; name: string; code: string | null; latitude: number | null; longitude: number | null }
-interface OutletRow { id: number; name: string; city: string | null; branchId: number | null; latitude: number | null; longitude: number | null }
+interface OutletRow { id: number; name: string; city: string | null; branchId: number | null; latitude: number | null; longitude: number | null; openHour?: string | null; closeHour?: string | null }
 
 const FALLBACK_POINT = { latitude: -3.3186, longitude: 114.5944 };
 const inputCls = 'h-8 rounded-DEFAULT border border-light-outline-variant px-2.5 font-body text-body-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-obsidian-charcoal bg-pure-white';
@@ -62,6 +62,8 @@ export default function OutletsPage() {
 
   const [latStr, setLatStr] = useState('');
   const [lngStr, setLngStr] = useState('');
+  const [openHour, setOpenHour] = useState('');
+  const [closeHour, setCloseHour] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -73,6 +75,8 @@ export default function OutletsPage() {
     if (mode !== 'existing' || !selectedOutlet) return;
     setLatStr(validCoords(selectedOutlet.latitude, selectedOutlet.longitude) ? String(selectedOutlet.latitude) : '');
     setLngStr(validCoords(selectedOutlet.latitude, selectedOutlet.longitude) ? String(selectedOutlet.longitude) : '');
+    setOpenHour(selectedOutlet.openHour ?? '');
+    setCloseHour(selectedOutlet.closeHour ?? '');
     setMsg(null); setError(null);
   }, [selectedOutletId, mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -121,7 +125,12 @@ export default function OutletsPage() {
     if (!pinValid) return setError('Titik lokasi belum valid: klik peta atau seret pin outletnya.');
     setBusy(true);
     try {
-      await api.patch(`/api/outlets/${selectedOutletId}`, { latitude: parsedLat, longitude: parsedLng });
+      const body: Record<string, unknown> = { latitude: parsedLat, longitude: parsedLng };
+      if (mode === 'existing') {
+        body.openHour = openHour.trim() || null;
+        body.closeHour = closeHour.trim() || null;
+      }
+      await api.patch(`/api/outlets/${selectedOutletId}`, body);
       setMsg('Lokasi outlet tersimpan.');
       invalidateOutlets();
     } catch (e: any) {
@@ -149,9 +158,10 @@ export default function OutletsPage() {
         name: name.trim(), ownerName: owner.trim() || null, phone: phone.trim() || null,
         address: address.trim() || null, city: city.trim() || null,
         branchId: branchForOutlet, latitude: parsedLat, longitude: parsedLng,
+        openHour: openHour.trim() || null, closeHour: closeHour.trim() || null,
       });
       setMsg('Outlet baru tersimpan.');
-      setName(''); setOwner(''); setPhone(''); setAddress(''); setCity('');
+      setName(''); setOwner(''); setPhone(''); setAddress(''); setCity(''); setOpenHour(''); setCloseHour('');
       invalidateOutlets();
     } catch (e: any) {
       setError(e?.message ?? 'Outlet gagal disimpan.');
@@ -331,6 +341,14 @@ export default function OutletsPage() {
             <label className="flex flex-col gap-1">
               <span className="font-label text-label-sm text-light-on-surface-variant">Longitude</span>
               <input value={lngStr} onChange={(e) => setLngStr(e.target.value)} inputMode="decimal" placeholder="114.5944" className={`${inputCls} w-36`} />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Jam Buka</span>
+              <input type="time" value={openHour} onChange={(e) => setOpenHour(e.target.value)} className={`${inputCls} w-32`} />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Jam Tutup</span>
+              <input type="time" value={closeHour} onChange={(e) => setCloseHour(e.target.value)} className={`${inputCls} w-32`} />
             </label>
             <button
               type="button"

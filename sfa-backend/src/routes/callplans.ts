@@ -191,7 +191,28 @@ export const callplansRoutes = new Elysia()
       if (r.isPjp) e.pjp += 1;
       bySalesman.set(r.salesman, e);
     }
-    return { summary: Array.from(bySalesman.values()).sort((a, b) => b.total - a.total) };
+    // Conflicts: same outlet held by 2+ salesmen on overlapping beat days.
+    const parseDays = (v: unknown) => String(v ?? '').split(',').map((s) => Number(s.trim())).filter((n) => n >= 1 && n <= 7);
+    const byOutlet = new Map<number, any[]>();
+    for (const r of rows as any[]) {
+      const list = byOutlet.get(r.outletId) ?? [];
+      list.push({ salesman: r.salesman, visitDays: r.visitDays ?? null, weekCycle: r.weekCycle ?? null });
+      byOutlet.set(r.outletId, list);
+    }
+    const conflicts = [...byOutlet.entries()]
+      .filter(([, holders]) => new Set(holders.map((h) => h.salesman)).size > 1)
+      .filter(([, holders]) => holders.some((a, i) => holders.some((b, j) => {
+        if (i >= j || a.salesman === b.salesman) return false;
+        const da = parseDays(a.visitDays);
+        const db = parseDays(b.visitDays);
+        return da.length === 0 || db.length === 0 || da.some((d) => db.includes(d));
+      })))
+      .map(([outletId, holders]) => ({
+        outletId,
+        outletName: (rows as any[]).find((r) => r.outletId === outletId)?.outletName ?? null,
+        holders,
+      }));
+    return { summary: Array.from(bySalesman.values()).sort((a, b) => b.total - a.total), conflicts };
   })
 
   .post('/api/route-assignments/bulk', async ({ body, set, request }) => {

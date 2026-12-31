@@ -24,7 +24,7 @@ import { isDayClosed, DAY_CLOSED_MESSAGE, useGeofenceStore } from '../../service
 import { formatCurrency, isValidPeriod, parseMoney } from '../../utils/formatters';
 import { compressPhotoUri } from '../../utils/compressPhoto';
 
-interface OutletsResponse { outlets: Array<{ id: number; name: string }> }
+interface OutletsResponse { outlets: Array<{ id: number; name: string; openHour?: string | null; closeHour?: string | null }> }
 interface CallPlanRow { id: number; outletId: number | null; outletName: string | null; status: string; isPjp: number }
 interface CallPlansResponse { plans: CallPlanRow[] }
 interface CatalogBrand {
@@ -112,6 +112,7 @@ export function OrderEntryScreen() {
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
+  const hoursBypassRef = React.useRef(false);
 
   const { data: outletsData } = useQuery({
     queryKey: ['outlets', salesman],
@@ -371,6 +372,29 @@ export function OrderEntryScreen() {
 
   const save = async () => {
     if (!validateForSave()) return;
+    // Operating-hours warning (confirm-to-continue, never a hard block).
+    if (!hoursBypassRef.current && outletId != null) {
+      const oh = outlets.find((x) => x.id === outletId);
+      if (oh?.openHour && oh?.closeHour) {
+        const now = new Date();
+        const cur = now.getHours() * 60 + now.getMinutes();
+        const [oph, opm] = oh.openHour.split(':').map(Number);
+        const [och, ocm] = oh.closeHour.split(':').map(Number);
+        const open = oph * 60 + opm;
+        const close = och * 60 + ocm;
+        const inside = close > open ? cur >= open && cur < close : cur >= open || cur < close;
+        if (!inside) {
+          return Alert.alert(
+            'Di luar jam operasional',
+            `Outlet buka ${oh.openHour}–${oh.closeHour}. Tetap simpan order?`,
+            [
+              { text: 'Batal', style: 'cancel' },
+              { text: 'Tetap Simpan', onPress: () => { hoursBypassRef.current = true; void save(); } },
+            ],
+          );
+        }
+      }
+    }
 
     // Upload the visit photo first; the order still saves if it fails.
     let uploadedPhotoUrl: string | null = null;
