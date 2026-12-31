@@ -237,6 +237,38 @@ export const syncRoutes = new Elysia()
           if (typeof p.latitude !== 'number' || typeof p.longitude !== 'number') {
             throw new Error('payload.latitude dan payload.longitude wajib (angka)');
           }
+          // Recording-window backstop for devices recording outside
+          // Start Visit → Back to Office (pre-window builds): refusal is a
+          // conflict (permanent — retrying the same point can never help).
+          // Manual outlet check-ins (outletId set) open the window
+          // themselves, so they skip the session check but not day-close.
+          const clientAt = typeof p.at === 'number' && Number.isFinite(p.at) && p.at > 0 ? p.at : null;
+          const refMs = clientAt ?? Date.now();
+          const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+          // Device-local date can be a day ahead of UTC (WITA): accept both.
+          const localDates = [utcDay(refMs), utcDay(refMs + 86_400_000)];
+          const rejectWindow = async (reason: string) => {
+            await recordSyncOp(deviceId, user.id, 'create', 'checkin', op.payload, 'failed', op.id ? String(op.id) : undefined);
+            results.push({ ...base, status: 'conflict', error: reason });
+          };
+          const closedDays = (await db.select().from(schema.syncQueue)
+            .where(and(eq(schema.syncQueue.userId, user.id), eq(schema.syncQueue.entity, 'day_close'), eq(schema.syncQueue.status, 'synced'))))
+            .map((r: any) => { try { return String(JSON.parse(r.payload)?.date ?? ''); } catch { return ''; } });
+          if (localDates.some((d) => closedDays.includes(d))) {
+            await rejectWindow('DAY_CLOSED: hari sudah ditutup');
+            continue;
+          }
+          if (clientAt != null && p.outletId == null) {
+            const daySessions = await db.select().from(schema.timeSessions)
+              .where(and(eq(schema.timeSessions.salesman, user.username), inArray(schema.timeSessions.sessionDate, localDates)));
+            if (daySessions.length > 0) {
+              const firstStart = Math.min(...daySessions.map((s: any) => Number(s.startedAt)));
+              if (clientAt < firstStart - 300_000) {
+                await rejectWindow('BEFORE_START_VISIT: sebelum Start Visit');
+                continue;
+              }
+            }
+          }
           await recordLocationPoint(
             { latitude: p.latitude, longitude: p.longitude, accuracy: p.accuracy ?? null },
             {
@@ -245,6 +277,7 @@ export const syncRoutes = new Elysia()
               outletId: p.outletId ?? null,
               source: 'checkin',
               label: p.label ?? 'Check-in GPS',
+              at: clientAt,
             },
           );
           await recordSyncOp(deviceId, user.id, 'create', 'checkin', op.payload, 'synced', op.id ? String(op.id) : undefined);

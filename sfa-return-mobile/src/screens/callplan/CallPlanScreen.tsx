@@ -330,6 +330,7 @@ export function CallPlanScreen() {
     if (isDayClosed()) return setInfoState({ title: 'Hari Selesai', message: DAY_CLOSED_MESSAGE });
     if (isBackToOffice()) return setInfoState({ title: 'Kembali ke Kantor', message: 'Perekaman GPS berhenti setelah Back to Office. Tekan End of Day untuk menutup hari.' });
     if (!requireGo()) return;
+    if (selectedOutletId == null && useGeofenceStore.getState().startVisitAt == null && !useGeofenceStore.getState().officeExited) return setInfoState({ title: 'GPS Belum Aktif', message: 'Perekaman GPS mulai setelah keluar dari area kantor atau tiba di outlet pertama. Pilih outlet kunjungan untuk check-in di outlet.' });
     setConfirmState({ kind: 'checkin' });
   };
 
@@ -337,6 +338,7 @@ export function CallPlanScreen() {
     if (isDayClosed()) return setInfoState({ title: 'Hari Selesai', message: DAY_CLOSED_MESSAGE });
     if (isBackToOffice()) return setInfoState({ title: 'Kembali ke Kantor', message: 'Perekaman GPS berhenti setelah Back to Office. Tekan End of Day untuk menutup hari.' });
     if (!requireGo()) return;
+    if (selectedOutletId == null && useGeofenceStore.getState().startVisitAt == null && !useGeofenceStore.getState().officeExited) return setInfoState({ title: 'GPS Belum Aktif', message: 'Perekaman GPS mulai setelah keluar dari area kantor atau tiba di outlet pertama. Pilih outlet kunjungan untuk check-in di outlet.' });
     setCheckingIn(true);
     try {
       const fix = await getCurrentLocation();
@@ -357,6 +359,7 @@ export function CallPlanScreen() {
           latitude: fix.latitude,
           longitude: fix.longitude,
           accuracy: fix.accuracy,
+          at: fix.timestamp,
           salesman: user?.username ?? null,
           positionId: user?.positionId ?? null,
           outletId: selectedOutletId,

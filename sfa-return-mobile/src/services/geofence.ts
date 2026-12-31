@@ -69,6 +69,7 @@ export interface GeofenceState {
   goStarted: boolean;           // work day started (Go pressed or first outlet)
   goAt: number | null;
   atOffice: boolean;            // inside office radius, pre-first-visit: nothing bills
+  officeExited: boolean;         // confirmed out of office radius today: recording window open
   startVisitAt: number | null;  // first outlet entry: GPS recording window opens
   backToOfficeAt: number | null;
   fullDayAt: number | null;
@@ -492,6 +493,7 @@ export async function processBackgroundFix(fix: {
     todayTotals: snap.todayTotals,
     perOutletToday: snap.perOutletToday,
     atOffice: snap.atOffice,
+    officeExited: snap.officeExited,
     startVisitAt: snap.startVisitAt,
     lastAccuracy: accuracy ?? null,
   });
@@ -509,6 +511,7 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
   goStarted: false,
   goAt: null,
   atOffice: false,
+  officeExited: false,
   startVisitAt: null,
   backToOfficeAt: null,
   fullDayAt: null,
@@ -603,7 +606,7 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
       const sv = Number(await AsyncStorage.getItem(SV_KEY));
       if (sv && isToday(sv)) svAt = sv;
       const ts = Number(await AsyncStorage.getItem(TS_KEY));
-      if (ts && isToday(ts)) officeExited = true;
+      officeExited = !!(ts && isToday(ts));
       const b = Number(await AsyncStorage.getItem(BTO_KEY));
       if (b && isToday(b)) btoAt = b;
       const f = Number(await AsyncStorage.getItem(FD_KEY));
@@ -622,6 +625,7 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
       goStarted: goAt != null,
       goAt,
       startVisitAt: svAt,
+      officeExited,
       backToOfficeAt: btoAt,
       fullDayAt,
       sessionStart: Date.now(),
@@ -701,7 +705,7 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
             entity: 'checkin',
             operation: 'create',
             payload: {
-              latitude, longitude, accuracy: accuracy ?? null,
+              latitude, longitude, accuracy: accuracy ?? null, at: now,
               label: state.mode === 'visit' && state.currentOutlet
                 ? `Kunjungan ${state.currentOutlet.name}`
                 : 'GPS foreground',
@@ -797,7 +801,7 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
               officeExited = true;
               void saveStamp(TS_KEY, now);
             }
-            set({ atOffice: false, lastAccuracy: accuracy ?? null });
+            set({ atOffice: false, officeExited: true, lastAccuracy: accuracy ?? null });
             // Outside the office: fall through to normal hysteresis/transition
             // below so travel bills from this exit fix onward.
           } else if (!state.istirahat && !officeRef) {

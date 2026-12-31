@@ -28,6 +28,9 @@ export async function recordLocationPoint(gps: { latitude: number; longitude: nu
   outletId?: number | null;
   source: 'order' | 'checkin';
   label?: string | null;
+  /** Client fix time (epoch ms); stored as created_at so offline-queued
+   *  points keep their real position in the day, not the sync time. */
+  at?: number | null;
 }): Promise<void> {
   let branchId: number | null = null;
   let regionId: number | null = null;
@@ -54,6 +57,9 @@ export async function recordLocationPoint(gps: { latitude: number; longitude: nu
     accuracy: gps.accuracy ?? null,
     source: meta.source,
     label: meta.label ?? null,
+    ...(meta.at != null && Number.isFinite(meta.at)
+      ? { createdAt: new Date(meta.at).toISOString().slice(0, 19).replace('T', ' ') }
+      : {}),
   });
 }
 

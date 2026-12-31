@@ -56,6 +56,7 @@ if (!TaskManager.isTaskDefined(BACKGROUND_LOCATION_TASK)) {
         latitude: latest.coords.latitude,
         longitude: latest.coords.longitude,
         accuracy: latest.coords.accuracy ?? null,
+        at: latest.timestamp ?? Date.now(),
         label: 'Background tracking',
       },
       label: 'Lokasi background',
