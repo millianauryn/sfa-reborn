@@ -112,11 +112,26 @@ export const usersRoutes = new Elysia()
       }
       updates.passwordHash = hashPassword(String(input.password));
     }
+    // Branch links (user_branches rows): replace wholesale when provided.
+    let branchIdsVal: number[] | undefined;
+    if (input.branchIds !== undefined) {
+      if (!Array.isArray(input.branchIds)) {
+        set.status = 422;
+        return { error: { code: 'VALIDATION_ERROR', message: 'branchIds harus array' } };
+      }
+      branchIdsVal = Array.from(new Set(input.branchIds.map((v: any) => Number(v)).filter((n: number) => Number.isFinite(n) && n > 0)));
+    }
 
     await db.update(schema.users).set(updates).where(eq(schema.users.id, id));
+    if (branchIdsVal !== undefined) {
+      await db.delete(schema.userBranches).where(eq(schema.userBranches.userId, id));
+      for (const bid of branchIdsVal) {
+        await insertReturningId(schema.userBranches, { userId: id, branchId: bid });
+      }
+    }
     await audit(actor.id, 'user.update', 'user', id,
       { role: target.role, active: target.active },
-      { role: updates.role ?? target.role, active: updates.active ?? target.active });
+      { role: updates.role ?? target.role, active: updates.active ?? target.active, branchIds: branchIdsVal ?? null });
 
     const updated = await db.select().from(schema.users)
       .where(eq(schema.users.id, id)).limit(1);

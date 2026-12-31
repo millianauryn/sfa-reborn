@@ -227,8 +227,15 @@ async function loadOffice(): Promise<void> {
 
 async function loadOutlets(): Promise<void> {
   try {
+    // Salesman-scoped + trimmed fields: phones only carry their own branch's
+    // outlets (plus routed ones), not the whole 34k-outlet master.
+    const { useAuthStore } = await import('../stores');
+    const scopedUser = useAuthStore.getState().user?.username ?? '';
+    const outletsPath = scopedUser
+      ? `/outlets?fields=points&salesman=${encodeURIComponent(scopedUser)}`
+      : '/outlets?fields=points';
     const [res, settingsRes] = await Promise.allSettled([
-      api.get<{ outlets: OutletRef[] }>('/outlets'),
+      api.get<{ outlets: OutletRef[] }>(outletsPath),
       api.get<{ outletRadiusDefault: number; officeRadiusDefault: number }>('/settings'),
     ]);
     const settings = settingsRes.status === 'fulfilled' ? settingsRes.value : null;
@@ -302,14 +309,25 @@ interface GeoSnapshot {
 }
 
 function saveGeoCache(): void {
-  void AsyncStorage.setItem(GEO_CACHE_KEY, JSON.stringify({ outlets, officeRef })).catch(() => {});
+  void (async () => {
+    let salesman = '';
+    try {
+      const { useAuthStore } = await import('../stores');
+      salesman = useAuthStore.getState().user?.username ?? '';
+    } catch { /* salesman tag is best-effort */ }
+    await AsyncStorage.setItem(GEO_CACHE_KEY, JSON.stringify({ outlets, officeRef, salesman })).catch(() => {});
+  })();
 }
 
 async function loadGeoCache(): Promise<void> {
   try {
     const raw = await AsyncStorage.getItem(GEO_CACHE_KEY);
     if (!raw) return;
-    const parsed = JSON.parse(raw) as { outlets?: OutletRef[]; officeRef?: OfficeRef | null };
+    const parsed = JSON.parse(raw) as { outlets?: OutletRef[]; officeRef?: OfficeRef | null; salesman?: string };
+    // Cache is salesman-scoped: another account's branch outlets must not leak in.
+    const { useAuthStore } = await import('../stores');
+    const currentUser = useAuthStore.getState().user?.username ?? '';
+    if (parsed.salesman && currentUser && parsed.salesman !== currentUser) return;
     if (!outletsLoaded && Array.isArray(parsed.outlets) && parsed.outlets.length > 0) {
       outlets = parsed.outlets;
       outletsLoaded = true;

@@ -114,8 +114,8 @@ export function OrderEntryScreen() {
   const [showSummary, setShowSummary] = useState(false);
 
   const { data: outletsData } = useQuery({
-    queryKey: ['outlets'],
-    queryFn: () => api.get<OutletsResponse>('/outlets'),
+    queryKey: ['outlets', salesman],
+    queryFn: () => api.get<OutletsResponse>(`/outlets?fields=points${salesman ? `&salesman=${encodeURIComponent(salesman)}` : ''}`),
     staleTime: 600_000,
   });
   const outlets = outletsData?.outlets ?? [];

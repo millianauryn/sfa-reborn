@@ -21,10 +21,33 @@ export const outletsRoutes = new Elysia()
     await getSessionUser(request); // auth-only
     const url = new URL(request.url);
     const branchId = url.searchParams.get('branch_id');
+    const salesmanParam = url.searchParams.get('salesman');
     const q = (url.searchParams.get('q') ?? '').trim();
     const city = url.searchParams.get('city');
     const conditions = [eq(schema.outlets.isActive, 1)];
     if (branchId) conditions.push(eq(schema.outlets.branchId, Number(branchId)));
+    // Salesman-scoped list (mobile geofence/picker): only outlets in the
+    // branches linked to this salesman (direct user-branch links, position
+    // branch, or branches of their routed outlets). No links -> unfiltered,
+    // so legacy accounts keep working until they are linked.
+    if (salesmanParam) {
+      const [su] = await db.select().from(schema.users).where(eq(schema.users.username, salesmanParam)).limit(1);
+      if (su) {
+        const branchSet = new Set<number>();
+        const ubs = await db.select().from(schema.userBranches).where(eq(schema.userBranches.userId, su.id));
+        for (const r of ubs as any[]) branchSet.add(Number(r.branchId));
+        if ((su as any).positionId != null) {
+          const pos = await db.select().from(schema.positions).where(eq(schema.positions.id, (su as any).positionId)).limit(1);
+          if ((pos[0] as any)?.branchId != null) branchSet.add(Number((pos[0] as any).branchId));
+        }
+        const routed = await db.select({ branchId: schema.outlets.branchId })
+          .from(schema.routeAssignments)
+          .innerJoin(schema.outlets, eq(schema.routeAssignments.outletId, schema.outlets.id))
+          .where(and(eq(schema.routeAssignments.salesman, salesmanParam), eq(schema.routeAssignments.active, 1)));
+        for (const r of routed as any[]) if (r.branchId != null) branchSet.add(Number(r.branchId));
+        if (branchSet.size > 0) conditions.push(inArray(schema.outlets.branchId, Array.from(branchSet)));
+      }
+    }
     if (city) conditions.push(eq(schema.outlets.city, city));
     if (q) {
       const like = `%${q}%`;
