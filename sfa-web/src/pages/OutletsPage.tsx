@@ -76,6 +76,22 @@ export default function OutletsPage() {
     setMsg(null); setError(null);
   }, [selectedOutletId, mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Recenter the (persistent) map on the newly picked outlet; the marker syncs
+  // to the same coords via its own effect. Remounting via key instead raced
+  // the lat/lng state update and stranded the pin off-screen.
+  useEffect(() => {
+    if (mode !== 'existing') return;
+    const target = selectedOutlet && validCoords(selectedOutlet.latitude, selectedOutlet.longitude)
+      ? { center: [selectedOutlet.longitude!, selectedOutlet.latitude!] as [number, number], zoom: 16 }
+      : null;
+    if (!target) return;
+    const jump = () => mapRef.current?.jumpTo(target);
+    jump();
+    const t = setTimeout(jump, 600); // map instance may not be ready on first pick
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedOutletId, mode]);
+
   const parsedLat = Number(latStr);
   const parsedLng = Number(lngStr);
   const pinValid = validCoords(parsedLat, parsedLng) && latStr.trim() !== '' && lngStr.trim() !== '';
@@ -197,25 +213,20 @@ export default function OutletsPage() {
           </p>
 
           {mode === 'existing' ? (
-            <div className="grid gap-2.5 grid-cols-1 sm:grid-cols-2">
-              <div className="flex flex-col gap-1">
-                <span className="font-label text-label-sm text-light-on-surface-variant">Cari Outlet</span>
-                <input value={pickerQ} onChange={(e) => setPickerQ(e.target.value)} placeholder="Ketik nama/alamat outlet..." className={inputCls} />
-              </div>
-              <div className="flex flex-col gap-1">
-                <span className="font-label text-label-sm text-light-on-surface-variant">Outlet</span>
-                <Select
-                  ariaLabel="Pilih outlet"
-                  value={selectedOutletId}
-                  onChange={setSelectedOutletId}
-                  placeholder="Pilih outlet..."
-                  options={pickerOutlets.map((o) => ({
-                    value: String(o.id),
-                    label: o.name,
-                    hint: validCoords(o.latitude, o.longitude) ? `${Number(o.latitude).toFixed(4)}, ${Number(o.longitude).toFixed(4)}` : 'belum ada titik',
-                  }))}
-                />
-              </div>
+            <div className="flex flex-col gap-1">
+              <span className="font-label text-label-sm text-light-on-surface-variant">Outlet</span>
+              <Select
+                ariaLabel="Pilih outlet"
+                value={selectedOutletId}
+                onChange={setSelectedOutletId}
+                onSearchChange={setPickerQ}
+                placeholder="Ketik untuk mencari outlet..."
+                options={pickerOutlets.map((o) => ({
+                  value: String(o.id),
+                  label: o.name,
+                  hint: validCoords(o.latitude, o.longitude) ? `${Number(o.latitude).toFixed(4)}, ${Number(o.longitude).toFixed(4)}` : 'belum ada titik',
+                }))}
+              />
             </div>
           ) : (
             <>
@@ -279,7 +290,6 @@ export default function OutletsPage() {
           <div className="relative rounded-md overflow-hidden border border-light-outline-variant" style={{ height: 320 }}>
             <MapView
               ref={mapRef}
-              key={`${mode}-${selectedOutletId || 'new'}`}
               center={[pinPoint.longitude, pinPoint.latitude]}
               zoom={pinValid ? 16 : 13}
               minZoom={3}
