@@ -7,6 +7,7 @@ export async function initSqlite(sqlite: any): Promise<void> {
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       username TEXT NOT NULL UNIQUE,
+      full_name TEXT,
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL CHECK (role IN ('superadmin', 'admin', 'supervisor', 'direksi', 'sales', 'officer', 'observer')),
       sales_code TEXT,
@@ -477,6 +478,7 @@ export async function initSqlite(sqlite: any): Promise<void> {
     try { sqlite.exec(`ALTER TABLE outlets ADD COLUMN ${col}`); } catch { /* exists */ }
   }
   try { sqlite.exec('ALTER TABLE users ADD COLUMN device_id TEXT'); } catch { /* exists */ }
+  try { sqlite.exec('ALTER TABLE users ADD COLUMN full_name TEXT'); } catch { /* exists */ }
   for (const col of ['pause_reason TEXT', 'paused_at TEXT']) {
     try { sqlite.exec(`ALTER TABLE call_plans ADD COLUMN ${col}`); } catch { /* exists */ }
   }

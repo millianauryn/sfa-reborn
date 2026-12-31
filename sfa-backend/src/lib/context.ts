@@ -36,6 +36,7 @@ export async function publicUser(user: typeof schema.users.$inferSelect) {
   return {
     id: user.id,
     username: user.username,
+    fullName: (user as any).fullName ?? null,
     role: user.role,
     salesCode: user.salesCode,
     deviceId: user.deviceId ?? null,

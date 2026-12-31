@@ -5,7 +5,7 @@ import Select from '../components/Select';
 import { Icon } from '../components/Icon';
 import { api } from '../api';
 
-interface SalesUser { username: string; positionId: number | null; salesCode: string | null }
+interface SalesUser { username: string; fullName?: string | null; positionId: number | null; salesCode: string | null }
 interface SummaryRow { salesman: string; total: number; pjp: number }
 interface AssignmentRow { id: number; salesman: string; outletId: number; outletName: string | null; outletCity: string | null; isPjp: number; visitDays: string | null; principalId: number | null }
 interface OutletLite { id: number; name: string; city: string | null }
@@ -105,7 +105,8 @@ export default function PembagianJalurPage() {
   const pickerOutlets = outletsData?.outlets ?? [];
 
   const filteredSales = (salesUsers?.salesUsers ?? []).filter((u) =>
-    !salesSearch.trim() || u.username.toLowerCase().includes(salesSearch.trim().toLowerCase()));
+    !salesSearch.trim() || u.username.toLowerCase().includes(salesSearch.trim().toLowerCase())
+    || (u.fullName ?? '').toLowerCase().includes(salesSearch.trim().toLowerCase()));
 
   const toggleOutlet = (id: number) =>
     setPicked((prev) => {
@@ -182,12 +183,14 @@ export default function PembagianJalurPage() {
                   className={`text-left w-full px-3 py-2 rounded-md border transition-colors cursor-pointer ${active ? 'border-2 border-obsidian-charcoal bg-map-ground' : 'border-light-outline-variant hover:bg-map-ground'}`}
                 >
                   <span className="flex items-center justify-between gap-2">
-                    <span className="font-title text-title-md text-light-on-surface truncate">{u.username}</span>
+                    <span className="font-title text-title-md text-light-on-surface truncate">{u.fullName || u.username}</span>
                     <span className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant shrink-0">
                       {s ? `${s.total} outlet` : '0 outlet'}
                     </span>
                   </span>
-                  {u.salesCode && <span className="font-mono text-mono-sm text-light-on-surface-variant">{u.salesCode}</span>}
+                  <span className="font-mono text-mono-sm text-light-on-surface-variant">
+                    {u.fullName ? `${u.username} • ` : ''}{u.salesCode ?? ''}
+                  </span>
                 </button>
               );
             })}
@@ -201,7 +204,7 @@ export default function PembagianJalurPage() {
         <section aria-label="Editor Pembagian Jalur" className="flex-1 w-full min-w-0 bg-pure-white border border-light-outline-variant rounded-md p-3 flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="font-headline text-headline-md text-light-on-surface mr-auto">
-              {salesman ? `Jalur ${salesman}` : 'Pilih salesman dulu'}
+              {salesman ? `Jalur ${filteredSales.find((u) => u.username === salesman)?.fullName || salesman}` : 'Pilih salesman dulu'}
               {salesman && <span className="font-body text-body-sm text-light-on-surface-variant"> • {assignments.length} outlet terpasang</span>}
             </h2>
           </div>

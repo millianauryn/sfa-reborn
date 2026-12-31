@@ -14,6 +14,7 @@ export const appSettings = mysqlTable('app_settings', {
 export const users = mysqlTable('users', {
   id: int('id').autoincrement().primaryKey(),
   username: varchar('username', { length: 255 }).notNull().unique(),
+  fullName: varchar('full_name', { length: 255 }),
   passwordHash: text('password_hash').notNull(),
   role: varchar('role', { length: 32 }).notNull(),
   salesCode: varchar('sales_code', { length: 64 }),

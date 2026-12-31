@@ -81,6 +81,7 @@ export interface MasterData {
 export interface UserRow {
   id: number;
   username: string;
+  fullName?: string | null;
   role: 'superadmin' | 'admin' | 'supervisor' | 'direksi' | 'sales' | 'officer' | 'observer';
   salesCode: string | null;
   deviceId: string | null;

@@ -2,7 +2,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  BadgePercent, BarChart3, Box, CalendarCheck, ChartLine, CheckCircle2,
+  BadgePercent, BarChart3, Box, CalendarCheck, CalendarClock, ChartLine, CheckCircle2,
   ClipboardList, Database, Download, Factory, LayoutDashboard, Map, MapPin,
   Pin, PinOff, ReceiptText, Route as RouteIcon, ScrollText, FileCheck2,
   Search, ShieldCheck, Star, Store, Tag, Target, Undo2, UserRound, Users, Wallet, X,
@@ -26,7 +26,10 @@ interface NavGroup { key: string; label: string; icon: LucideIcon; items: NavIte
 const GROUPS: NavGroup[] = [
   {
     key: 'overview', label: 'Overview', icon: LayoutDashboard,
-    items: [{ to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard }],
+    items: [
+      { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+      { to: '/analytics', label: 'Analytics & Reports', icon: BarChart3 },
+    ],
   },
   {
     key: 'field', label: 'Field Operations', icon: MapPin,
@@ -39,6 +42,8 @@ const GROUPS: NavGroup[] = [
       { to: '/approvals', label: 'Approval Center', icon: CheckCircle2, badge: 'approval' },
       { to: '/invoice-verifications', label: 'Verifikasi Invoice', icon: FileCheck2 },
       { to: '/returns', label: 'Returns', icon: Undo2 },
+      { to: '/ar-aging', label: 'AR Aging', icon: CalendarClock },
+      { to: '/targets', label: 'Target Bulanan', icon: Target },
       { to: '/coverage-map', label: 'Peta Coverage', icon: Map },
     ],
   },
@@ -56,19 +61,6 @@ const GROUPS: NavGroup[] = [
   {
     key: 'trade', label: 'Trade & Promo', icon: Tag,
     items: [{ to: '/trade-promo', label: 'Trade Promo & Bonus', icon: BadgePercent }],
-  },
-  {
-    key: 'analytics', label: 'Analytics & Reports', icon: BarChart3,
-    items: [
-      { to: '/sales-reports', label: 'Sales Reports', icon: BarChart3 },
-      { to: '/scorecard', label: 'Scorecard Salesman', icon: ClipboardList },
-      { to: '/ar-aging', label: 'AR Aging', icon: Wallet },
-      { to: '/targets', label: 'Target Bulanan', icon: Target },
-      { to: '/report-builder', label: 'Report Builder', icon: ChartLine },
-      { to: '/reports-p1', label: 'Reports P1', icon: ChartLine },
-      { to: '/territory-reports', label: 'Territory Reports', icon: ChartLine },
-      { to: '/export-center', label: 'Export Center', icon: Download },
-    ],
   },
   {
     key: 'admin', label: 'Administration', icon: ShieldCheck,
@@ -114,7 +106,8 @@ export default function Layout() {
   const dockedActive = docked && !isNarrow && !window.matchMedia('(max-width: 1023px)').matches;
 
   const current = useMemo(
-    () => ALL_ITEMS.find((i) => i.to === location.pathname),
+    () => ALL_ITEMS.find((i) => i.to === location.pathname
+      || (i.to === '/analytics' && location.pathname.startsWith('/analytics/'))),
     [location.pathname],
   );
   // Pages whose per-jabatan permission is "Tidak ada" never enter the nav.

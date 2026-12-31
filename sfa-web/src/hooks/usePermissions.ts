@@ -18,7 +18,9 @@ export function usePagePermissions() {
   });
   const levelFor = (path: string): PageLevel => {
     if (!role || role === 'superadmin') return 'full';
-    const key = path.replace(/^\//, '');
+    let key = path.replace(/^\//, '');
+    // Analytics module: all sub-pages share the single 'analytics' permission.
+    if (key.startsWith('analytics/')) key = 'analytics';
     return data?.permissions?.[role]?.[key] ?? 'full';
   };
   const canAccess = (path: string) => path === '/dashboard' || levelFor(path) !== 'none';

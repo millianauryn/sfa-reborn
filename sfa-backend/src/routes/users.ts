@@ -50,6 +50,7 @@ export const usersRoutes = new Elysia()
 
     const id = await insertReturningId(schema.users, {
       username,
+      fullName: input.fullName ? String(input.fullName).trim() : null,
       passwordHash: hashPassword(password),
       role,
       salesCode: input.salesCode ? String(input.salesCode).trim() : null,
@@ -101,6 +102,7 @@ export const usersRoutes = new Elysia()
       updates.role = input.role;
     }
     if (input.active !== undefined) updates.active = Boolean(input.active);
+    if (input.fullName !== undefined) updates.fullName = input.fullName ? String(input.fullName).trim() : null;
     if (input.salesCode !== undefined) updates.salesCode = input.salesCode ? String(input.salesCode).trim() : null;
     // Device binding: set to lock the sales account to one phone, null to unlock.
     if (input.deviceId !== undefined) updates.deviceId = input.deviceId ? String(input.deviceId).trim() : null;

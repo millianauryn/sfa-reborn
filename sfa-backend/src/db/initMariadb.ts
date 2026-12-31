@@ -7,6 +7,7 @@ export async function initMariadb(mariadbPool: any): Promise<void> {
     CREATE TABLE IF NOT EXISTS users (
       id INT AUTO_INCREMENT PRIMARY KEY,
       username VARCHAR(255) NOT NULL UNIQUE,
+      full_name VARCHAR(255),
       password_hash TEXT NOT NULL,
       role VARCHAR(32) NOT NULL,
       sales_code VARCHAR(64),
@@ -448,6 +449,7 @@ export async function initMariadb(mariadbPool: any): Promise<void> {
     try { await mariadbPool.query(`ALTER TABLE outlets ADD COLUMN ${col}`); } catch { /* exists */ }
   }
   try { await mariadbPool.query('ALTER TABLE users ADD COLUMN device_id VARCHAR(128)'); } catch { /* exists */ }
+  try { await mariadbPool.query('ALTER TABLE users ADD COLUMN full_name VARCHAR(255)'); } catch { /* exists */ }
   for (const col of ['pause_reason VARCHAR(255)', 'paused_at VARCHAR(64)']) {
     try { await mariadbPool.query(`ALTER TABLE call_plans ADD COLUMN ${col}`); } catch { /* exists */ }
   }

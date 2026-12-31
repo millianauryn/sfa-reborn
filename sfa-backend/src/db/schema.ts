@@ -7,6 +7,7 @@ import { sql } from 'drizzle-orm';
 export const users = sqliteTable('users', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   username: text('username').notNull().unique(),
+  fullName: text('full_name'),
   passwordHash: text('password_hash').notNull(),
   role: text('role', { enum: ['superadmin', 'admin', 'supervisor', 'direksi', 'sales', 'officer', 'observer'] }).notNull(),
   salesCode: text('sales_code'),

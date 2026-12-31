@@ -47,14 +47,9 @@ const PAGES: Array<{ page: string; label: string; icon: string }> = [
   { page: 'territories', label: 'Territories', icon: 'map' },
   { page: 'route-assignments', label: 'Pembagian Jalur', icon: 'map' },
   { page: 'trade-promo', label: 'Trade Promo & Bonus', icon: 'verified' },
-  { page: 'sales-reports', label: 'Sales Reports', icon: 'bar_chart' },
-  { page: 'scorecard', label: 'Scorecard Salesman', icon: 'bar_chart' },
+  { page: 'analytics', label: 'Analytics & Reports', icon: 'bar_chart' },
   { page: 'ar-aging', label: 'AR Aging', icon: 'bar_chart' },
   { page: 'targets', label: 'Target Bulanan', icon: 'bar_chart' },
-  { page: 'report-builder', label: 'Report Builder', icon: 'bar_chart' },
-  { page: 'reports-p1', label: 'Reports P1', icon: 'bar_chart' },
-  { page: 'territory-reports', label: 'Territory Reports', icon: 'bar_chart' },
-  { page: 'export-center', label: 'Export Center', icon: 'bar_chart' },
   { page: 'users-rbac', label: 'Users & RBAC', icon: 'admin_panel_settings' },
   { page: 'audit-logs', label: 'Audit Logs', icon: 'admin_panel_settings' },
 ];
@@ -66,6 +61,7 @@ const LEVEL_OPTIONS = [
 
 interface NewUserForm {
   username: string;
+  fullName: string;
   password: string;
   role: string;
   salesCode: string;
@@ -78,7 +74,7 @@ export default function UsersRBAC() {
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<UserRow | null>(null);
   const [form, setForm] = useState<NewUserForm>({
-    username: '', password: '', role: 'sales', salesCode: '', deviceId: '', positionId: null,
+    username: '', fullName: '', password: '', role: 'sales', salesCode: '', deviceId: '', positionId: null,
   });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -109,7 +105,7 @@ export default function UsersRBAC() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users'] });
       setShowModal(false);
-      setForm({ username: '', password: '', role: 'sales', salesCode: '', deviceId: '', positionId: null });
+      setForm({ username: '', fullName: '', password: '', role: 'sales', salesCode: '', deviceId: '', positionId: null });
     },
     onError: (err: any) => setError(err?.message ?? 'Gagal membuat akun'),
   });
@@ -140,14 +136,14 @@ export default function UsersRBAC() {
   }, [showModal]);
 
   const openCreate = () => {
-    setForm({ username: '', password: '', role: 'sales', salesCode: '', deviceId: '', positionId: null });
+    setForm({ username: '', fullName: '', password: '', role: 'sales', salesCode: '', deviceId: '', positionId: null });
     setEditing(null);
     setError(null);
     setShowModal(true);
   };
 
   const openEdit = (u: UserRow) => {
-    setForm({ username: u.username, password: '', role: u.role, salesCode: u.salesCode ?? '', deviceId: u.deviceId ?? '', positionId: u.positionId ?? null });
+    setForm({ username: u.username, fullName: u.fullName ?? '', password: '', role: u.role, salesCode: u.salesCode ?? '', deviceId: u.deviceId ?? '', positionId: u.positionId ?? null });
     setEditing(u);
     setError(null);
     setShowModal(true);
@@ -253,9 +249,9 @@ export default function UsersRBAC() {
                       <span className="font-label text-label-md">{u.username.slice(0, 2).toUpperCase()}</span>
                     </div>
                     <div className="flex flex-col min-w-0">
-                      <span className="font-title text-title-md text-light-on-surface whitespace-nowrap">{u.username}</span>
+                      <span className="font-title text-title-md text-light-on-surface whitespace-nowrap">{u.fullName || u.username}</span>
                       <span className="font-mono text-mono-sm text-light-on-surface-variant truncate">
-                        Dibuat {formatDate(u.createdAt)}
+                        {u.fullName ? `${u.username} • ` : ''}Dibuat {formatDate(u.createdAt)}
                       </span>
                     </div>
                   </div>
@@ -430,6 +426,17 @@ export default function UsersRBAC() {
                   onChange={(v) => setForm({ ...form, role: v })}
                   options={ROLES.map((r) => ({ value: r.value, label: r.label, hint: r.desc }))}
                   className="w-full"
+                />
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <label className="font-label text-label-sm text-light-on-surface">Nama Lengkap</label>
+                <input
+                  type="text"
+                  value={form.fullName}
+                  onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+                  placeholder="Nama manusia sales (opsional)"
+                  className="w-full rounded-DEFAULT bg-cool-alabaster border border-light-outline-variant px-3 py-2 text-body-md text-light-on-surface outline-none focus:border-obsidian-charcoal"
                 />
               </div>
 

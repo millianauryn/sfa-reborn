@@ -23,8 +23,7 @@ const PAGE_KEYS = [
   'dashboard', 'live-map', 'orders', 'visits', 'call-plan', 'payments', 'approvals',
   'invoice-verifications', 'returns', 'coverage-map',
   'outlets', 'sales', 'products', 'principals', 'territories', 'route-assignments', 'trade-promo',
-  'sales-reports', 'scorecard', 'ar-aging', 'targets', 'report-builder', 'reports-p1',
-  'territory-reports', 'export-center', 'users-rbac', 'audit-logs',
+  'analytics', 'ar-aging', 'targets', 'users-rbac', 'audit-logs',
 ];
 const ADMIN_ONLY_PAGES = ['users-rbac', 'audit-logs'];
 function defaultPagePermissions(): Record<string, Record<string, string>> {
@@ -191,7 +190,7 @@ export const masterDataRoutes = new Elysia()
     const rows = (await db.select().from(schema.users))
       .filter((u: any) => u.role === 'sales' && u.active)
       .sort((a: any, b: any) => a.username.localeCompare(b.username))
-      .map((u: any) => ({ username: u.username, positionId: u.positionId ?? null, salesCode: u.salesCode ?? null }));
+      .map((u: any) => ({ username: u.username, fullName: u.fullName ?? null, positionId: u.positionId ?? null, salesCode: u.salesCode ?? null }));
     return { salesUsers: rows, total: rows.length };
   })
 

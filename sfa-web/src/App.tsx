@@ -16,6 +16,7 @@ import ProductsPage from './pages/ProductsPage'
 import PrincipalsPage from './pages/PrincipalsPage'
 import TerritoriesPage from './pages/TerritoriesPage'
 import PembagianJalurPage from './pages/PembagianJalurPage'
+import AnalyticsLayout from './pages/AnalyticsLayout'
 import SalesReports from './pages/SalesReports'
 import TerritoryReports from './pages/TerritoryReports'
 import ExportCenter from './pages/ExportCenter'
@@ -86,9 +87,18 @@ export default function App() {
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/orders" element={<Orders />} />
         <Route path="/payments" element={<PaymentsPage />} />
-        <Route path="/sales-reports" element={<SalesReports />} />
-        <Route path="/territory-reports" element={<TerritoryReports />} />
-        <Route path="/export-center" element={<ExportCenter />} />
+        <Route path="/sales-reports" element={<Navigate to="/analytics/sales-reports" replace />} />
+        <Route path="/territory-reports" element={<Navigate to="/analytics/territory-reports" replace />} />
+        <Route path="/export-center" element={<Navigate to="/analytics/export-center" replace />} />
+        <Route element={<AnalyticsLayout />}>
+          <Route path="/analytics" element={<Navigate to="/analytics/sales-reports" replace />} />
+          <Route path="/analytics/sales-reports" element={<SalesReports />} />
+          <Route path="/analytics/scorecard" element={<ScorecardPage />} />
+          <Route path="/analytics/report-builder" element={<ReportBuilderPage />} />
+          <Route path="/analytics/reports-p1" element={<ReportsP1Page />} />
+          <Route path="/analytics/territory-reports" element={<TerritoryReports />} />
+          <Route path="/analytics/export-center" element={<ExportCenter />} />
+        </Route>
         <Route
           path="/users-rbac"
           element={user?.role === 'superadmin' ? <UsersRBAC /> : <Navigate to="/dashboard" replace />}
@@ -110,17 +120,17 @@ export default function App() {
         <Route path="/returns" element={<ReturnsPage />} />
         <Route path="/outlet-stocks" element={<Navigate to="/dashboard" replace />} />
         <Route path="/location-stocks" element={<Navigate to="/dashboard" replace />} />
-        <Route path="/reports-p1" element={<ReportsP1Page />} />
+        <Route path="/reports-p1" element={<Navigate to="/analytics/reports-p1" replace />} />
         <Route path="/invoice-verifications" element={<InvoiceVerificationsPage />} />
         <Route path="/trade-promo" element={<TradePromoPage />} />
         <Route path="/outlets" element={<OutletsPage />} />
-        <Route path="/scorecard" element={<ScorecardPage />} />
+        <Route path="/scorecard" element={<Navigate to="/analytics/scorecard" replace />} />
         <Route path="/ar-aging" element={<ArAgingPage />} />
         <Route path="/targets" element={<TargetsPage />} />
         {/* Radius Geofence merged into Territories (Master Data). */}
         <Route path="/radius-settings" element={<Navigate to="/territories" replace />} />
         <Route path="/coverage-map" element={<CoverageMapPage />} />
-        <Route path="/report-builder" element={<ReportBuilderPage />} />
+        <Route path="/report-builder" element={<Navigate to="/analytics/report-builder" replace />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>
     </Routes>
