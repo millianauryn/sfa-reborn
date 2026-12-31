@@ -77,6 +77,7 @@ function LiveStrip({ onPress }: { onPress: () => void }) {
 
 interface SalesDocument {
   salesman?: string | null;
+  outletId?: number | null;
   status?: string;
   grandTotal?: number | null;
   updatedAt: string;
@@ -118,8 +119,8 @@ export function CallPlanScreen() {
     staleTime: 60_000,
   });
   const { data: outletsData } = useQuery({
-    queryKey: ['outlets'],
-    queryFn: () => api.get<OutletsResponse>('/outlets'),
+    queryKey: ['outlets', user?.username],
+    queryFn: () => api.get<OutletsResponse>(`/outlets?fields=points${user?.username ? `&salesman=${encodeURIComponent(user.username)}` : ''}`),
     staleTime: 600_000,
   });
   const outlets = outletsData?.outlets ?? [];
@@ -218,6 +219,22 @@ export function CallPlanScreen() {
     }).length,
     [documents],
   );
+
+  // Sequential flow: finished outlets (visited with an order/no-order document
+  // recorded today, or skipped) sink to the bottom, muted and locked; only
+  // the next planned outlet in line is actionable.
+  const doneOutletIds = useMemo(
+    () => new Set(documents
+      .filter((d) => new Date(d.updatedAt).toDateString() === new Date().toDateString() && d.outletId != null)
+      .map((d) => d.outletId as number)),
+    [documents],
+  );
+  const isPlanDone = (p: CallPlanRow): boolean =>
+    p.status === 'skipped' || (p.status === 'visited' && p.outletId != null && doneOutletIds.has(p.outletId));
+  const orderedPlans = planFilter === 'all'
+    ? [...filteredPlans.filter((p) => !isPlanDone(p)), ...filteredPlans.filter(isPlanDone)]
+    : filteredPlans;
+  const nextPlanId = orderedPlans.find((p) => p.status === 'planned')?.id;
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -495,8 +512,8 @@ export function CallPlanScreen() {
             </Card>
           )}
 
-          {filteredPlans.map((p, index) => (
-            <Card key={p.id} variant="outlined" padding="lg" style={styles.planCard}>
+          {orderedPlans.map((p, index) => (
+            <Card key={p.id} variant="outlined" padding="lg" style={isPlanDone(p) ? [styles.planCard, styles.planCardDone] : styles.planCard}>
               <View style={styles.planTop}>
                 <View style={styles.planIdentity}>
                   <View
@@ -540,7 +557,7 @@ export function CallPlanScreen() {
                 />
               </View>
 
-              {p.status === 'planned' && (
+              {p.status === 'planned' && p.id === nextPlanId && (
                 <View style={styles.planActionRow}>
                   <TouchableOpacity style={styles.outlinePill} onPress={() => setConfirmState({ kind: 'markVisited', plan: p })}>
                     <LabelSm>Check-In</LabelSm>
@@ -564,7 +581,10 @@ export function CallPlanScreen() {
                   )}
                 </View>
               )}
-              {p.status === 'visited' && (
+              {p.status === 'planned' && p.id !== nextPlanId && (
+                <BodySm style={{ color: '#94A3B8' }}>Terkunci — selesaikan outlet di atasnya dulu.</BodySm>
+              )}
+              {p.status === 'visited' && !isPlanDone(p) && (
                 <View style={styles.planActionRow}>
                   <TouchableOpacity style={styles.darkPill} onPress={() => navigation.navigate('OrderEntry', { outletId: p.outletId ?? undefined })}>
                     <LabelSm style={styles.darkPillText}>Ambil Order</LabelSm>
@@ -579,6 +599,13 @@ export function CallPlanScreen() {
                     <LabelSm>Profil</LabelSm>
                   </TouchableOpacity>
                 </View>
+              )}
+              {isPlanDone(p) && (
+                <BodySm style={{ color: '#94A3B8' }}>
+                  {p.status === 'skipped'
+                    ? `Dilewati${p.pauseReason ? ` • ${p.pauseReason}` : ''} — selesai`
+                    : 'Selesai — order tercatat'}
+                </BodySm>
               )}
             </Card>
           ))}
@@ -779,6 +806,7 @@ const styles = StyleSheet.create({
   emptyTitle: { textAlign: 'center' },
   emptyText: { textAlign: 'center' },
   planCard: { gap: 10, borderRadius: 16 },
+  planCardDone: { opacity: 0.55 },
   planTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
   planIdentity: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 },
   indexDot: {

@@ -377,6 +377,7 @@ export async function initSqlite(sqlite: any): Promise<void> {
       is_pjp INTEGER NOT NULL DEFAULT 1,
       sort_order INTEGER NOT NULL DEFAULT 0,
       visit_days TEXT,
+      week_cycle TEXT,
       principal_id INTEGER,
       active INTEGER NOT NULL DEFAULT 1,
       created_by_id INTEGER,
@@ -487,6 +488,7 @@ export async function initSqlite(sqlite: any): Promise<void> {
   }
   try { sqlite.exec('ALTER TABLE incentive_documents ADD COLUMN outlet_id INTEGER'); } catch { /* exists */ }
   try { sqlite.exec('ALTER TABLE route_assignments ADD COLUMN visit_days TEXT'); } catch { /* exists */ }
+  try { sqlite.exec('ALTER TABLE route_assignments ADD COLUMN week_cycle TEXT'); } catch { /* exists */ }
   try { sqlite.exec('ALTER TABLE route_assignments ADD COLUMN principal_id INTEGER'); } catch { /* exists */ }
   // Permanent routes backfilled from every dated plan row that ever existed.
   try {

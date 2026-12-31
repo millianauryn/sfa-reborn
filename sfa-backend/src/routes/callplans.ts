@@ -11,7 +11,7 @@ import {
 } from '../lib/context';
 import { insertOrderLines, replaceOrderLines, computeOrderTotals, getDocument, documentOpenAmount } from '../lib/orders';
 import { distanceMeters, OUTLET_RADIUS_M, recordLocationPoint, getNameMaps } from '../lib/geo';
-import { buildSupervisorDigest, upsertRouteAssignment, generateDailyPlans } from '../lib/callplan';
+import { buildSupervisorDigest, upsertRouteAssignment, generateDailyPlans, generateTargetPlans, type GeneratePreset } from '../lib/callplan';
 import { MASTER_ENTITIES, sanitizeMasterValues } from '../lib/master';
 import { recordSyncOp } from '../lib/sync';
 
@@ -213,6 +213,8 @@ export const callplansRoutes = new Elysia()
       : String(input.visitDays ?? '').split(',');
     const daySet = Array.from(new Set(rawDays.map((v: any) => Number(v)).filter((n: number) => n >= 1 && n <= 7))).sort();
     const visitDays = daySet.length > 0 ? daySet.join(',') : null;
+    const weekCycleRaw = String(input.weekCycle ?? '').trim().toLowerCase();
+    const weekCycle = weekCycleRaw === 'odd' || weekCycleRaw === 'even' ? weekCycleRaw : null;
     const principalId = input.principalId != null ? Number(input.principalId) : null;
     const isPjp = input.isPjp === false ? 0 : 1;
 
@@ -222,11 +224,11 @@ export const callplansRoutes = new Elysia()
     let updated = 0;
     for (const outletId of outletIds) {
       if (!nameById.has(outletId)) continue;
-      const wasCreated = await upsertRouteAssignment(salesman, outletId, nameById.get(outletId) ?? null, isPjp, user.id, { visitDays, principalId });
+      const wasCreated = await upsertRouteAssignment(salesman, outletId, nameById.get(outletId) ?? null, isPjp, user.id, { visitDays, weekCycle, principalId });
       if (wasCreated) created++; else updated++;
     }
     await audit(user.id, 'route.assign.bulk', 'route_assignment', outletIds.length, null,
-      { salesman, outlets: outletIds.length, created, updated, visitDays, principalId, isPjp });
+      { salesman, outlets: outletIds.length, created, updated, visitDays, weekCycle, principalId, isPjp });
     return { salesman, total: outletIds.length, created, updated, skipped: outletIds.length - created - updated };
   })
 
@@ -245,4 +247,40 @@ export const callplansRoutes = new Elysia()
       .where(eq(schema.routeAssignments.id, id));
     await audit(user.id, 'route.unassign', 'route_assignment', id, null, { salesman: (rows[0] as any).salesman, outletId: (rows[0] as any).outletId });
     return { success: true };
+  })
+
+  // Target-limited PJP generation by preset (superadmin/admin). dryRun=true
+  // only previews the ranked list; otherwise today's still-planned rows for
+  // the salesman are replaced by the generated ordered list.
+  .post('/api/call-plans/generate', async ({ body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, ADMIN_ROLES)) return forbidden(set);
+    const input = body as Record<string, any>;
+    const date = String(input.date ?? '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'date wajib format YYYY-MM-DD' } };
+    }
+    const presetRaw = String(input.preset ?? 'mixed').trim();
+    const preset: GeneratePreset = ['nearest', 'frequent', 'dormant', 'mixed'].includes(presetRaw)
+      ? (presetRaw as GeneratePreset) : 'mixed';
+    const results = await generateTargetPlans({
+      date,
+      salesman: input.salesman ? String(input.salesman) : undefined,
+      branchId: input.branchId != null ? Number(input.branchId) : undefined,
+      zone: input.zone ? String(input.zone) : undefined,
+      target: input.target != null ? Number(input.target) : undefined,
+      preset,
+      dryRun: input.dryRun === true,
+      createdById: user.id,
+    });
+    if (input.dryRun !== true) {
+      await audit(user.id, 'callplan.generate', 'call_plan', date, null, {
+        salesman: input.salesman ?? 'all', preset, target: input.target ?? 20,
+        branchId: input.branchId ?? null, zone: input.zone ?? null,
+        generated: results.reduce((s, r) => s + r.selected.length, 0),
+      });
+    }
+    return { date, preset, dryRun: input.dryRun === true, results };
   })

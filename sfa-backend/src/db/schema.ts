@@ -376,6 +376,7 @@ export const routeAssignments = sqliteTable('route_assignments', {
   // Beat: ISO weekdays the salesman visits this outlet (1=Mon..7=Sun,
   // comma-separated); null/empty = every day. principalId null = all principals.
   visitDays: text('visit_days'),
+  weekCycle: text('week_cycle'),
   principalId: integer('principal_id'),
   active: integer('active').notNull().default(1),
   createdById: integer('created_by_id'),

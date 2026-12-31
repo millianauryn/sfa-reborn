@@ -4,10 +4,11 @@ import PageHeader from '../components/PageHeader';
 import Select from '../components/Select';
 import { Icon } from '../components/Icon';
 import { api } from '../api';
+import { localDateISO } from '../types';
 
 interface SalesUser { username: string; fullName?: string | null; positionId: number | null; salesCode: string | null }
 interface SummaryRow { salesman: string; total: number; pjp: number }
-interface AssignmentRow { id: number; salesman: string; outletId: number; outletName: string | null; outletCity: string | null; isPjp: number; visitDays: string | null; principalId: number | null }
+interface AssignmentRow { id: number; salesman: string; outletId: number; outletName: string | null; outletCity: string | null; isPjp: number; visitDays: string | null; weekCycle?: string | null; principalId: number | null }
 interface OutletLite { id: number; name: string; city: string | null }
 
 const DAY_LABELS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
@@ -24,12 +25,45 @@ export default function PembagianJalurPage() {
   const [outletQ, setOutletQ] = useState('');
   const [debouncedQ, setDebouncedQ] = useState('');
   const [beat, setBeat] = useState<number[]>([1, 2, 3, 4, 5, 6]);
+  const [weekCycle, setWeekCycle] = useState('all');
   const [principalId, setPrincipalId] = useState('');
   const [isPjp, setIsPjp] = useState(true);
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [genDate, setGenDate] = useState(() => localDateISO());
+  const [genSalesman, setGenSalesman] = useState('');
+  const [genBranch, setGenBranch] = useState('');
+  const [genZone, setGenZone] = useState('');
+  const [genTarget, setGenTarget] = useState('21');
+  const [genPreset, setGenPreset] = useState('mixed');
+  const [genResults, setGenResults] = useState<Array<{ salesman: string; totalCandidates: number; selected: Array<{ outletId: number; outletName: string | null; distanceM: number | null }> }>>([]);
+  const [generating, setGenerating] = useState(false);
+
+  const runGenerate = async (dryRun: boolean) => {
+    setErr(null); setMsg(null);
+    setGenerating(true);
+    try {
+      const res = await api.post<{ results: typeof genResults }>('/api/call-plans/generate', {
+        date: genDate,
+        salesman: genSalesman || undefined,
+        branchId: genBranch ? Number(genBranch) : undefined,
+        zone: genZone || undefined,
+        target: Number(genTarget) || 20,
+        preset: genPreset,
+        dryRun,
+      });
+      setGenResults(res.results ?? []);
+      if (!dryRun) {
+        const total = (res.results ?? []).reduce((s, r) => s + r.selected.length, 0);
+        setMsg(`Generate tersimpan untuk ${genDate}: ${total} outlet (preset ${genPreset}). Outlet yang sudah dikunjungi hari itu tidak diubah.`);
+        queryClient.invalidateQueries({ queryKey: ['route-summary'] });
+      }
+    } catch (e: any) {
+      setErr(e?.message ?? 'Generate gagal.');
+    } finally { setGenerating(false); }
+  };
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQ(outletQ.trim()), 300);
@@ -84,6 +118,8 @@ export default function PembagianJalurPage() {
       .flatMap((a) => String(a.visitDays ?? '').split(',').map((s) => Number(s.trim())))
       .filter((n) => n >= 1 && n <= 7);
     if (days.length > 0) setBeat(Array.from(new Set(days)).sort());
+    const wc = assignments.find((a) => a.weekCycle)?.weekCycle;
+    setWeekCycle(wc === 'odd' || wc === 'even' ? wc : 'all');
     const pr = assignments.find((a) => a.principalId != null)?.principalId;
     setPrincipalId(pr != null ? String(pr) : '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -125,6 +161,7 @@ export default function PembagianJalurPage() {
         salesman,
         outletIds: Array.from(picked),
         visitDays: beat,
+        weekCycle: weekCycle === 'all' ? null : weekCycle,
         principalId: principalId ? Number(principalId) : null,
         isPjp,
       });
@@ -156,6 +193,109 @@ export default function PembagianJalurPage() {
       />
       {msg && <p className="font-body text-body-sm text-on-gps-verified" role="status">{msg}</p>}
       {err && <p className="font-body text-body-sm text-crimson-red" role="alert">{err}</p>}
+
+      <section aria-label="Generate PJP" className="bg-pure-white border border-light-outline-variant rounded-md p-3 flex flex-col gap-2.5">
+        <h2 className="font-headline text-headline-md text-light-on-surface">Generate PJP Terarah</h2>
+        <p className="font-body text-body-sm text-light-on-surface-variant">
+          Buat daftar kunjungan satu tanggal dari route permanen: beat (hari + paritas minggu) disaring otomatis, kandidat di luar wilayah yang dipilih tidak ikut.
+        </p>
+        <div className="grid gap-2.5 grid-cols-1 sm:grid-cols-2 xl:grid-cols-5">
+          <label className="flex flex-col gap-1">
+            <span className="font-label text-label-sm text-light-on-surface-variant">Tanggal</span>
+            <input type="date" aria-label="Tanggal generate" value={genDate} onChange={(e) => setGenDate(e.target.value)} className={inputCls} />
+          </label>
+          <div className="flex flex-col gap-1">
+            <span className="font-label text-label-sm text-light-on-surface-variant">Salesman</span>
+            <Select
+              ariaLabel="Salesman generate"
+              value={genSalesman}
+              onChange={setGenSalesman}
+              options={[
+                { value: '', label: 'Semua Salesman' },
+                ...(salesUsers?.salesUsers ?? []).map((u) => ({ value: u.username, label: u.fullName || u.username })),
+              ]}
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="font-label text-label-sm text-light-on-surface-variant">Wilayah Cabang</span>
+            <Select
+              ariaLabel="Wilayah cabang generate"
+              value={genBranch}
+              onChange={setGenBranch}
+              options={[
+                { value: '', label: 'Semua Wilayah Cabang' },
+                ...branches.map((b: any) => ({ value: String(b.id), label: b.code ? `${b.code} • ${b.name}` : b.name })),
+              ]}
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="font-label text-label-sm text-light-on-surface-variant">Zona</span>
+            <Select
+              ariaLabel="Zona generate"
+              value={genZone}
+              onChange={setGenZone}
+              options={[
+                { value: '', label: 'Semua Zona' },
+                ...(areasData?.areas ?? []).map((a) => ({ value: a.area, label: `${a.name}${a.name !== a.area ? ` (${a.area})` : ''} (${a.outlets})` })),
+              ]}
+            />
+          </div>
+          <label className="flex flex-col gap-1">
+            <span className="font-label text-label-sm text-light-on-surface-variant">Target PJP</span>
+            <input type="number" min={1} max={200} aria-label="Target PJP" value={genTarget} onChange={(e) => setGenTarget(e.target.value)} className={inputCls} />
+          </label>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-label text-label-sm text-light-on-surface-variant">Preset:</span>
+          <Select
+            ariaLabel="Preset generate"
+            value={genPreset}
+            onChange={setGenPreset}
+            className="w-56"
+            options={[
+              { value: 'mixed', label: 'Campuran (dekat + sering + jarang)', hint: 'Rekomendasi default' },
+              { value: 'nearest', label: 'Rute Efisien (terdekat berantai)', hint: 'Satu jalur memutar' },
+              { value: 'frequent', label: 'Sering Order', hint: 'Frekuensi 30 hari tertinggi' },
+              { value: 'dormant', label: 'Jarang Order', hint: 'Paling lama tidak order' },
+            ]}
+          />
+          <button
+            type="button"
+            onClick={() => runGenerate(true)}
+            disabled={generating}
+            className="min-h-10 px-3.5 rounded-full border border-light-outline-variant bg-pure-white font-label text-label-sm text-light-on-surface hover:bg-map-ground disabled:opacity-60 cursor-pointer"
+          >
+            Preview
+          </button>
+          <button
+            type="button"
+            onClick={() => runGenerate(false)}
+            disabled={generating}
+            className="min-h-10 px-4 rounded-full bg-obsidian-charcoal text-on-obsidian-charcoal font-label text-label-sm hover:bg-sidebar-hover disabled:opacity-60 cursor-pointer"
+          >
+            {generating ? 'Memproses...' : 'Generate & Simpan'}
+          </button>
+        </div>
+        {genResults.length > 0 && (
+          <div className="flex flex-col gap-2 max-h-72 overflow-y-auto">
+            {genResults.map((r) => (
+              <div key={r.salesman} className="border border-light-outline-variant rounded-md px-3 py-2">
+                <span className="font-title text-title-md text-light-on-surface">
+                  {r.salesman} <span className="font-body text-body-sm text-light-on-surface-variant">— {r.selected.length} dipilih dari {r.totalCandidates} kandidat</span>
+                </span>
+                <ol className="mt-1 flex flex-col gap-0.5">
+                  {r.selected.map((s, i) => (
+                    <li key={s.outletId} className="font-body text-body-sm text-light-on-surface">
+                      {i + 1}. {s.outletName ?? `Outlet #${s.outletId}`}
+                      {s.distanceM != null && <span className="text-light-on-surface-variant"> • {s.distanceM >= 1000 ? `${(s.distanceM / 1000).toFixed(1)} km` : `${s.distanceM} m`}</span>}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       <div className="flex flex-col lg:flex-row gap-4 items-start">
         {/* Salesman list with workload */}
@@ -281,6 +421,18 @@ export default function PembagianJalurPage() {
               <input type="checkbox" checked={isPjp} onChange={(e) => setIsPjp(e.target.checked)} className="accent-[#111827]" />
               PJP
             </label>
+            <span className="font-label text-label-sm text-light-on-surface-variant">Minggu:</span>
+            <Select
+              ariaLabel="Paritas minggu beat"
+              value={weekCycle}
+              onChange={setWeekCycle}
+              className="w-36"
+              options={[
+                { value: 'all', label: 'Semua Minggu' },
+                { value: 'odd', label: 'Ganjil (1,3,5)' },
+                { value: 'even', label: 'Genap (2,4)' },
+              ]}
+            />
             <span className="font-body text-body-sm text-light-on-surface-variant ml-auto">
               {picked.size} outlet tercentang dari {salesman ? assignments.length : 0} terpasang
             </span>
@@ -340,6 +492,7 @@ export default function PembagianJalurPage() {
                       <span className="block font-mono text-mono-sm text-light-on-surface-variant truncate">
                         #{a.outletId}{a.outletCity ? ` • ${a.outletCity}` : ''} • {a.isPjp ? 'PJP' : 'Non-PJP'}
                         {a.visitDays ? ` • ${String(a.visitDays).split(',').map((d) => DAY_LABELS[Number(d) - 1]).filter(Boolean).join(' ')}` : ' • semua hari'}
+                        {a.weekCycle === 'odd' ? ' • minggu ganjil' : a.weekCycle === 'even' ? ' • minggu genap' : ''}
                       </span>
                     </span>
                     <button

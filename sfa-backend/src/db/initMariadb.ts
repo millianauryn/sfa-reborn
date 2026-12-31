@@ -347,6 +347,7 @@ export async function initMariadb(mariadbPool: any): Promise<void> {
       is_pjp INT NOT NULL DEFAULT 1,
       sort_order INT NOT NULL DEFAULT 0,
       visit_days VARCHAR(64),
+      week_cycle VARCHAR(16),
       principal_id INT,
       active INT NOT NULL DEFAULT 1,
       created_by_id INT,
@@ -458,6 +459,7 @@ export async function initMariadb(mariadbPool: any): Promise<void> {
   }
   try { await mariadbPool.query('ALTER TABLE incentive_documents ADD COLUMN outlet_id INT'); } catch { /* exists */ }
   try { await mariadbPool.query('ALTER TABLE route_assignments ADD COLUMN visit_days VARCHAR(64)'); } catch { /* exists */ }
+  try { await mariadbPool.query('ALTER TABLE route_assignments ADD COLUMN week_cycle VARCHAR(16)'); } catch { /* exists */ }
   try { await mariadbPool.query('ALTER TABLE route_assignments ADD COLUMN principal_id INT'); } catch { /* exists */ }
   // Permanent routes backfilled from every dated plan row that ever existed.
   try {
