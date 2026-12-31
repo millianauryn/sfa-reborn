@@ -12,6 +12,7 @@ interface SyncQueueResponse { pending: number }
 interface PositionsResponse { positions: Array<{ id: number; name: string; positionType: string }> }
 interface TimeSessionLite {
   salesman: string | null;
+  outletId: number | null;
   type: string; // visit | travel | break
   startedAt: string | number;
   endedAt: string | number | null;
@@ -55,13 +56,14 @@ export default function Dashboard() {
   });
 
   const docs = docData?.documents ?? [];
-  const now = new Date();
 
-  const monthDocs = docs.filter((d) => {
-    const dt = new Date(d.updatedAt);
-    return dt.getMonth() === now.getMonth() && dt.getFullYear() === now.getFullYear();
-  });
   const todayDocs = docs.filter((d) => localDateISO(new Date(d.updatedAt)) === todayStr);
+  // KPI: orders today (current period, with lines) vs visits today that produced
+  // no order. Period-gating keeps imported historical orders (updatedAt = import
+  // time) out of today's numbers.
+  const currentPeriod = todayStr.slice(0, 7);
+  const ordersToday = todayDocs.filter((d) => d.period === currentPeriod && (d.totalQty ?? 0) > 0);
+  const orderedKeys = new Set(ordersToday.map((d) => `${d.salesman ?? ''}|${d.outletId ?? ''}`));
   const pendingBatches = sync?.pending ?? 0;
 
   // Field pulse: latest geofence session per sales today, same status language
@@ -96,6 +98,12 @@ export default function Dashboard() {
   const totalSales = salesNames.length;
   const onlineSales = totalSales - statusCounts.offline;
   const activeVisits = sessions.filter((s) => s.type === 'visit' && s.endedAt == null).length;
+  // Distinct outlets visited today (one salesman-outlet visit counts once).
+  const visitedKeys = new Set<string>();
+  for (const s of sessions) {
+    if (s.type === 'visit' && s.outletId != null) visitedKeys.add(`${s.salesman ?? ''}|${s.outletId}`);
+  }
+  const noOrderVisits = Array.from(visitedKeys).filter((k) => !orderedKeys.has(k)).length;
 
   const shortcuts = [
     { to: '/live-map', icon: 'location_searching', label: 'Live Map', desc: 'GPS real-time' },
@@ -114,18 +122,18 @@ export default function Dashboard() {
       icon: 'receipt_long',
       iconBg: 'bg-cool-alabaster border border-light-outline-variant',
       iconColor: 'text-obsidian-charcoal',
-      value: `${docs.length} Order`,
+      value: `${docData?.total ?? docs.length} Order`,
       valueColor: 'text-light-on-surface',
       sub: 'Semua order aktif dari input sales',
     },
     {
-      label: 'Dokumen Hari Ini',
+      label: 'Order vs Tidak Order Hari Ini',
       icon: 'my_location',
       iconBg: 'bg-cool-alabaster border border-light-outline-variant',
       iconColor: 'text-obsidian-charcoal',
-      value: `${todayDocs.length} / ${monthDocs.length}`,
+      value: `${ordersToday.length} / ${noOrderVisits}`,
       valueColor: 'text-light-on-surface',
-      sub: `${docs.length} dokumen total`,
+      sub: `dari ${visitedKeys.size} kunjungan hari ini`,
     },
     {
       label: 'Offline Batch Sync Queue',

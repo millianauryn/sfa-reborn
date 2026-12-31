@@ -21,6 +21,7 @@ export interface DocumentRow {
   period: string | null;
   periodEnd: string | null;
   docKind: string;
+  outletId?: number | null;
   nonPjp?: number;
   positionId: number | null;
   status: DocStatus;
