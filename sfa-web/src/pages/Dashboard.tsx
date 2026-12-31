@@ -63,6 +63,7 @@ export default function Dashboard() {
   // time) out of today's numbers.
   const currentPeriod = todayStr.slice(0, 7);
   const ordersToday = todayDocs.filter((d) => d.period === currentPeriod && (d.totalQty ?? 0) > 0);
+  const totalOrderToday = todayDocs.filter((d) => d.period === currentPeriod).length;
   const orderedKeys = new Set(ordersToday.map((d) => `${d.salesman ?? ''}|${d.outletId ?? ''}`));
   const pendingBatches = sync?.pending ?? 0;
 
@@ -122,9 +123,9 @@ export default function Dashboard() {
       icon: 'receipt_long',
       iconBg: 'bg-cool-alabaster border border-light-outline-variant',
       iconColor: 'text-obsidian-charcoal',
-      value: `${docData?.total ?? docs.length} Order`,
+      value: `${totalOrderToday} Order`,
       valueColor: 'text-light-on-surface',
-      sub: 'Semua order aktif dari input sales',
+      sub: 'Semua order aktif hari ini',
     },
     {
       label: 'Order vs Tidak Order Hari Ini',
