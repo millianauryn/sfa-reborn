@@ -1351,7 +1351,10 @@ test('notifications: closed time sessions ping once, synced PJP order reports EC
       deviceId: 'test-device',
       operations: [{
         id: 'op-ec-1', entity: 'document', operation: 'create',
-        payload: { period: '2026-12', formatId: 1, salesman: 'salerec', outletId: 1 },
+        payload: {
+          period: '2026-12', formatId: 1, salesman: 'salerec', outletId: 1,
+          orderLines: [{ productId: 1, productName: 'Test Product', uom: 'PCS', qty: 1, unitPrice: 10000, discount: 0, amount: 10000 }],
+        },
       }],
     },
   });

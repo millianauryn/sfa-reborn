@@ -195,7 +195,7 @@ export const reportsRoutes = new Elysia()
     let visitedNoOrder = 0;
     for (const p of plans as any[]) {
       if (p.status !== 'visited') continue;
-      const hasDoc = docs.some((d: any) => d.salesman === p.salesman && d.outletId === p.outletId);
+      const hasDoc = docs.some((d: any) => d.salesman === p.salesman && d.outletId === p.outletId && (d.grandTotal ?? 0) > 0);
       if (!hasDoc && visitedNoOrder < 20) {
         visitedNoOrder += 1;
         alerts.push({ type: 'visited_no_order', severity: 'warning', salesman: p.salesman, outletName: p.outletName, message: `${p.salesman} visited ${p.outletName ?? 'outlet'} tanpa order.` });
@@ -261,7 +261,7 @@ export const reportsRoutes = new Elysia()
       const myDocs = docs.filter((d: any) => d.salesman === u.username);
       const ecOutlets = new Set(
         visitedPjp
-          .filter((p: any) => myDocs.some((d: any) => d.outletId === p.outletId))
+          .filter((p: any) => myDocs.some((d: any) => d.outletId === p.outletId && (d.grandTotal ?? 0) > 0))
           .map((p: any) => p.outletId),
       );
       const finalDocs = myDocs.filter((d: any) => d.status === 'Final');

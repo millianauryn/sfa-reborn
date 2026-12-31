@@ -129,7 +129,7 @@ export const syncRoutes = new Elysia()
                   .where(eq(schema.incentiveDocuments.salesman, user.username));
                 const ecOutlets = new Set(
                   visitedPjp
-                    .filter((pl: any) => myDocs.some((d: any) => d.outletId === pl.outletId && String(d.createdAt ?? '').startsWith(todayStr)))
+                    .filter((pl: any) => myDocs.some((d: any) => d.outletId === pl.outletId && (d.grandTotal ?? 0) > 0 && String(d.createdAt ?? '').startsWith(todayStr)))
                     .map((pl: any) => pl.outletId),
                 );
                 title = `Effective Call ${ecOutlets.size}/${plans.length} PJP`;

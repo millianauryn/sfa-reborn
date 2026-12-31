@@ -20,7 +20,7 @@ export async function buildSupervisorDigest(date: string) {
     const myDocs = docs.filter((d: any) => d.salesman === u.username);
     const ecOutlets = new Set(
       visitedPjp
-        .filter((p: any) => myDocs.some((d: any) => d.outletId === p.outletId))
+        .filter((p: any) => myDocs.some((d: any) => d.outletId === p.outletId && (d.grandTotal ?? 0) > 0))
         .map((p: any) => p.outletId),
     );
     const visitedOutlets = new Set(myPlans.filter((p: any) => p.status === 'visited').map((p: any) => p.outletId));
