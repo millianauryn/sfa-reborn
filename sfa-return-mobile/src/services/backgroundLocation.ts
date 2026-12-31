@@ -30,8 +30,9 @@ if (!TaskManager.isTaskDefined(BACKGROUND_LOCATION_TASK)) {
         accuracy: latest.coords.accuracy ?? null,
       });
     } catch { /* geofence state machine is best-effort in headless context */ }
-    // Window guard: record only after today's office exit (first travel) or
-    // Start Visit (first outlet), whichever came first, until End of Day.
+    // Window guard (mirrors the foreground watch): record only after today's
+    // office exit (first travel) or Start Visit (first outlet), whichever
+    // came first, until Back to Office / End of Day.
     // Keys mirror geofence.ts (kept local here to avoid import cycles).
     try {
       const today = new Date().toDateString();
@@ -41,6 +42,8 @@ if (!TaskManager.isTaskDefined(BACKGROUND_LOCATION_TASK)) {
       if (!isTodayStamp(sv) && !isTodayStamp(ts)) return;
       const fd = Number(await AsyncStorage.getItem('sfa_full_day'));
       if (isTodayStamp(fd)) return;
+      const bto = Number(await AsyncStorage.getItem('sfa_back_to_office'));
+      if (isTodayStamp(bto)) return;
     } catch { return; }
     const now = Date.now();
     const last = Number(await AsyncStorage.getItem(LAST_POINT_KEY)) || 0;

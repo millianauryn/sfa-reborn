@@ -26,6 +26,12 @@ export function isDayClosed(): boolean {
 
 export const DAY_CLOSED_MESSAGE = 'Hari kerja sudah ditutup. Absen Go lagi besok.';
 
+/** True after Back to Office was pressed today: recording window closed. */
+export function isBackToOffice(): boolean {
+  const bto = useGeofenceStore.getState().backToOfficeAt;
+  return bto != null && new Date(bto).toDateString() === new Date().toDateString();
+}
+
 interface OutletRef {
   id: number;
   name: string;
@@ -684,10 +690,11 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
           return;
         }
 
-        // Live-map points from the foreground watch (window mirrors the
-        // background task guard: after Go, once travel/visit has begun,
-        // until End of Day). Throttled to one point per 30 s.
-        if (state.goStarted && !state.fullDayAt && (state.startVisitAt != null || officeExited)
+        // Live-map points from the foreground watch. Recording window (same
+        // guard on every source): opens at office exit / first outlet
+        // (Start Visit), closes at Back to Office — End of Day requires BTO
+        // first, so nothing records after the return either. 30 s throttle.
+        if (state.goStarted && !state.fullDayAt && !state.backToOfficeAt && (state.startVisitAt != null || officeExited)
           && now - lastForegroundPointAt >= 30_000) {
           lastForegroundPointAt = now;
           void enqueue({
@@ -747,8 +754,9 @@ export const useGeofenceStore = create<GeofenceState>((set, get) => ({
           return;
         }
 
-        // Back at the office: travel timer already stopped at BTO press.
-        // Keep watching (GPS still records until End of Day) but bill nothing.
+        // Back at the office: travel timer and GPS recording both stopped at
+        // the BTO press. Keep watching for the accuracy readout; End of Day
+        // (which requires BTO first) stops the watch entirely.
         if (state.backToOfficeAt) {
           set({ sessionStart: now, lastAccuracy: accuracy ?? null });
           return;

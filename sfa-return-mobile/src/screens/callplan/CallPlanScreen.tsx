@@ -17,7 +17,7 @@ import { HeadlineMd, Title, BodySm, Label, LabelSm, Mono, FONT } from '../../com
 import { CalendarIcon, GpsIcon, AlertIcon, ActivityIcon, ChevronRightIcon, BackIcon } from '../../components/Icons';
 import { getCurrentLocation, saveCheckIn } from '../../services/location';
 import { enqueue } from '../../services/offlineQueue';
-import { isDayClosed, DAY_CLOSED_MESSAGE, useGeofenceStore } from '../../services/geofence';
+import { isDayClosed, isBackToOffice, DAY_CLOSED_MESSAGE, useGeofenceStore } from '../../services/geofence';
 import { useOfflineStore, useAuthStore } from '../../stores';
 import { formatDate } from '../../utils/formatters';
 
@@ -328,12 +328,14 @@ export function CallPlanScreen() {
 
   const checkIn = () => {
     if (isDayClosed()) return setInfoState({ title: 'Hari Selesai', message: DAY_CLOSED_MESSAGE });
+    if (isBackToOffice()) return setInfoState({ title: 'Kembali ke Kantor', message: 'Perekaman GPS berhenti setelah Back to Office. Tekan End of Day untuk menutup hari.' });
     if (!requireGo()) return;
     setConfirmState({ kind: 'checkin' });
   };
 
   const doCheckIn = async () => {
     if (isDayClosed()) return setInfoState({ title: 'Hari Selesai', message: DAY_CLOSED_MESSAGE });
+    if (isBackToOffice()) return setInfoState({ title: 'Kembali ke Kantor', message: 'Perekaman GPS berhenti setelah Back to Office. Tekan End of Day untuk menutup hari.' });
     if (!requireGo()) return;
     setCheckingIn(true);
     try {

@@ -11,6 +11,7 @@ export function GeofenceGate({ children }: { children: React.ReactNode }) {
   const isAuthenticated = user != null;
   const watching = useGeofenceStore((s) => s.watching);
   const fullDayAt = useGeofenceStore((s) => s.fullDayAt);
+  const backToOfficeAt = useGeofenceStore((s) => s.backToOfficeAt);
 
   useEffect(() => {
     const { startWatching, stopWatching } = useGeofenceStore.getState();
@@ -22,16 +23,17 @@ export function GeofenceGate({ children }: { children: React.ReactNode }) {
   }, [isAuthenticated, watching]);
 
   // OS-level background tracking follows the session, not the screen, and
-  // only inside the work window: Absen Go until End of Day.
+  // only inside the recording window: stops at Back to Office (End of Day
+  // requires BTO first), not merely at End of Day.
   useEffect(() => {
-    if (isAuthenticated && !fullDayAt) {
+    if (isAuthenticated && !fullDayAt && !backToOfficeAt) {
       startBackgroundTracking();
       // Auto-sync in background too: the queue drains without any manual tap.
       void registerBackgroundSync();
     } else {
       stopBackgroundTracking();
     }
-  }, [isAuthenticated, fullDayAt]);
+  }, [isAuthenticated, fullDayAt, backToOfficeAt]);
 
   return <>{children}</>;
 }
