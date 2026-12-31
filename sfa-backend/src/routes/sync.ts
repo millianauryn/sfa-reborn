@@ -9,7 +9,7 @@ import {
   IS_PROD, DOC_MUTATION_ROLES, PAYMENT_METHODS, APPROVAL_ROLES, APPROVAL_TYPES, ADMIN_ROLES,
   unauthorized, forbidden, publicUser, fmtDurationMs, notify,
 } from '../lib/context';
-import { insertOrderLines, replaceOrderLines, computeOrderTotals, getDocument, documentOpenAmount } from '../lib/orders';
+import { insertOrderLines, replaceOrderLines, computeOrderTotals, resolveLinePrices, effectiveTaxRate, periodAllowedForSales, getDocument, documentOpenAmount } from '../lib/orders';
 import { distanceMeters, OUTLET_RADIUS_M, recordLocationPoint, getNameMaps } from '../lib/geo';
 import { buildSupervisorDigest, upsertRouteAssignment, generateDailyPlans, isOutletOnRoute } from '../lib/callplan';
 import { MASTER_ENTITIES, sanitizeMasterValues } from '../lib/master';
@@ -66,15 +66,20 @@ export const syncRoutes = new Elysia()
             throw new Error('Outlet bukan rute Anda dan tidak bisa diorder');
           }
 
-          const lineInput = Array.isArray(p.orderLines) ? p.orderLines : [];
-          const totals = lineInput.length ? computeOrderTotals(lineInput, p.discountTotal, p.taxRate) : null;
+          if (user.role === 'sales' && !periodAllowedForSales(p.period)) {
+            await recordSyncOp(deviceId, user.id, 'create', 'document', op.payload, 'failed', op.id ? String(op.id) : undefined);
+            results.push({ ...base, status: 'conflict', error: 'PERIOD_DILARANG: periode order harus bulan berjalan' });
+            continue;
+          }
+          const lineInput = await resolveLinePrices(Array.isArray(p.orderLines) ? p.orderLines : [], user.role === 'sales');
+          const totals = lineInput.length ? computeOrderTotals(lineInput, p.discountTotal, effectiveTaxRate(user, p.taxRate)) : null;
           if (totals?.exceedsSubtotal) throw new Error('Diskon melebihi subtotal order');
 
           const docId = await insertReturningId(schema.incentiveDocuments, {
             ownerId: user.id,
             formatId: p.formatId,
             divisionId: p.divisionId ?? null,
-            salesman: p.salesman ?? null,
+            salesman: user.role === 'sales' ? user.username : (p.salesman ?? null),
             product: p.product ?? null,
             period: p.period,
             periodEnd: p.periodEnd ?? null,
@@ -94,7 +99,7 @@ export const syncRoutes = new Elysia()
             divisi: p.divisi ?? null,
           });
 
-          await insertOrderLines(docId, p.orderLines);
+          await insertOrderLines(docId, lineInput, user.role === 'sales');
 
           // GPS captured with the document feeds the live map.
           // Attribution comes from the session — payload salesman is advisory only.
@@ -143,18 +148,26 @@ export const syncRoutes = new Elysia()
           const docId = Number(p.id);
           const doc = await getDocument(docId);
           if (!doc) throw new Error(`Document ${docId} not found`);
+          if (user.role === 'sales' && doc.salesman !== user.username && doc.ownerId !== user.id) {
+            await recordSyncOp(deviceId, user.id, 'update', 'document', op.payload, 'failed', op.id ? String(op.id) : undefined);
+            results.push({ ...base, status: 'conflict', error: 'FORBIDDEN: dokumen milik salesman lain' });
+            continue;
+          }
           const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() };
           for (const field of ['salesman', 'product', 'period', 'periodEnd', 'wilayah', 'divisi'] as const) {
-            if (p[field] !== undefined) updates[field] = p[field];
+            if (p[field] === undefined) continue;
+            if (user.role === 'sales' && (field === 'salesman' || field === 'period' || field === 'periodEnd')) continue;
+            updates[field] = p[field];
           }
           if (p.nonPjp !== undefined) updates.nonPjp = p.nonPjp ? 1 : 0;
           if (p.photoUrl !== undefined) updates.photoUrl = p.photoUrl;
           if (p.kwitansi !== undefined) updates.kwitansi = JSON.stringify(p.kwitansi);
           if (p.orderLines !== undefined || p.discountTotal !== undefined || p.taxRate !== undefined) {
-            const lines = Array.isArray(p.orderLines) ? p.orderLines
+            const rawLines = Array.isArray(p.orderLines) ? p.orderLines
               : await db.select().from(schema.orderLines).where(eq(schema.orderLines.documentId, docId));
+            const lines = await resolveLinePrices(rawLines, user.role === 'sales');
             if (lines.length > 0) {
-              const totals = computeOrderTotals(lines as any[], p.discountTotal ?? doc.discountTotal, p.taxRate ?? doc.taxRate);
+              const totals = computeOrderTotals(lines as any[], p.discountTotal ?? doc.discountTotal, effectiveTaxRate(user, p.taxRate ?? doc.taxRate));
               if (totals.exceedsSubtotal) throw new Error('Diskon melebihi subtotal order');
               updates.subtotal = totals.subtotal;
               updates.discountTotal = totals.discountTotal;
@@ -165,7 +178,7 @@ export const syncRoutes = new Elysia()
           }
           await db.update(schema.incentiveDocuments).set(updates)
             .where(eq(schema.incentiveDocuments.id, docId));
-          await replaceOrderLines(docId, p.orderLines);
+          await replaceOrderLines(docId, p.orderLines, user.role === 'sales');
 
           await recordSyncOp(deviceId, user.id, 'update', 'document', op.payload, 'synced', op.id ? String(op.id) : undefined, docId);
           results.push({ ...base, status: 'synced', serverId: docId });

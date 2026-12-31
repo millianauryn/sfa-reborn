@@ -116,6 +116,10 @@ export const approvalsRoutes = new Elysia()
       return { error: { code: 'ALREADY_DECIDED', message: `Sudah ${req.status}` } };
     }
 
+    if (user.role !== 'superadmin' && req.requestedById === user.id) {
+      set.status = 403;
+      return { error: { code: 'FORBIDDEN', message: 'Tidak dapat menyetujui pengajuan sendiri' } };
+    }
     const payload = JSON.parse(req.payload);
     let createdOutletId: number | null = null;
     if (decision === 'approved' && req.type === 'outlet') {

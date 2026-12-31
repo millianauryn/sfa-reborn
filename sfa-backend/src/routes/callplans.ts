@@ -111,6 +111,11 @@ export const callplansRoutes = new Elysia()
       return { error: { code: 'NOT_FOUND', message: 'Call plan not found' } };
     }
 
+    if (user.role === 'sales' && rows[0].salesman !== user.username) {
+      set.status = 403;
+      return { error: { code: 'FORBIDDEN', message: 'Rencana milik salesman lain' } };
+    }
+
     // Pause / resume a visit without changing the status enum.
     if (input.resume === true) {
       await db.update(schema.callPlans).set({ pauseReason: null, pausedAt: null })

@@ -111,6 +111,10 @@ export const invoicesRoutes = new Elysia()
       set.status = 409;
       return { error: { code: 'ALREADY_DECIDED', message: `Sudah ${req.status}` } };
     }
+    if (user.role !== 'superadmin' && req.requestedById === user.id) {
+      set.status = 403;
+      return { error: { code: 'FORBIDDEN', message: 'Tidak dapat memverifikasi pengajuan sendiri' } };
+    }
     await db.update(schema.invoiceVerifications).set({
       status: input.status,
       decidedById: user.id,

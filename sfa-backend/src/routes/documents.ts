@@ -9,7 +9,7 @@ import {
   IS_PROD, DOC_MUTATION_ROLES, PAYMENT_METHODS, APPROVAL_ROLES, APPROVAL_TYPES, ADMIN_ROLES,
   unauthorized, forbidden, publicUser, fmtDurationMs, notify,
 } from '../lib/context';
-import { insertOrderLines, replaceOrderLines, computeOrderTotals, getDocument, documentOpenAmount } from '../lib/orders';
+import { insertOrderLines, replaceOrderLines, computeOrderTotals, resolveLinePrices, effectiveTaxRate, periodAllowedForSales, getDocument, documentOpenAmount } from '../lib/orders';
 import { distanceMeters, OUTLET_RADIUS_M, recordLocationPoint, getNameMaps } from '../lib/geo';
 import { buildSupervisorDigest, upsertRouteAssignment, generateDailyPlans, isOutletOnRoute } from '../lib/callplan';
 import { MASTER_ENTITIES, sanitizeMasterValues } from '../lib/master';
@@ -87,18 +87,25 @@ export const documentsRoutes = new Elysia()
       set.status = 422;
       return { error: { code: 'VALIDATION_ERROR', message: 'period dan format_id wajib' } };
     }
+    // Sales attribution is forced from the session — a payload salesman
+    // would let one salesman book orders (and route access) as another.
+    const isSales = user.role === 'sales';
+    const salesmanName = isSales ? user.username : (input.salesman ?? null);
+    if (isSales && !periodAllowedForSales(input.period)) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'Periode order harus bulan berjalan' } };
+    }
     // Sales may only order at outlets on their own route.
-    if (user.role === 'sales' && input.outletId != null) {
-      const salesmanName = String(input.salesman ?? user.username);
-      if (!(await isOutletOnRoute(salesmanName, Number(input.outletId)))) {
+    if (isSales && input.outletId != null) {
+      if (!(await isOutletOnRoute(user.username, Number(input.outletId)))) {
         set.status = 422;
         return { error: { code: 'OUTLET_NOT_ON_ROUTE', message: 'Outlet bukan rute Anda dan tidak bisa diorder' } };
       }
     }
 
-    const lineInput = Array.isArray(input.orderLines) ? input.orderLines : [];
+    const lineInput = await resolveLinePrices(Array.isArray(input.orderLines) ? input.orderLines : [], isSales);
     const totals = lineInput.length
-      ? computeOrderTotals(lineInput, input.discountTotal, input.taxRate)
+      ? computeOrderTotals(lineInput, input.discountTotal, effectiveTaxRate(user, input.taxRate))
       : null;
     if (totals?.exceedsSubtotal) {
       set.status = 422;
@@ -106,10 +113,10 @@ export const documentsRoutes = new Elysia()
     }
 
     const docId = await insertReturningId(schema.incentiveDocuments, {
-      ownerId: input.ownerId || user.id,
+      ownerId: isSales ? user.id : (input.ownerId || user.id),
       formatId: input.formatId,
       divisionId: input.divisionId ?? null,
-      salesman: input.salesman ?? null,
+      salesman: salesmanName,
       product: input.product ?? null,
       period: input.period,
       periodEnd: input.periodEnd ?? null,
@@ -131,14 +138,14 @@ export const documentsRoutes = new Elysia()
       divisi: input.divisi ?? null,
     });
 
-    await insertOrderLines(docId, input.orderLines);
+    await insertOrderLines(docId, lineInput, isSales);
 
     await audit(user.id, 'document.create', 'document', docId, null, { period: input.period, status: 'Final' });
 
     // A new order is a collectible invoice right away: ping the salesman it
     // is billed through so the AR task lands in his inbox/push.
-    const billedSalesman = input.salesman
-      ? (await db.select().from(schema.users).where(eq(schema.users.username, String(input.salesman))).limit(1))[0]
+    const billedSalesman = salesmanName
+      ? (await db.select().from(schema.users).where(eq(schema.users.username, String(salesmanName))).limit(1))[0]
       : undefined;
     if (billedSalesman && billedSalesman.id !== user.id) {
       const outlet = input.outletId != null
@@ -171,9 +178,16 @@ export const documentsRoutes = new Elysia()
       set.status = 404;
       return { error: { code: 'NOT_FOUND', message: 'Document not found' } };
     }
+    if (user.role === 'sales' && existing.salesman !== user.username && existing.ownerId !== user.id) {
+      set.status = 403;
+      return { error: { code: 'FORBIDDEN', message: 'Dokumen milik salesman lain' } };
+    }
     const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() };
     for (const field of ['salesman', 'product', 'period', 'periodEnd', 'wilayah', 'divisi'] as const) {
-      if (input[field] !== undefined) updates[field] = input[field];
+      if (input[field] === undefined) continue;
+      // Sales attribution and booking period are immutable for sales.
+      if (user.role === 'sales' && (field === 'salesman' || field === 'period' || field === 'periodEnd')) continue;
+      updates[field] = input[field];
     }
     if (input.nonPjp !== undefined) updates.nonPjp = input.nonPjp ? 1 : 0;
     if (input.photoUrl !== undefined) updates.photoUrl = input.photoUrl;
@@ -181,14 +195,15 @@ export const documentsRoutes = new Elysia()
 
     // Recompute totals when lines, discount or tax change.
     if (input.orderLines !== undefined || input.discountTotal !== undefined || input.taxRate !== undefined) {
-      const lines = input.orderLines !== undefined
+      const rawLines = input.orderLines !== undefined
         ? (Array.isArray(input.orderLines) ? input.orderLines : [])
         : await db.select().from(schema.orderLines).where(eq(schema.orderLines.documentId, id));
+      const lines = await resolveLinePrices(rawLines, user.role === 'sales');
       if (lines.length > 0) {
         const totals = computeOrderTotals(
           lines as any[],
           input.discountTotal ?? existing.discountTotal,
-          input.taxRate ?? existing.taxRate,
+          effectiveTaxRate(user, input.taxRate ?? existing.taxRate),
         );
         if (totals.exceedsSubtotal) {
           set.status = 422;
@@ -206,7 +221,7 @@ export const documentsRoutes = new Elysia()
       .where(eq(schema.incentiveDocuments.id, id));
 
     // Replace child rows wholesale when provided
-    await replaceOrderLines(id, input.orderLines);
+    await replaceOrderLines(id, input.orderLines, user.role === 'sales');
 
     await audit(user.id, 'document.update', 'document', id,
       { status: existing.status, salesman: existing.salesman },
@@ -225,6 +240,10 @@ export const documentsRoutes = new Elysia()
     if (!doc) {
       set.status = 404;
       return { error: { code: 'NOT_FOUND', message: 'Document not found' } };
+    }
+    if (user.role === 'sales' && doc.salesman !== user.username && doc.ownerId !== user.id) {
+      set.status = 403;
+      return { error: { code: 'FORBIDDEN', message: 'Dokumen milik salesman lain' } };
     }
     await db.delete(schema.incentiveDocuments).where(eq(schema.incentiveDocuments.id, id));
 
