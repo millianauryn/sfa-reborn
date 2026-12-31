@@ -363,6 +363,8 @@ export const routeAssignments = mysqlTable('route_assignments', {
   outletName: varchar('outlet_name', { length: 255 }),
   isPjp: int('is_pjp').notNull().default(1),
   sortOrder: int('sort_order').notNull().default(0),
+  visitDays: varchar('visit_days', { length: 64 }),
+  principalId: int('principal_id'),
   active: int('active').notNull().default(1),
   createdById: int('created_by_id'),
   createdAt: varchar('created_at', { length: 64 }).notNull().default(sql`CURRENT_TIMESTAMP` as never),

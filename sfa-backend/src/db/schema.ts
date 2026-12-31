@@ -372,6 +372,10 @@ export const routeAssignments = sqliteTable('route_assignments', {
   outletName: text('outlet_name'),
   isPjp: integer('is_pjp').notNull().default(1),
   sortOrder: integer('sort_order').notNull().default(0),
+  // Beat: ISO weekdays the salesman visits this outlet (1=Mon..7=Sun,
+  // comma-separated); null/empty = every day. principalId null = all principals.
+  visitDays: text('visit_days'),
+  principalId: integer('principal_id'),
   active: integer('active').notNull().default(1),
   createdById: integer('created_by_id'),
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),

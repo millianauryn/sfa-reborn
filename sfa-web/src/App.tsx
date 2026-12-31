@@ -15,6 +15,7 @@ import SalesPage from './pages/SalesPage'
 import ProductsPage from './pages/ProductsPage'
 import PrincipalsPage from './pages/PrincipalsPage'
 import TerritoriesPage from './pages/TerritoriesPage'
+import PembagianJalurPage from './pages/PembagianJalurPage'
 import SalesReports from './pages/SalesReports'
 import TerritoryReports from './pages/TerritoryReports'
 import ExportCenter from './pages/ExportCenter'
@@ -100,6 +101,7 @@ export default function App() {
         <Route path="/products" element={<ProductsPage />} />
         <Route path="/principals" element={<PrincipalsPage />} />
         <Route path="/territories" element={<TerritoriesPage />} />
+        <Route path="/pembagian-jalur" element={<PembagianJalurPage />} />
         {/* Pending-domain pages: design exists, backend data does not (yet). */}
         <Route path="/live-map" element={<LiveTrackingMap />} />
         <Route path="/visits" element={<VisitsMap />} />

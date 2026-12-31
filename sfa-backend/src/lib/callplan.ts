@@ -38,6 +38,7 @@ export async function buildSupervisorDigest(date: string) {
 // generated from it lazily on first read and resets to 'planned' daily.
 export async function upsertRouteAssignment(
   salesman: string, outletId: number, outletName: string | null, isPjp: number, createdById: number,
+  opts?: { visitDays?: string | null; principalId?: number | null },
 ): Promise<boolean> {
   const existing = await db.select().from(schema.routeAssignments)
     .where(and(eq(schema.routeAssignments.salesman, salesman), eq(schema.routeAssignments.outletId, outletId)))
@@ -45,13 +46,21 @@ export async function upsertRouteAssignment(
   if (!existing[0]) {
     await insertReturningId(schema.routeAssignments, {
       salesman, outletId, outletName, isPjp, sortOrder: 0, active: 1, createdById,
+      visitDays: opts?.visitDays ?? null,
+      principalId: opts?.principalId ?? null,
     });
     return true;
   }
-  if (existing[0].isPjp !== isPjp || !existing[0].active) {
+  const ex: any = existing[0];
+  const visitChanged = opts?.visitDays !== undefined && (opts.visitDays ?? null) !== (ex.visitDays ?? null);
+  const principalChanged = opts?.principalId !== undefined && (opts.principalId ?? null) !== (ex.principalId ?? null);
+  if (ex.isPjp !== isPjp || !ex.active || visitChanged || principalChanged) {
+    const updates: Record<string, unknown> = { isPjp, outletName: outletName ?? ex.outletName, active: 1 };
+    if (opts?.visitDays !== undefined) updates.visitDays = opts.visitDays;
+    if (opts?.principalId !== undefined) updates.principalId = opts.principalId;
     await db.update(schema.routeAssignments)
-      .set({ isPjp, outletName: outletName ?? existing[0].outletName, active: 1 })
-      .where(eq(schema.routeAssignments.id, existing[0].id));
+      .set(updates)
+      .where(eq(schema.routeAssignments.id, ex.id));
   }
   return false;
 }
@@ -72,7 +81,15 @@ export async function isOutletOnRoute(salesman: string, outletId: number): Promi
 export async function generateDailyPlans(date: string, salesman?: string): Promise<void> {
   const conds = [eq(schema.routeAssignments.active, 1)];
   if (salesman) conds.push(eq(schema.routeAssignments.salesman, salesman));
-  const assignments = await db.select().from(schema.routeAssignments).where(and(...conds));
+  const allAssignments = await db.select().from(schema.routeAssignments).where(and(...conds));
+  // Beat filter: assignments with visitDays only generate on those weekdays
+  // (ISO: 1=Mon..7=Sun); empty/null visitDays means every day.
+  const jsDay = new Date(`${date}T00:00:00`).getDay();
+  const isoDay = jsDay === 0 ? 7 : jsDay;
+  const assignments = (allAssignments as any[]).filter((a) => {
+    const days = String(a.visitDays ?? '').split(',').map((s) => Number(s.trim())).filter((n) => n >= 1 && n <= 7);
+    return days.length === 0 || days.includes(isoDay);
+  });
   const bySalesman = new Map<string, any[]>();
   for (const a of assignments as any[]) {
     const list = bySalesman.get(a.salesman) ?? [];

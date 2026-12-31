@@ -22,7 +22,7 @@ import { recordSyncOp } from '../lib/sync';
 const PAGE_KEYS = [
   'dashboard', 'live-map', 'orders', 'visits', 'call-plan', 'payments', 'approvals',
   'invoice-verifications', 'returns', 'coverage-map',
-  'outlets', 'sales', 'products', 'principals', 'territories', 'trade-promo',
+  'outlets', 'sales', 'products', 'principals', 'territories', 'route-assignments', 'trade-promo',
   'sales-reports', 'scorecard', 'ar-aging', 'targets', 'report-builder', 'reports-p1',
   'territory-reports', 'export-center', 'users-rbac', 'audit-logs',
 ];

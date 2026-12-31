@@ -141,3 +141,108 @@ export const callplansRoutes = new Elysia()
       .where(eq(schema.callPlans.id, Number(params.id))).limit(1);
     return { plan: updated[0] };
   })
+
+  // ============ Permanent route assignments (Pembagian Jalur) ============
+  .get('/api/route-assignments', async ({ request, set }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    const url = new URL(request.url);
+    const salesman = url.searchParams.get('salesman');
+    const branchId = url.searchParams.get('branch_id');
+    const principalId = url.searchParams.get('principal_id');
+    const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
+    const limit = Math.min(Number(url.searchParams.get('limit') || 200), 1000);
+    const offset = Math.max(Number(url.searchParams.get('offset') || 0), 0);
+    const conds = [eq(schema.routeAssignments.active, 1)];
+    if (salesman) conds.push(eq(schema.routeAssignments.salesman, salesman));
+    if (principalId) conds.push(eq(schema.routeAssignments.principalId, Number(principalId)));
+    const rows = await db.select().from(schema.routeAssignments).where(and(...conds));
+    // Enrich with current outlet data; branch filter applies through outlets.
+    const outletIds = Array.from(new Set((rows as any[]).map((r) => r.outletId)));
+    const outletMap = new Map<number, any>();
+    if (outletIds.length > 0) {
+      const outs = await db.select().from(schema.outlets).where(inArray(schema.outlets.id, outletIds));
+      for (const o of outs as any[]) outletMap.set(o.id, o);
+    }
+    let enriched = (rows as any[]).map((r) => {
+      const o = outletMap.get(r.outletId);
+      return {
+        ...r,
+        outletName: o?.name ?? r.outletName,
+        outletCity: o?.city ?? null,
+        branchId: o?.branchId ?? null,
+      };
+    });
+    if (branchId) enriched = enriched.filter((r) => String(r.branchId) === branchId);
+    if (q) enriched = enriched.filter((r) => String(r.outletName ?? '').toLowerCase().includes(q) || String(r.outletId).includes(q));
+    const total = enriched.length;
+    return { assignments: enriched.slice(offset, offset + limit), total };
+  })
+
+  .get('/api/route-assignments/summary', async ({ set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    const rows = await db.select().from(schema.routeAssignments)
+      .where(eq(schema.routeAssignments.active, 1));
+    const bySalesman = new Map<string, { salesman: string; total: number; pjp: number }>();
+    for (const r of rows as any[]) {
+      const e = bySalesman.get(r.salesman) ?? { salesman: r.salesman, total: 0, pjp: 0 };
+      e.total += 1;
+      if (r.isPjp) e.pjp += 1;
+      bySalesman.set(r.salesman, e);
+    }
+    return { summary: Array.from(bySalesman.values()).sort((a, b) => b.total - a.total) };
+  })
+
+  .post('/api/route-assignments/bulk', async ({ body, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, ADMIN_ROLES)) return forbidden(set);
+    const input = body as Record<string, any>;
+    const salesman = String(input.salesman ?? '').trim();
+    const outletIds = Array.isArray(input.outletIds)
+      ? Array.from(new Set(input.outletIds.map((v: any) => Number(v)).filter((n: number) => Number.isFinite(n) && n > 0)))
+      : [];
+    if (!salesman || outletIds.length === 0) {
+      set.status = 422;
+      return { error: { code: 'VALIDATION_ERROR', message: 'salesman dan outletIds wajib (minimal 1 outlet)' } };
+    }
+    // Beat: ISO weekdays 1..7 (Mon..Sun); empty = every day.
+    const rawDays = Array.isArray(input.visitDays)
+      ? input.visitDays
+      : String(input.visitDays ?? '').split(',');
+    const daySet = Array.from(new Set(rawDays.map((v: any) => Number(v)).filter((n: number) => n >= 1 && n <= 7))).sort();
+    const visitDays = daySet.length > 0 ? daySet.join(',') : null;
+    const principalId = input.principalId != null ? Number(input.principalId) : null;
+    const isPjp = input.isPjp === false ? 0 : 1;
+
+    const outs = await db.select().from(schema.outlets).where(inArray(schema.outlets.id, outletIds));
+    const nameById = new Map((outs as any[]).map((o) => [o.id, o.name]));
+    let created = 0;
+    let updated = 0;
+    for (const outletId of outletIds) {
+      if (!nameById.has(outletId)) continue;
+      const wasCreated = await upsertRouteAssignment(salesman, outletId, nameById.get(outletId) ?? null, isPjp, user.id, { visitDays, principalId });
+      if (wasCreated) created++; else updated++;
+    }
+    await audit(user.id, 'route.assign.bulk', 'route_assignment', outletIds.length, null,
+      { salesman, outlets: outletIds.length, created, updated, visitDays, principalId, isPjp });
+    return { salesman, total: outletIds.length, created, updated, skipped: outletIds.length - created - updated };
+  })
+
+  .delete('/api/route-assignments/:id', async ({ params, set, request }) => {
+    const user = await getSessionUser(request);
+    if (!user) return unauthorized(set);
+    if (!hasRole(user, ADMIN_ROLES)) return forbidden(set);
+    const id = Number(params.id);
+    const rows = await db.select().from(schema.routeAssignments)
+      .where(eq(schema.routeAssignments.id, id)).limit(1);
+    if (!rows[0]) {
+      set.status = 404;
+      return { error: { code: 'NOT_FOUND', message: 'Route assignment not found' } };
+    }
+    await db.update(schema.routeAssignments).set({ active: 0 })
+      .where(eq(schema.routeAssignments.id, id));
+    await audit(user.id, 'route.unassign', 'route_assignment', id, null, { salesman: (rows[0] as any).salesman, outletId: (rows[0] as any).outletId });
+    return { success: true };
+  })

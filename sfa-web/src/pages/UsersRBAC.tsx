@@ -45,6 +45,7 @@ const PAGES: Array<{ page: string; label: string; icon: string }> = [
   { page: 'products', label: 'Products', icon: 'inventory_2' },
   { page: 'principals', label: 'Principals', icon: 'inventory_2' },
   { page: 'territories', label: 'Territories', icon: 'map' },
+  { page: 'route-assignments', label: 'Pembagian Jalur', icon: 'map' },
   { page: 'trade-promo', label: 'Trade Promo & Bonus', icon: 'verified' },
   { page: 'sales-reports', label: 'Sales Reports', icon: 'bar_chart' },
   { page: 'scorecard', label: 'Scorecard Salesman', icon: 'bar_chart' },
