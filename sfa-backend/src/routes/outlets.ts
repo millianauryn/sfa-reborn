@@ -153,6 +153,7 @@ export const outletsRoutes = new Elysia()
       city: input.city ?? null,
       branchId: input.branchId ?? null,
       creditLimit: input.creditLimit ?? null,
+      externalCode: input.externalCode != null ? String(input.externalCode) : null,
       latitude: input.latitude,
       longitude: input.longitude,
       radiusM: input.radiusM != null ? Number(input.radiusM) : null,
@@ -178,7 +179,7 @@ export const outletsRoutes = new Elysia()
       return { error: { code: 'NOT_FOUND', message: 'Outlet tidak ditemukan' } };
     }
     const updates: Record<string, any> = {};
-    for (const f of ['name', 'ownerName', 'phone', 'address', 'city'] as const) {
+    for (const f of ['name', 'ownerName', 'phone', 'address', 'city', 'externalCode'] as const) {
       if (input[f] !== undefined) updates[f] = input[f] == null ? null : String(input[f]);
     }
     for (const f of ['branchId', 'creditLimit', 'latitude', 'longitude', 'isActive'] as const) {
